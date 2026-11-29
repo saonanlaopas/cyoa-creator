@@ -39,9 +39,13 @@ test("V1 imports through MCP, uploads/reviews/replaces in Creator and restores/d
       await first.call("create_project", { projectId, operationId: randomUUID(), approved: true, name: "V1 Harbor Library" });
       const staged = await first.call("list_staged_assets", { projectId }); expect(staged.items[0].filename).toBe("harbor.png");
       const importInput = { projectId, operationId: randomUUID(), approved: true, filename: "harbor.png", sourceSha256: staged.items[0].sourceSha256, metadata: imageMetadata };
+      const quote = await first.call("inspect_staged_asset_capacity", { projectId, filename: importInput.filename, sourceSha256: importInput.sourceSha256 });
       const candidate = await first.call("import_staged_asset", importInput);
       await page.addInitScript((id) => { localStorage.setItem("story-to-cyoa.long-form-project-id", id); localStorage.setItem("story-to-cyoa.long-form-stage", "assets"); }, projectId);
       await page.goto(`${first.address}/#long-form`);
+      const bytes = (value: number) => value.toLocaleString("en-US");
+      await expect(page.getByRole("region", { name: "Retained artwork capacity" })).toContainText(
+        `${bytes(quote.additionalBytes)} of ${bytes(quote.limitBytes)} retained bytes · ${bytes(quote.limitBytes - quote.additionalBytes)} bytes remaining`);
       await page.getByRole("button", { name: /Harbor study.*candidate/ }).click();
       await expect(page.getByRole("heading", { name: "Harbor study", exact: true })).toBeVisible();
       await expect(page.getByText("Assistant import / no provider call", { exact: true })).toBeVisible();
@@ -78,6 +82,7 @@ test("V1 imports through MCP, uploads/reviews/replaces in Creator and restores/d
       await page.getByLabel("Approved versions only").uncheck();
       await page.getByRole("combobox", { name: "Filter by role", exact: true }).selectOption("");
       await page.getByLabel("Replacement image", { exact: true }).setInputFiles({ name: "sunset.png", mimeType: "image/png", buffer: fixtureImage(512, 320, true) });
+      await expect(page.getByRole("region", { name: "Image import capacity" })).toContainText(/Normalized image: .* bytes · Thumbnail: .* bytes/);
       await page.getByLabel("Title", { exact: true }).fill("Harbor sunset");
       await page.getByRole("textbox", { name: "Description", exact: true }).fill("A golden harbor sky, red signal tower and blue water.");
       await page.getByRole("button", { name: "Upload replacement candidate", exact: true }).click();
@@ -107,8 +112,8 @@ test("V1 imports through MCP, uploads/reviews/replaces in Creator and restores/d
       await page.getByRole("button", { name: "Inspect usage", exact: true }).click();
       await expect(page.getByRole("status")).toContainText("0 scene/map assignments; 7 immutable library versions");
       await page.getByLabel("Replacement image", { exact: true }).setInputFiles({ name: "invalid.svg", mimeType: "image/svg+xml", buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>') });
-      await page.getByRole("button", { name: "Upload replacement candidate", exact: true }).click();
-      await expect(page.getByRole("status")).toContainText("image_static_png_jpeg_webp_required");
+      await expect(page.getByRole("region", { name: "Image import capacity" })).toContainText("image_static_png_jpeg_webp_required");
+      await expect(page.getByRole("button", { name: "Upload replacement candidate", exact: true })).toBeDisabled();
       expect((await first.call("list_assets", { projectId })).total).toBe(1);
       const backup = await first.request.post(`/api/projects/${projectId}/recovery/backups`); await expect(backup).toBeOK(); expect(backup.headers()["x-cyoa-backup-verification"]).toBe("verified");
       const second = await start("restored.sqlite");

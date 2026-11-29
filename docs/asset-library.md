@@ -6,7 +6,9 @@ The library accepts images as candidates, separately reviews/approves them, and 
 
 Open **Asset library** from any Long-form project. **New asset** accepts one static PNG, JPEG or WebP with title, description and alternative text. Credit, license and tags are authored metadata; an unspecified license remains a review warning, not a claim of permission.
 
-An upload creates an unapproved candidate. **Review candidate** shows its full image, metadata, license findings and any retained approved image. Explicitly review the exact content before **Approve candidate** or **Reject candidate**. Editing local fields invalidates the displayed review; saving metadata makes another candidate. Uploading a replacement binds to the exact current asset version and never silently replaces the retained approved image.
+Selecting an image sends it to the local Creator server to check its normalized full-image and thumbnail sizes without saving a candidate. The library shows project-wide retained and remaining bytes, and the check reports how many additional bytes the candidate would retain after deduplication. If the candidate does not fit, use the reported shortfall to choose a smaller source or use a separate project. Approving or rejecting a candidate never frees retained bytes.
+
+An upload creates an unapproved candidate and rechecks capacity before writing. **Review candidate** shows its full image, metadata, license findings and any retained approved image. Explicitly review the exact content before **Approve candidate** or **Reject candidate**. Editing local fields invalidates the displayed review; saving metadata makes another candidate. Uploading a replacement binds to the exact current asset version and never silently replaces the retained approved image.
 
 **History** inspects prior metadata and full image bytes, with bounded pagination. Historical views cannot overwrite newer work. **Return to current version** and **Refresh assets** recover after external edits or stale-version conflicts. **Inspect usage** reports library version references separately from scene and World map assignments. It does not infer usage from prose.
 
@@ -39,11 +41,12 @@ These are the Asset Library tools. For current project capabilities, use authent
 
 | Tool | Boundary |
 | --- | --- |
-| `list_assets` | Title/description/tag search; 25 compact summaries per page. Optional `role`, `characterId`, `locationId`, `expressionKey`, `stateKey` and `approvedOnly` filters; full metadata in `read_asset`. Filters compare the listed version; approved-only lists the latest approved version per asset, even if another version is pending. |
+| `list_assets` | Title/description/tag search; 25 compact summaries per page. The `capacity` summary is project-wide, independent of filtering. Optional `role`, `characterId`, `locationId`, `expressionKey`, `stateKey` and `approvedOnly` filters; full metadata in `read_asset`. Filters compare the listed version; approved-only lists the latest approved version per asset, even if another version is pending. |
 | `list_asset_bindings` | Current canonical IDs/names; `kind: "character"` or `"location"`, optional search, 50 per page. |
 | `read_asset` | Exact image/metadata/provenance and retained approval; 20 history records per page. For assignment, use `review_scene` then `apply_scene`. |
 | `asset_usage` | Exact library references, 25 per page, and actual assignment count |
 | `list_staged_assets` | Regular image basenames, byte counts and SHA-256 only; no arbitrary paths |
+| `inspect_staged_asset_capacity` | Read-only check of one exact `filename` and `sourceSha256`. Returns normalized image and thumbnail bytes, deduplicated additional bytes, project usage, limit, remaining bytes and shortfall. A check does not reserve space or authorize import. |
 | `import_staged_asset` | Exact staged basename/digest to unapproved candidate; explicit consent and operation UUID |
 | `revise_asset` | Metadata candidate bound to exact current head |
 | `review_asset` | Exact current candidate, retained approval, warnings/usage and locally calculated fingerprint |
@@ -91,19 +94,27 @@ Images and thumbnails are content-addressed immutable `cyoa.image-file` v1 objec
 | Dimension / total pixels | 4,096 per side / 8,000,000 pixels |
 | Thumbnail | At most 256 per side / 512,000 bytes |
 | Concurrent decoding | 2; additional attempts receive a retryable busy result |
-| Project image material | 48,000,000 bytes, including retained history/thumbnail objects |
+| Project image material | 80,000,000 bytes, including all retained history and thumbnails |
 | Project library | 200 distinct assets / 2,000 charged lifecycle versions plus one current review outcome per asset (at most 2,200 total) |
 | Staging catalogue | At most 2,000 directory entries / 500 eligible files |
 
 The version budget charges every record except each asset's current approved/rejected head. This bounded completion allowance lets every pending candidate finish review, including existing projects at the former 2,000-record cap. Revising a reviewed head charges both its retained outcome and the new candidate; additional authoring is rejected when it would exceed 2,000 charged records. Approval/rejection preserves that charged count. Direct writes and archive validation use this same rule; no history is removed and no content/lineage checks are bypassed.
 
-Animated and multi-page images, SVG/GIF, MIME mismatches, malformed/truncated inputs and oversized material are rejected before persistence. Resize/re-encode a rejected source within the limits and retry with a new binding when its bytes change. Budget errors retain existing history; use a smaller image for byte limits, finish pending reviews or use a separate project for version limits rather than discarding approved material. Failed content/receipt writes roll back together. Busy decoding can be retried with the same operation ID.
+Animated and multi-page images, SVG/GIF, MIME mismatches, malformed/truncated inputs and oversized material are rejected before persistence. Resize/re-encode a rejected source within the limits and retry with a new binding when its bytes change. Budget errors retain existing history. Failed content/receipt writes roll back together. Busy decoding can be retried with the same operation ID.
 
 Browser image routes require loopback Host/IP and same-origin requests, reject cross-site requests, and serve only canonical `image/png` with `nosniff`, restrictive CSP and content-addressed URLs. MCP retains its bearer token, configured project allowlist and stricter no-browser-Origin boundary. Binary images never enter tool text results.
 
 ## Portability And Compatibility
 
 Full-fidelity archives and verified backups include every candidate, approval, rejection, replacement, thumbnail and immutable file. Privacy-redacted archives retain authored descriptions/credits/provenance and image bytes but omit conversation operation receipts, consistently with the existing privacy policy. Full-fidelity restoration retains retry recovery; duplicated/redacted projects require fresh operation IDs and authorization.
+
+The higher retained-artwork limit does not change publication or recovery limits. Portable archives still cap the ZIP at 128,000,000 bytes and uncompressed contents at 256,000,000 bytes; verified backup and default restore upload cap the outer archive at 128,128,000 bytes. Non-artwork history still counts toward these separate limits. Projects above the former 48,000,000 artwork-byte limit need an updated Creator for archive import and restore.
+
+To reproduce the near-capacity check, run this separately from the unit and browser suites. It takes several minutes and uses only temporary project databases and generated test images.
+
+```sh
+pnpm --filter @story-to-cyoa/server exec node --import tsx --conditions=development verification/retained-artwork.ts
+```
 
 Duplication gives records independent version identities while retaining project-scoped asset IDs and content hashes. The copied project's images remain usable after the original project is deleted. Missing, corrupt or mismatched material causes atomic import failure, not a partial project or falsely successful backup.
 

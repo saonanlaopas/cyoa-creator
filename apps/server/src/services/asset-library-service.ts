@@ -16,6 +16,7 @@ export const ConnectedAssetInputs = {
   read_asset: z.object({ ...asset, versionId: z.string().min(1).max(240).optional(), offset: z.number().int().min(0).max(2000).default(0) }).strict(),
   asset_usage: z.object({ ...asset, offset: z.number().int().min(0).max(2000).default(0) }).strict(),
   list_staged_assets: z.object({ ...project, offset: z.number().int().min(0).max(500).default(0) }).strict(),
+  inspect_staged_asset_capacity: z.object({ ...project, filename, sourceSha256: ImageDigestSchema }).strict(),
   import_staged_asset: AssetCandidateInput.extend({ filename, sourceSha256: ImageDigestSchema }).strict(),
   revise_asset: z.object({ ...operation, assetId: z.string().uuid(), expectedVersionId: z.string().min(1).max(240), metadata: ImageAssetMetadataSchema }).strict(),
   review_asset: z.object(exact).strict(),
@@ -121,6 +122,15 @@ export class AssetLibraryService {
     const prepared = await this.prepare(bytes, sourceName, "user-upload", mimeType);
     return this.once(input.projectId, input.operationId, "upload_asset", binding, () => this.repository.candidateInTransaction(input.projectId, input, prepared));
   }
+  async inspectUploadCapacity(projectId: string, bytes: Buffer, name: string, mime: string) {
+    this.access(projectId);
+    return this.repository.importCapacity(projectId, await this.prepare(bytes, name, "user-upload", mime));
+  }
+  private exactStagedBytes(name: string, digest: string) {
+    const bytes = this.stagedBytes(name);
+    if (imageSha256(bytes) !== digest) throw new Error("image_staged_digest_changed_relist_and_review");
+    return bytes;
+  }
   private stagedBytes(name: string): Buffer {
     if (!this.root) throw new Error("image_staging_disabled"); filename.parse(name);
     let descriptor: number | undefined;
@@ -142,7 +152,7 @@ export class AssetLibraryService {
         const { projectId, search, offset, ...filters } = ConnectedAssetInputs.list_assets.parse(value);
         const list = this.repository.list(projectId, search, offset, filters);
         const maps = list.items.some(v => v.content.metadata.designation) ? imageBindingMaps(this.database, projectId) : undefined;
-        return { ...list, items: list.items.map((v) => {
+        return { ...list, capacity: this.repository.capacity(projectId), items: list.items.map((v) => {
           const { title, designation } = v.content.metadata;
           const bindings = designation && maps && imageBindingStatus(designation, maps);
           return { assetId: v.content.assetId, versionId: v.id, status: v.content.status, metadata: { title, ...(designation ? { designation } : {}) },
@@ -171,10 +181,14 @@ export class AssetLibraryService {
           catch { return { filename: name, available: false }; }
         }) };
       }
+      case "inspect_staged_asset_capacity": {
+        const i = ConnectedAssetInputs.inspect_staged_asset_capacity.parse(value);
+        const prepared = await this.prepare(this.exactStagedBytes(i.filename, i.sourceSha256), i.filename, "assistant-import");
+        return this.repository.importCapacity(i.projectId, prepared);
+      }
       case "import_staged_asset": {
         const i = ConnectedAssetInputs.import_staged_asset.parse(value), replay = this.replay(i.projectId, i.operationId, tool, i); if (replay) return replay;
-        const bytes = this.stagedBytes(i.filename); if (imageSha256(bytes) !== i.sourceSha256) throw new Error("image_staged_digest_changed_relist_and_review");
-        const prepared = await this.prepare(bytes, i.filename, "assistant-import");
+        const prepared = await this.prepare(this.exactStagedBytes(i.filename, i.sourceSha256), i.filename, "assistant-import");
         return this.once(i.projectId, i.operationId, tool, i, () => this.repository.candidateInTransaction(i.projectId, i, prepared));
       }
       case "revise_asset": {

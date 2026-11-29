@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { ImageAssetMetadata, ImageAssetRole, ImageCatalogueFilters } from "@story-to-cyoa/domain";
+import type { ArtworkImportCapacity, ImageAssetMetadata, ImageAssetRole, ImageCatalogueFilters } from "@story-to-cyoa/domain";
 import { assetPath, assetRequest, type AssetBinding, type AssetDetail, type AssetList, type AssetReview, type AssetVersion } from "../../api/asset-library.js";
 import "./asset-library.css";
 
@@ -8,6 +8,7 @@ const roles: Record<ImageAssetRole, string> = { background: "Background", portra
 const roleOptions = Object.entries(roles).map(([role, name]) => <option key={role} value={role}>{name}</option>);
 const optionKinds = ["character", "location"] as const;
 const variantKeyPattern = "[a-zA-Z0-9][a-zA-Z0-9_\\-]{0,59}";
+const byteCount = (value: number) => value.toLocaleString("en-US");
 async function loadBindings(base: string, kind: typeof optionKinds[number]) {
   const page = (offset: number) => assetRequest<{ total: number; items: AssetBinding[] }>(`${base}/bindings?kind=${kind}&offset=${offset}`);
   const first = await page(0);
@@ -41,6 +42,8 @@ export function AssetLibraryWorkspace({ projectId }: { projectId: string }) {
   const [detail, setDetail] = useState<AssetDetail | null>(null), [metadata, setMetadata] = useState<ImageAssetMetadata>(emptyMetadata);
   const [tagsText, setTagsText] = useState("");
   const [file, setFile] = useState<File | null>(null), [review, setReview] = useState<AssetReview | null>(null), [consent, setConsent] = useState(false);
+  const [capacityCheck, setCapacityCheck] = useState<{ file: File; estimate: ArtworkImportCapacity } | { file: File; error: string } | null>(null);
+  const [capacityRetry, retryCapacity] = useState(0);
   const [busy, setBusy] = useState(false), [message, setMessage] = useState(""), [uploadingNew, setUploadingNew] = useState(false);
   const sequence = useRef(0), fileInput = useRef<HTMLInputElement>(null);
   const pending = useRef<{ key: string; file?: File; id: string } | null>(null);
@@ -61,6 +64,15 @@ export function AssetLibraryWorkspace({ projectId }: { projectId: string }) {
     return () => { active = false; };
   }, [base, needsBindings]);
   useEffect(() => () => { sequence.current++; }, []);
+  useEffect(() => {
+    if (!file) return;
+    const form = new FormData(), controller = new AbortController();
+    form.append("file", file);
+    void assetRequest<ArtworkImportCapacity>(`${base}/import-capacity`, { method: "POST", body: form, signal: controller.signal })
+      .then(estimate => { if (!controller.signal.aborted) setCapacityCheck({ file, estimate }); })
+      .catch((e: Error) => { if (!controller.signal.aborted) setCapacityCheck({ file, error: e.message }); });
+    return () => controller.abort();
+  }, [base, file, capacityRetry]);
   const open = async (assetId: string, versionId?: string, historyOffset = 0) => {
     const ticket = ++sequence.current; setSelectedId(assetId); setUploadingNew(false); setReview(null); setConsent(false); setFile(null); setDetail(null);
     if (fileInput.current) fileInput.current.value = "";
@@ -72,6 +84,9 @@ export function AssetLibraryWorkspace({ projectId }: { projectId: string }) {
   const dirty = detail ? JSON.stringify(metadata) !== JSON.stringify(detail.selected.content.metadata) : true;
   const current = detail?.selected.id === detail?.currentVersionId;
   const designation = metadata.designation;
+  const check = file && capacityCheck?.file === file ? capacityCheck : null;
+  const estimate = check && "estimate" in check ? check.estimate : null;
+  const uploadBlocked = Boolean(file && (!estimate || estimate.shortfallBytes > 0));
   const mutate = async (path: string, body: Record<string, unknown>, image?: File) => {
     const key = JSON.stringify({ path, body });
     if (!pending.current || pending.current.key !== key || pending.current.file !== image) pending.current = { key, file: image, id: crypto.randomUUID() };
@@ -84,7 +99,9 @@ export function AssetLibraryWorkspace({ projectId }: { projectId: string }) {
     await open(result.assetId); await loadList(); return result;
   };
   const save = async (event: FormEvent) => {
-    event.preventDefault(); setBusy(true); setMessage("");
+    event.preventDefault();
+    if (uploadBlocked) return;
+    setBusy(true); setMessage("");
     try {
       if (file) await mutate(`${base}/candidates`, { metadata, ...(selectedId && !uploadingNew ? { assetId: selectedId, expectedVersionId: detail!.currentVersionId } : {}) }, file);
       else if (detail) await mutate(`${base}/${detail.assetId}/revise`, { metadata, expectedVersionId: detail.currentVersionId });
@@ -111,6 +128,9 @@ export function AssetLibraryWorkspace({ projectId }: { projectId: string }) {
           <button type="button" onClick={() => filter({ characterId: undefined, locationId: undefined })}>Clear binding filters</button>
         </>}
         <p>{list.total} assets</p>
+        {list.capacity && <section aria-label="Retained artwork capacity">
+          <p>{byteCount(list.capacity.retainedBytes)} of {byteCount(list.capacity.limitBytes)} retained bytes · {byteCount(list.capacity.remainingBytes)} bytes remaining</p>
+        </section>}
         <ul>{list.items.map((item) => <li key={item.assetId}><button className={selectedId === item.assetId ? "asset-selected" : ""} onClick={() => void open(item.assetId, filters.approvedOnly ? item.versionId : undefined)} disabled={busy}>
           <img src={item.thumbnailUrl} alt="" loading="lazy" width="72" height="56" /><span><strong>{item.metadata.title}</strong><small>{item.status}{item.approvedVersionId ? " / approved image retained" : " / not approved"}{item.metadata.designation ? ` / ${roles[item.metadata.designation.role]}` : ""}{item.bindingStale ? " / missing binding" : ""}</small></span>
         </button></li>)}</ul>
@@ -133,6 +153,13 @@ export function AssetLibraryWorkspace({ projectId }: { projectId: string }) {
         {(uploadingNew || detail) && <form onSubmit={(e) => void save(e)}>
           <fieldset disabled={busy || Boolean(detail && !current)}><legend>{detail ? "New candidate" : "Image candidate"}</legend>
             <label>{detail ? "Replacement image" : "Image file"}<input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" required={!detail} onChange={(e) => { setFile(e.target.files?.[0] ?? null); setReview(null); setConsent(false); }} /></label>
+            {file && <section aria-label="Image import capacity" aria-live="polite">
+              {estimate ? <>
+                <p>Normalized image: {byteCount(estimate.imageBytes)} bytes · Thumbnail: {byteCount(estimate.thumbnailBytes)} bytes</p>
+                <p>Additional retained bytes: {byteCount(estimate.additionalBytes)} · Available at check: {byteCount(estimate.remainingBytes)}</p>
+                {estimate.shortfallBytes > 0 && <p className="warning">This image exceeds the {byteCount(estimate.limitBytes)}-byte retained artwork limit by {byteCount(estimate.shortfallBytes)} bytes. Reviewing candidates does not free retained bytes.</p>}
+              </> : check && "error" in check ? <><p>{check.error}</p><button type="button" onClick={() => { setCapacityCheck(null); retryCapacity(x => x + 1); }}>Retry capacity check</button></> : <p>Checking import capacity…</p>}
+            </section>}
             <label>Title<input required maxLength={200} value={metadata.title} onChange={(e) => edit({ title: e.target.value })} /></label>
             <label>Description<textarea required maxLength={2000} value={metadata.description} onChange={(e) => edit({ description: e.target.value })} /></label>
             <label>Alternative text<textarea required maxLength={1000} value={metadata.altText} onChange={(e) => edit({ altText: e.target.value })} /></label>
@@ -149,7 +176,7 @@ export function AssetLibraryWorkspace({ projectId }: { projectId: string }) {
             {designation && designation.role !== "portrait" && designation.role !== "reference-sheet" && <label>State key<input maxLength={60} pattern={variantKeyPattern} value={designation.stateKey ?? ""} onChange={e => edit({ designation: { ...designation, stateKey: e.target.value || undefined } })} /></label>}
             <div className="asset-credit-grid"><label>Credit<input maxLength={300} value={metadata.credit} onChange={(e) => edit({ credit: e.target.value })} /></label>
               <label>License<input maxLength={300} value={metadata.license} onChange={(e) => edit({ license: e.target.value })} /></label></div>
-            <button type="submit" disabled={busy || !file && (!detail || !dirty)}>{file ? detail ? "Upload replacement candidate" : "Upload candidate" : "Save metadata candidate"}</button>
+            <button type="submit" disabled={busy || uploadBlocked || !file && (!detail || !dirty)}>{file ? detail ? "Upload replacement candidate" : "Upload candidate" : "Save metadata candidate"}</button>
           </fieldset>
         </form>}
         {detail && current && detail.selected.content.status === "candidate" && <section className="asset-review" aria-label="Image approval review">

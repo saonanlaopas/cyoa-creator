@@ -50,21 +50,27 @@ export function registerAssetLibrary(app: FastifyInstance, service: AssetLibrary
       catch (error) { return reply.code(errorStatus(error)).send({ error: (error as Error).message }); }
     });
   }
-  app.post<{ Params: Project }>(`${base}/candidates`, { onRequest, bodyLimit: IMAGE_ASSET_LIMITS.inputBytes + 20000 }, async (req, reply) => {
-    try {
-      let input: unknown, bytes: Buffer | undefined, name = "", mime = "";
-      for await (const part of req.parts({ limits: { files: 1, fields: 1, parts: 2, fileSize: IMAGE_ASSET_LIMITS.inputBytes, fieldSize: 12000 } })) {
-        if (part.type === "file") {
-          if (bytes || part.fieldname !== "file") throw new Error("image_single_file_required");
-          bytes = await part.toBuffer(); name = part.filename; mime = part.mimetype;
-          if (part.file.truncated) throw new Error("image_upload_size_exceeded");
-        } else {
-          if (input || part.fieldname !== "metadata" || part.valueTruncated || typeof part.value !== "string") throw new Error("image_metadata_required");
-          input = JSON.parse(part.value);
+  for (const path of ["candidates", "import-capacity"] as const) {
+    app.post<{ Params: Project }>(`${base}/${path}`, { onRequest, bodyLimit: IMAGE_ASSET_LIMITS.inputBytes + 20000 }, async (req, reply) => {
+      try {
+        let input: unknown, bytes: Buffer | undefined, name = "", mime = "";
+        for await (const part of req.parts({ limits: { files: 1, fields: 1, parts: 2, fileSize: IMAGE_ASSET_LIMITS.inputBytes, fieldSize: 12000 } })) {
+          if (part.type === "file") {
+            if (bytes || part.fieldname !== "file") throw new Error("image_single_file_required");
+            bytes = await part.toBuffer(); name = part.filename; mime = part.mimetype;
+            if (part.file.truncated) throw new Error("image_upload_size_exceeded");
+          } else {
+            if (path !== "candidates" || input || part.fieldname !== "metadata" || part.valueTruncated || typeof part.value !== "string") throw new Error("image_metadata_required");
+            input = JSON.parse(part.value);
+          }
         }
-      }
-      if (!bytes || !input || typeof input !== "object" || Array.isArray(input)) throw new Error("image_file_and_metadata_required");
-      return reply.code(201).send(await service.upload({ ...input, projectId: req.params.projectId }, bytes, name, mime));
-    } catch (error) { return reply.code((error as { code?: string }).code === "FST_REQ_FILE_TOO_LARGE" ? 413 : errorStatus(error)).send({ error: (error as Error).message }); }
-  });
+        if (path === "import-capacity") {
+          if (!bytes) throw new Error("image_file_required");
+          return await service.inspectUploadCapacity(req.params.projectId, bytes, name, mime);
+        }
+        if (!bytes || !input || typeof input !== "object" || Array.isArray(input)) throw new Error("image_file_and_metadata_required");
+        return reply.code(201).send(await service.upload({ ...input, projectId: req.params.projectId }, bytes, name, mime));
+      } catch (error) { return reply.code((error as { code?: string }).code === "FST_REQ_FILE_TOO_LARGE" ? 413 : errorStatus(error)).send({ error: (error as Error).message }); }
+    });
+  }
 }

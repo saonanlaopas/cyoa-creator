@@ -12,10 +12,12 @@ const detail = { assetId: "asset-1", currentVersionId: "version-1", selected, ap
   history: [{ id: "version-1", version: 1, createdAt: selected.createdAt, status: "candidate", title: metadata.title, fileSha256: content.fileSha256 }] };
 const list = { total: 1, offset: 0, items: [{ assetId: "asset-1", versionId: "version-1", status: "candidate", metadata, thumbnailUrl: "/thumb.png", approvedVersionId: null }] };
 const response = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json" } });
+const capacity = { retainedBytes: 79_000_000, limitBytes: 80_000_000, remainingBytes: 1_000_000 };
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 it("retries a lost upload response with the same operation UUID and keeps approval separate", async () => {
   const posts: Array<Record<string, unknown>> = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (path, options) => {
+    if (String(path).endsWith("/import-capacity")) return response({ ...capacity, imageBytes: 1000, thumbnailBytes: 200, additionalBytes: 1200, shortfallBytes: 0 });
     if (options?.method === "POST") {
       posts.push(JSON.parse(String((options.body as FormData).get("metadata"))));
       if (posts.length === 1) throw new Error("Response lost");
@@ -37,6 +39,30 @@ it("retries a lost upload response with the same operation UUID and keeps approv
   expect(posts).toHaveLength(2); expect(posts[0]!.operationId).toBe(posts[1]!.operationId);
   expect(posts[1]!.metadata).toMatchObject({ tags: ["harbor", "coast"] });
   expect(screen.queryByRole("button", { name: "Approve candidate" })).toBeNull();
+});
+it("shows retained bytes and the normalized import shortfall before writing a candidate", async () => {
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (path, options) => {
+    if (String(path).endsWith("/import-capacity")) {
+      const file = (options?.body as FormData).get("file") as File;
+      return response(file.name === "large.png"
+        ? { ...capacity, imageBytes: 1_200_000, thumbnailBytes: 40_000, additionalBytes: 1_240_000, shortfallBytes: 240_000 }
+        : { ...capacity, imageBytes: 5000, thumbnailBytes: 5000, additionalBytes: 0, shortfallBytes: 0 });
+    }
+    return response({ ...list, capacity });
+  });
+  const user = userEvent.setup(); render(<AssetLibraryWorkspace projectId="project-1" />);
+  expect(await screen.findByText("79,000,000 of 80,000,000 retained bytes · 1,000,000 bytes remaining")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "New asset" }));
+  await user.upload(screen.getByLabelText("Image file"), new File(["large"], "large.png", { type: "image/png" }));
+  expect(await screen.findByText("Normalized image: 1,200,000 bytes · Thumbnail: 40,000 bytes")).toBeTruthy();
+  expect(screen.getByText(/80,000,000-byte retained artwork limit by 240,000 bytes/)).toBeTruthy();
+  const submit = screen.getByRole("button", { name: "Upload candidate" });
+  expect((submit as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.submit(submit.closest("form")!);
+  expect(fetch.mock.calls.some(([path]) => String(path).endsWith("/candidates"))).toBe(false);
+  await user.upload(screen.getByLabelText("Image file"), new File(["small"], "small.png", { type: "image/png" }));
+  expect(await screen.findByText("Additional retained bytes: 0 · Available at check: 1,000,000")).toBeTruthy();
+  expect((submit as HTMLButtonElement).disabled).toBe(false);
 });
 it("invalidates an exact approval review immediately when local metadata changes", async () => {
   const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (path) => {

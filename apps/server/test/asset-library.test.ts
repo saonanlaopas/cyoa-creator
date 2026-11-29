@@ -39,6 +39,18 @@ function fixture() {
 }
 
 describe("V1 image preparation and immutable library", () => {
+  it("quotes identical full-image/thumbnail hashes once and keeps rejected bytes in the project-wide budget", async () => {
+    const f = fixture(), bytes = fixtureImage(80, 50);
+    const quote = await f.service.inspectUploadCapacity(f.projectId, bytes, "tiny.png", "image/png");
+    expect(quote.thumbnailBytes).toBe(quote.imageBytes);
+    expect(quote).toMatchObject({ retainedBytes: 0, additionalBytes: quote.imageBytes, shortfallBytes: 0 });
+    const candidate = await f.upload(imageMetadata, {}, bytes);
+    expect(await f.service.inspectUploadCapacity(f.projectId, bytes, "tiny.png", "image/png"))
+      .toMatchObject({ retainedBytes: quote.imageBytes, additionalBytes: 0 });
+    await f.review(candidate, "reject_asset");
+    expect(await f.service.call("list_assets", { projectId: f.projectId, approvedOnly: true, search: "no match" }))
+      .toMatchObject({ total: 0, capacity: { retainedBytes: quote.imageBytes, remainingBytes: quote.limitBytes - quote.imageBytes } });
+  });
   it("keeps role-specific designation fields optional and rejects cross-role fields and invalid keys", () => {
     for (const role of ImageDesignationSchema.options.map(option => option.shape.role.value)) {
       expect(ImageDesignationSchema.parse({ role })).toEqual({ role });
@@ -302,6 +314,7 @@ describe("V1 restricted staging and portability", () => {
     expect(describeTool("read_asset")).toMatch(/review_scene.*apply_scene/);
     expect(describeTool("review_scene")).toMatch(/full-scene illustration.*portraits: \[\]/);
     expect(describeTool("import_staged_asset")).toContain("action only");
+    expect(describeTool("inspect_staged_asset_capacity")).toContain("Read-only");
     expect(describeTool("approve_asset")).toContain("content approval");
     const contextTool = tools.find(tool => tool.name === "read_authoring_context")!;
     const validateContext = new AjvJsonSchemaValidator().getValidator(contextTool.inputSchema);
@@ -318,6 +331,12 @@ describe("V1 restricted staging and portability", () => {
     expect(context).toMatchObject({ scope: "scene", providerCalls: 0, record: { currentVersionId: null, scene: { passageId: sceneContext.passageId } } });
     expect((await first.call("read_authoring_context", sceneContext)).fingerprint).toBe(context.fingerprint);
     const input = { projectId, operationId: randomUUID(), approved: true, filename: "harbor.png", sourceSha256: imageSha256(fixtureImage()), metadata: imageMetadata };
+    const { filename, sourceSha256 } = input;
+    const quote = await first.call("inspect_staged_asset_capacity", { projectId, filename, sourceSha256 });
+    expect(quote).toMatchObject({ retainedBytes: 0, shortfallBytes: 0 });
+    expect(quote.additionalBytes).toBe(quote.imageBytes + quote.thumbnailBytes);
+    await expect(first.call("inspect_staged_asset_capacity", { projectId, filename, sourceSha256: "0".repeat(64) })).rejects.toThrow("image_staged_digest_changed");
+    await expect(first.call("inspect_staged_asset_capacity", { projectId: randomUUID(), filename, sourceSha256 })).rejects.toThrow("access_denied");
     await expect(first.call("import_staged_asset", { ...input, approved: false })).rejects.toThrow();
     expect((await first.call("list_assets", { projectId })).total).toBe(0);
     await expect(first.call("import_staged_asset", { ...input, operationId: creationId })).rejects.toThrow("id_conflict");

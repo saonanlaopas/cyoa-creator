@@ -1,7 +1,11 @@
 import { z } from "zod";
 
 export const IMAGE_ASSET_LIMITS = Object.freeze({ inputBytes: 8_000_000, fileBytes: 8_000_000, side: 4096, pixels: 8_000_000,
-  thumbnailSide: 256, thumbnailBytes: 512_000, projectFileBytes: 48_000_000, assets: 200, versions: 2000 });
+  thumbnailSide: 256, thumbnailBytes: 512_000, projectFileBytes: 80_000_000, assets: 200, versions: 2000 });
+export type RetainedArtworkCapacity = { retainedBytes: number; limitBytes: number; remainingBytes: number };
+export type ArtworkImportCapacity = RetainedArtworkCapacity & {
+  imageBytes: number; thumbnailBytes: number; additionalBytes: number; shortfallBytes: number;
+};
 export const ImageDigestSchema = z.string().regex(/^[a-f0-9]{64}$/);
 export const ImageAssetRoleSchema = z.enum(["background", "portrait", "full-scene-illustration", "map", "reference-sheet"]);
 export const ImageBindingIdSchema = z.string().min(1).max(200);

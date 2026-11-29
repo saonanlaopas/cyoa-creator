@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { ImageAssetMetadataSchema, ImageAssetSchema, type ImageAsset, type ImageAssetMetadata, type ImageCatalogueFilters, type ImageFile } from "@story-to-cyoa/domain";
+import { ImageAssetMetadataSchema, ImageAssetSchema, type ArtworkImportCapacity, type ImageAsset, type ImageAssetMetadata, type ImageCatalogueFilters, type ImageFile } from "@story-to-cyoa/domain";
 import { ArtifactRepository, type ArtifactVersion } from "./artifact-repository.js";
-import { assertImageArtifact, imageAssetKey, imageFileKey, imageFileMetadata, validateImageFile } from "./image-asset-validation.js";
+import { assertImageArtifact, assertRetainedArtworkFits, imageAssetKey, imageFileKey, imageFileMetadata, retainedArtworkCapacity, validateImageFile } from "./image-asset-validation.js";
 import type { StoryDatabase } from "./database.js";
 
 export class ImageAssetRepository {
@@ -37,6 +37,15 @@ export class ImageAssetRepository {
     return validateImageFile(version.content);
   }
   fileInfo(projectId: string, hash: string) { return imageFileMetadata(this.database, projectId, hash); }
+  capacity(projectId: string) { return retainedArtworkCapacity(this.database, projectId); }
+  importCapacity(projectId: string, { image, thumbnail }: { image: ImageFile; thumbnail: ImageFile }): ArtworkImportCapacity {
+    const capacity = this.capacity(projectId);
+    const retained = this.database.prepare("SELECT 1 FROM artifact_versions WHERE project_id=? AND artifact_id=? AND artifact_type='image-file' AND version=1");
+    const files = image.sha256 === thumbnail.sha256 ? [image] : [image, thumbnail];
+    const additionalBytes = files.reduce((total, file) => total + (retained.get(projectId, imageFileKey(file.sha256)) ? 0 : file.bytes), 0);
+    return { ...capacity, imageBytes: image.bytes, thumbnailBytes: thumbnail.bytes, additionalBytes,
+      shortfallBytes: Math.max(0, capacity.retainedBytes + additionalBytes - capacity.limitBytes) };
+  }
   saveFileInTransaction(projectId: string, file: ImageFile) {
     const existing = this.artifacts.getCurrent<ImageFile>(projectId, imageFileKey(file.sha256));
     if (existing) { if (this.file(projectId, file.sha256).base64 !== file.base64) throw new Error("image_file_hash_collision"); return; }
@@ -48,6 +57,8 @@ export class ImageAssetRepository {
     if (Boolean(input.assetId) !== Boolean(input.expectedVersionId)) throw new Error("image_replacement_requires_exact_asset_and_version");
     const assetId = input.assetId ?? randomUUID(), current = this.head(projectId, assetId);
     if (input.assetId && (!current || current.id !== input.expectedVersionId)) throw new Error("image_asset_head_stale_reload_and_retry");
+    const capacity = this.importCapacity(projectId, files);
+    assertRetainedArtworkFits(capacity, capacity.additionalBytes);
     this.saveFileInTransaction(projectId, files.image); this.saveFileInTransaction(projectId, files.thumbnail);
     return this.save(projectId, { schemaId: "cyoa.image-asset", schemaVersion: 1, assetId, status: "candidate", baseVersionId: current?.id ?? null,
       reviewedCandidateVersionId: null, fileSha256: files.image.sha256, thumbnailSha256: files.thumbnail.sha256,
