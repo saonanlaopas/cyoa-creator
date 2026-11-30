@@ -323,7 +323,9 @@ export function assertResolvedNativeCompilationInput(
           throw new Error("world_introduction_cannot_be_an_ending_or_choice_destination");
       }
       if (world.presentation) {
-        if (worldStartPassageId(world.presentation) !== resolved.structure.content.startPassageId) throw new Error("world_start_passage_must_match_game");
+        // A preview compiles from its reviewed start, not necessarily the full game's start.
+        const startPassageId = exact.preview?.selection.startPassageId ?? resolved.structure.content.startPassageId;
+        if (worldStartPassageId(world.presentation) !== startPassageId) throw new Error("world_start_passage_must_match_game");
         const expectedLocations = world.content.locations.map(({ passage, mapImage, ...l }) => ({ ...l, passageId: passage?.passageId ?? null, mapImage: mapImage?.versionId ?? null }));
         if (stableFingerprint({ ...world.presentation, assets: [] }) !== stableFingerprint({ schemaId: "cyoa.native-world", schemaVersion: 1,
           startLocationId: world.content.startLocationId, initialMinutes: world.content.initialMinutes, waitMinutes: world.content.waitMinutes,
