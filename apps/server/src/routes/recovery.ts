@@ -67,6 +67,21 @@ export function registerRecoveryRoutes(
     catch (error) { return sendRecoveryError(reply, error); }
   });
 
+  app.post("/api/recovery/backups/recovery-preview", async (request, reply) => {
+    try { return await service.previewNativeHistoryRecovery(await upload(request, uploadLimit)); }
+    catch (error) { return sendRecoveryError(reply, error); }
+  });
+
+  app.post("/api/recovery/backups/recovery-restore", async (request, reply) => {
+    try {
+      return reply.code(201).send(await service.restoreNativeHistoryRecovery(await upload(request, uploadLimit), {
+        approved: request.headers["x-cyoa-recovery-approved"] === "true",
+        confirmationFingerprint: String(request.headers["x-cyoa-recovery-confirmation"] ?? ""),
+        quarantineListFingerprint: String(request.headers["x-cyoa-recovery-quarantine-list"] ?? ""),
+      }));
+    } catch (error) { return sendRecoveryError(reply, error); }
+  });
+
   app.get("/api/recovery/database", async () => service.integrityCheck().compatibility);
   app.post("/api/recovery/database/integrity", async (request, reply) => {
     try { return service.integrityCheck(); }

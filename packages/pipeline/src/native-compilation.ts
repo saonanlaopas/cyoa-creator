@@ -19,6 +19,7 @@ import {
   NativeWorldSchema, type NativeWorld, initialWorldState, projectWorldJournal, projectWorldProgression, projectWorldPeople, projectWorldEconomy, worldHubHasExit, worldStartPassageId,
   type RuntimeMechanicDefinition,
   type RuntimeCompileSource,
+  type NativeBundleValidationOptions,
 } from "@story-to-cyoa/runtime";
 import { LongFormEndingPlanSchema, type LongFormEndingPlan } from "./schemas/long-form-ending-plan.js";
 import { LongFormMechanicsPlanSchema, type LongFormMechanicsPlan } from "./schemas/long-form-mechanics-plan.js";
@@ -174,8 +175,13 @@ export function nativePublicationFinding(input: Omit<NativePublicationFinding, "
   return { ...input, fingerprint: stableFingerprint(input) };
 }
 
-export function compileNativeGame(input: ResolvedNativeCompilationInput): NativeGameBundle {
-  const exact = assertResolvedNativeCompilationInput(input);
+export type NativeCompilationValidationOptions = NativeBundleValidationOptions;
+
+export function compileNativeGame(
+  input: ResolvedNativeCompilationInput,
+  options: NativeCompilationValidationOptions = {},
+): NativeGameBundle {
+  const exact = assertResolvedNativeCompilationInput(input, options);
   const passageById = new Map(input.passages.map((item) => [item.content.id, item]));
   const choiceById = new Map(input.choices.map((item) => [item.content.id, item]));
   const draftByPassage = new Map(input.acceptedDrafts.map((item) => [item.selection.passageId, item]));
@@ -188,7 +194,7 @@ export function compileNativeGame(input: ResolvedNativeCompilationInput): Native
   let projection: ReturnType<typeof inspectNativePreviewBoundary>["projection"];
   if (preview) {
     const checked = inspectNativePreviewBoundary(preview.selection, input.passages.map(item => item.content),
-      input.choices.map(item => item.content), input.world?.presentation ?? undefined);
+      input.choices.map(item => item.content), input.world?.presentation ?? undefined, options);
     if (checked.blockers.length || stableFingerprint(checked.boundary) !== stableFingerprint(preview.boundary)) {
       throw inputError("native_preview_boundary_invalid", checked.blockers[0]?.message ?? "Suppression manifest does not match the captured input");
     }
@@ -283,11 +289,12 @@ export function compileNativeGame(input: ResolvedNativeCompilationInput): Native
   };
   if (provisional.world) provisional.initialState.world = initialWorldState(provisional.world);
   provisional.bundleFingerprint = nativeBundleFingerprint(provisional);
-  return validateNativeGameBundle(provisional);
+  return validateNativeGameBundle(provisional, options);
 }
 
 export function assertResolvedNativeCompilationInput(
   resolved: ResolvedNativeCompilationInput,
+  options: NativeCompilationValidationOptions = {},
 ): NativeCompilationInput {
   let exact: NativeCompilationInput;
   try {
@@ -325,7 +332,11 @@ export function assertResolvedNativeCompilationInput(
       if (world.presentation) {
         // A preview compiles from its reviewed start, not necessarily the full game's start.
         const startPassageId = exact.preview?.selection.startPassageId ?? resolved.structure.content.startPassageId;
-        if (worldStartPassageId(world.presentation) !== startPassageId) throw new Error("world_start_passage_must_match_game");
+        const worldStart = worldStartPassageId(world.presentation);
+        const allowedStartMismatch = worldStart !== startPassageId
+          && options.historicalWorldStartMismatch?.worldStartPassageId === worldStart
+          && options.historicalWorldStartMismatch.gameStartPassageId === startPassageId;
+        if (worldStart !== startPassageId && !allowedStartMismatch) throw new Error("world_start_passage_must_match_game");
         const expectedLocations = world.content.locations.map(({ passage, mapImage, ...l }) => ({ ...l, passageId: passage?.passageId ?? null, mapImage: mapImage?.versionId ?? null }));
         if (stableFingerprint({ ...world.presentation, assets: [] }) !== stableFingerprint({ schemaId: "cyoa.native-world", schemaVersion: 1,
           startLocationId: world.content.startLocationId, initialMinutes: world.content.initialMinutes, waitMinutes: world.content.waitMinutes,

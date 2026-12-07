@@ -26,6 +26,8 @@ import {
   repairDraftProvenanceLineageMigrationSql,
   recoveryMetadataIntegrityTriggerSql,
   recoveryMetadataMigrationSql,
+  recoveryReceiptFingerprintIntegrityTriggerSql,
+  recoveryReceiptFingerprintMigrationSql,
   passageDraftGenerationMigrationSql,
   passageDraftProvenanceMigrationSql,
   passageProposalMigrationSql,
@@ -35,7 +37,7 @@ import {
 } from "./schema.js";
 
 export const EARLIEST_SUPPORTED_SCHEMA_VERSION = 4;
-export const CURRENT_SCHEMA_VERSION = 21;
+export const CURRENT_SCHEMA_VERSION = 22;
 
 export const SCHEMA_VERSION_HISTORY = Object.freeze([
   { version: 4, introducedBy: "Foundations 1-3 baseline", frozenFixture: "schema-v4.sqlite" },
@@ -56,6 +58,7 @@ export const SCHEMA_VERSION_HISTORY = Object.freeze([
   { version: 19, introducedBy: "A2 conversational project setup", frozenFixture: "schema-v19.sqlite" },
   { version: 20, introducedBy: "A3 source analysis", frozenFixture: null },
   { version: 21, introducedBy: "A5 foundation bootstrap", frozenFixture: null },
+  { version: 22, introducedBy: "Native-history recovery receipts", frozenFixture: null },
 ] as const);
 
 export function migrate(database: StoryDatabase): void {
@@ -364,6 +367,24 @@ function migrateWithinTransaction(database: StoryDatabase): void {
     validateFoundationBootstrapDatabase(database);
     database.prepare("INSERT OR IGNORE INTO schema_migrations (version,applied_at) VALUES (21,?)").run(new Date().toISOString());
   });
+  const recoveryReceiptFingerprintApplied = database.prepare(
+    "SELECT version FROM schema_migrations WHERE version = 22",
+  ).get();
+  if (!recoveryReceiptFingerprintApplied) {
+    runMigrationStep(database, "migration_v22", () => {
+      assertValidRecoveryMetadata(database);
+      database.exec(recoveryReceiptFingerprintMigrationSql);
+      assertValidRecoveryMetadata(database);
+      database.prepare("INSERT INTO schema_migrations (version,applied_at) VALUES (22,?)").run(new Date().toISOString());
+    });
+  } else if (!hasTrigger(database, "project_restore_records_kind_insert")) {
+    runMigrationStep(database, "migration_v22_integrity_patch", () => {
+      database.exec(recoveryReceiptFingerprintIntegrityTriggerSql);
+      assertValidRecoveryMetadata(database);
+    });
+  } else {
+    assertValidRecoveryMetadata(database);
+  }
 }
 
 function assertValidSetupProposals(database: StoryDatabase): void {
@@ -490,6 +511,11 @@ function hasTable(database: StoryDatabase, name: string): boolean {
   ).get(name));
 }
 
+function hasColumn(database: StoryDatabase, table: string, column: string): boolean {
+  return (database.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>)
+    .some((candidate) => candidate.name === column);
+}
+
 function assertValidArtifactApprovalHistory(database: StoryDatabase): void {
   const invalid = database.prepare(`SELECT approvals.version_id
     FROM artifact_version_approvals approvals
@@ -518,7 +544,32 @@ function assertValidRecoveryMetadata(database: StoryDatabase): void {
       OR json_type(backups.verification_diagnostics_json) != 'array'
     LIMIT 1`).get();
   if (invalidBackup) throw new Error("Cannot migrate recovery data with invalid backup metadata");
-  const invalidRestore = database.prepare(`SELECT restores.id
+  const hasRestoreKind = hasColumn(database, "project_restore_records", "restore_kind");
+  const invalidRestore = database.prepare(hasRestoreKind ? `SELECT restores.id
+    FROM project_restore_records restores
+    LEFT JOIN projects ON projects.id = restores.project_id
+    LEFT JOIN project_backup_records backups
+      ON backups.id = restores.backup_id AND backups.project_id = restores.project_id
+    WHERE projects.id IS NULL OR backups.id IS NULL
+      OR restores.schema_version != 2
+      OR restores.source_project_id != restores.project_id
+      OR restores.portable_project_fingerprint != backups.portable_project_fingerprint
+      OR restores.restore_kind NOT IN ('strict', 'native-history-quarantine')
+      OR (restores.restore_kind = 'strict'
+        AND restores.portable_project_fingerprint != restores.restored_semantic_fingerprint)
+      OR (restores.restore_kind = 'native-history-quarantine'
+        AND restores.portable_project_fingerprint = restores.restored_semantic_fingerprint)
+      OR (restores.restore_kind = 'strict' AND EXISTS (
+        SELECT 1 FROM json_each(restores.diagnostics_json) diagnostics
+        WHERE json_extract(diagnostics.value, '$.code') = 'native_history_quarantined'
+      ))
+      OR (restores.restore_kind = 'native-history-quarantine' AND NOT EXISTS (
+        SELECT 1 FROM json_each(restores.diagnostics_json) diagnostics
+        WHERE json_extract(diagnostics.value, '$.code') = 'native_history_quarantined'
+      ))
+      OR json_valid(restores.diagnostics_json) = 0
+      OR json_type(restores.diagnostics_json) != 'array'
+    LIMIT 1` : `SELECT restores.id
     FROM project_restore_records restores
     LEFT JOIN projects ON projects.id = restores.project_id
     LEFT JOIN project_backup_records backups

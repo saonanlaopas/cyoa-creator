@@ -31,8 +31,9 @@ const backupRecord = (projectId: string, backupId: string, fingerprint = "a".rep
 });
 
 const restoreRecord = (projectId: string, backupId: string, restoreId: string, fingerprint = "a".repeat(32)) => ({
-  schemaId: "cyoa.project-restore-record" as const, schemaVersion: 1 as const,
+  schemaId: "cyoa.project-restore-record" as const, schemaVersion: 2 as const,
   restoreId, projectId, backupId, sourceProjectId: projectId,
+  restoreKind: "strict" as const,
   portableProjectFingerprint: fingerprint, restoredSemanticFingerprint: fingerprint,
   restoredAt: "2026-08-30T00:00:02.000Z", outcome: "restored" as const, diagnostics: [],
 });
@@ -106,9 +107,10 @@ describe("Foundation 8A persistence recovery boundary", () => {
         restoredSemanticFingerprint: "a".repeat(32), verificationDiagnostics: [], sourceChangeFingerprint: "a".repeat(32),
       });
       recovery.insertRestore({
-        schemaId: "cyoa.project-restore-record", schemaVersion: 1,
+        schemaId: "cyoa.project-restore-record", schemaVersion: 2,
         restoreId: "22222222-2222-4222-8222-222222222222", projectId: "recovery-project", backupId: backup.backupId,
-        sourceProjectId: "recovery-project", portableProjectFingerprint: "a".repeat(32), restoredSemanticFingerprint: "a".repeat(32),
+        sourceProjectId: "recovery-project", restoreKind: "strict",
+        portableProjectFingerprint: "a".repeat(32), restoredSemanticFingerprint: "a".repeat(32),
         restoredAt: "2026-08-30T00:00:02.000Z", outcome: "restored", diagnostics: [],
       });
       recovery.setReminder("recovery-project", { dismissedForFingerprint: "a".repeat(32), snoozedUntil: null });
@@ -146,8 +148,8 @@ describe("Foundation 8A persistence recovery boundary", () => {
 
       const insertSql = `INSERT INTO project_restore_records (
         id, project_id, backup_id, schema_id, schema_version, source_project_id,
-        portable_project_fingerprint, restored_semantic_fingerprint, restored_at, outcome, diagnostics_json
-      ) VALUES (?, ?, ?, 'cyoa.project-restore-record', 1, ?, ?, ?, ?, 'restored', '[]')`;
+        restore_kind, portable_project_fingerprint, restored_semantic_fingerprint, restored_at, outcome, diagnostics_json
+      ) VALUES (?, ?, ?, 'cyoa.project-restore-record', 2, ?, 'strict', ?, ?, ?, 'restored', '[]')`;
       expect(() => database.prepare(insertSql).run(
         "77777777-7777-4777-8777-777777777777", "project-a", backupB.backupId,
         "project-a", "c".repeat(32), "c".repeat(32), "2026-08-30T00:00:03.000Z",
@@ -160,7 +162,84 @@ describe("Foundation 8A persistence recovery boundary", () => {
       expect(recovery.insertRestore(restoreRecord(
         "project-a", backupA.backupId, "99999999-9999-4999-8999-999999999999",
       )).backupId).toBe(backupA.backupId);
+      expect(() => recovery.insertRestore({
+        ...restoreRecord("project-a", backupA.backupId, "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+        restoredSemanticFingerprint: "e".repeat(32),
+      })).toThrow(/Strict restore semantic identity differs/);
+      expect(recovery.insertRestore({
+        ...restoreRecord("project-a", backupA.backupId, "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"),
+        restoreKind: "native-history-quarantine",
+        restoredSemanticFingerprint: "e".repeat(32),
+        diagnostics: [{ code: "native_history_quarantined", message: "Historical input was quarantined." }],
+      })).toMatchObject({
+        restoreKind: "native-history-quarantine",
+        portableProjectFingerprint: "a".repeat(32),
+        restoredSemanticFingerprint: "e".repeat(32),
+      });
     } finally { database.close(); }
+  });
+
+  it("migrates strict v21 receipts without changing either fingerprint", () => {
+    const directory = mkdtempSync(join(tmpdir(), "cyoa-recovery-receipt-v21-")); temporaryDirectories.push(directory);
+    const path = join(directory, "studio.sqlite");
+    const database = openDatabase(path);
+    new ProjectRepository(database).create("Recovery", "recovery-project", "long-form");
+    const recovery = new RecoveryRepository(database);
+    const backup = recovery.insertVerifiedBackup(backupRecord(
+      "recovery-project", "11111111-1111-4111-8111-111111111111",
+    ));
+    const original = recovery.insertRestore(restoreRecord(
+      "recovery-project", backup.backupId, "22222222-2222-4222-8222-222222222222",
+    ));
+    database.exec(`
+      DROP TRIGGER project_restore_records_kind_insert;
+      DROP TRIGGER project_restore_records_immutable_delete;
+      DROP TRIGGER project_restore_records_immutable_update;
+      DROP TRIGGER project_restore_records_exact_backup_insert;
+      DROP INDEX project_restore_records_history;
+      ALTER TABLE project_restore_records RENAME TO project_restore_records_v22;
+      CREATE TABLE project_restore_records (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        backup_id TEXT NOT NULL REFERENCES project_backup_records(id) ON DELETE CASCADE,
+        schema_id TEXT NOT NULL CHECK(schema_id = 'cyoa.project-restore-record'),
+        schema_version INTEGER NOT NULL CHECK(schema_version = 1),
+        source_project_id TEXT NOT NULL,
+        portable_project_fingerprint TEXT NOT NULL CHECK(length(portable_project_fingerprint) = 32),
+        restored_semantic_fingerprint TEXT NOT NULL CHECK(length(restored_semantic_fingerprint) = 32),
+        restored_at TEXT NOT NULL,
+        outcome TEXT NOT NULL CHECK(outcome = 'restored'),
+        diagnostics_json TEXT NOT NULL,
+        UNIQUE(project_id, id),
+        CHECK(project_id = source_project_id),
+        CHECK(portable_project_fingerprint = restored_semantic_fingerprint)
+      );
+      INSERT INTO project_restore_records (
+        id, project_id, backup_id, schema_id, schema_version, source_project_id,
+        portable_project_fingerprint, restored_semantic_fingerprint, restored_at, outcome, diagnostics_json
+      ) SELECT id, project_id, backup_id, schema_id, 1, source_project_id,
+        portable_project_fingerprint, restored_semantic_fingerprint, restored_at, outcome, diagnostics_json
+        FROM project_restore_records_v22;
+      DROP TABLE project_restore_records_v22;
+      CREATE INDEX project_restore_records_history
+        ON project_restore_records(project_id, restored_at DESC, id DESC);
+      DELETE FROM schema_migrations WHERE version = 22;
+      PRAGMA user_version = 21;
+    `);
+    database.close();
+
+    const migrated = openDatabase(path);
+    try {
+      const receipt = new RecoveryRepository(migrated).getRestore("recovery-project", original.restoreId);
+      expect(receipt).toMatchObject({
+        schemaVersion: 2,
+        restoreKind: "strict",
+        portableProjectFingerprint: original.portableProjectFingerprint,
+        restoredSemanticFingerprint: original.restoredSemanticFingerprint,
+      });
+      expect((migrated.prepare("SELECT MAX(version) AS version FROM schema_migrations").get() as { version: number }).version)
+        .toBe(CURRENT_SCHEMA_VERSION);
+    } finally { migrated.close(); }
   });
 
   it("blocks opening corrupted existing recovery lineage without changing it", () => {
@@ -177,8 +256,8 @@ describe("Foundation 8A persistence recovery boundary", () => {
     database.exec("DROP TRIGGER project_restore_records_exact_backup_insert");
     database.prepare(`INSERT INTO project_restore_records (
       id, project_id, backup_id, schema_id, schema_version, source_project_id,
-      portable_project_fingerprint, restored_semantic_fingerprint, restored_at, outcome, diagnostics_json
-    ) VALUES (?, ?, ?, 'cyoa.project-restore-record', 1, ?, ?, ?, ?, 'restored', '[]')`).run(
+      restore_kind, portable_project_fingerprint, restored_semantic_fingerprint, restored_at, outcome, diagnostics_json
+    ) VALUES (?, ?, ?, 'cyoa.project-restore-record', 2, ?, 'strict', ?, ?, ?, 'restored', '[]')`).run(
       "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "project-a", backupB.backupId,
       "project-a", "c".repeat(32), "c".repeat(32), "2026-08-30T00:00:03.000Z",
     );

@@ -34,6 +34,7 @@ import {
   type NativeCompilationInput,
   type NativePublicationFinding,
   type NativePreviewSelection,
+  type NativeCompilationValidationOptions,
   type NarrativeThread,
   type PassagePlan,
   type PassagePlanFinding,
@@ -43,6 +44,11 @@ import {
   type ProjectBrief,
   type ResolvedNativeCompilationInput,
 } from "@story-to-cyoa/pipeline";
+import {
+  assertNativeHistoryExecutable,
+  NATIVE_HISTORY_QUARANTINED_CODE,
+  type NativeHistoryQuarantineEntry,
+} from "./native-history-quarantine.js";
 import type {
   ArtifactRepository,
   ArtifactVersion,
@@ -219,13 +225,38 @@ export class NativeCompilationService {
     resolved: ResolvedNativeCompilationInput;
   } {
     this.requireProject(projectId);
+    this.assertHistoryExecutable(projectId, "input", versionId);
+    return this.validateInput(projectId, versionId, false);
+  }
+
+  /** Portable validation has already loaded and validated the quarantine registry once. */
+  validateStoredInputForArchive(projectId: string, versionId: string) {
     return this.validateInput(projectId, versionId, false);
   }
 
   validatePreviewInput(projectId: string, versionId: string) {
+    this.assertHistoryExecutable(projectId, "input", versionId);
     const result = this.validateInput(projectId, versionId, true);
     this.buildPlayerConfig(projectId, result.resolved, compileNativeGame(result.resolved));
     return result;
+  }
+
+  /** Portable validation has already loaded and validated the quarantine registry once. */
+  validatePreviewInputForArchive(projectId: string, versionId: string) {
+    const result = this.validateInput(projectId, versionId, true);
+    this.buildPlayerConfig(projectId, result.resolved, compileNativeGame(result.resolved));
+    return result;
+  }
+
+  validatePreviewInputForRecovery(projectId: string, versionId: string, quarantine: NativeHistoryQuarantineEntry) {
+    if (quarantine.inputArtifactVersionId !== versionId) {
+      throw new NativeCompilationServiceError("native_history_quarantine_invalid", "Recovery quarantine does not name the exact preview input");
+    }
+    const options = recoveryValidationOptions(quarantine);
+    const result = this.validateInput(projectId, versionId, true);
+    const bundle = compileNativeGame(result.resolved, options);
+    this.buildPlayerConfig(projectId, result.resolved, bundle, options);
+    return { ...result, bundle };
   }
 
   private validateInput(projectId: string, versionId: string, preview: boolean) {
@@ -242,6 +273,7 @@ export class NativeCompilationService {
     playerConfigVersionId: string | null;
   } {
     this.requireProject(projectId);
+    if (inputArtifactVersionId) this.assertHistoryExecutable(projectId, "input", inputArtifactVersionId);
     const inputVersion = inputArtifactVersionId
       ? this.requireInputVersion(projectId, inputArtifactVersionId)
       : this.captureInput(projectId, options);
@@ -284,7 +316,12 @@ export class NativeCompilationService {
     return { input: inputVersion, build, bundle, playerConfig, playerConfigVersionId };
   }
 
-  private buildPlayerConfig(projectId: string, resolved: ResolvedNativeCompilationInput, bundle: NativeGameBundle) {
+  private buildPlayerConfig(
+    projectId: string,
+    resolved: ResolvedNativeCompilationInput,
+    bundle: NativeGameBundle,
+    options: NativeCompilationValidationOptions = {},
+  ) {
     const mechanics = resolved.upstreamArtifacts.find((item) => item.artifactId === "mechanics")
       ?.content as LongFormMechanicsPlan | undefined;
     if (!mechanics) throw new NativeCompilationServiceError(
@@ -306,11 +343,17 @@ export class NativeCompilationService {
       const { configFingerprint: _fingerprint, ...settings } = config;
       value = createNativePlayerConfig({ ...settings, gameId: bundle.gameId }, bundle);
     }
-    return { playerConfig: this.resolvePlayerConfig(bundle, mechanics, value), playerConfigVersionId: playerConfigVersion?.id ?? null };
+    return { playerConfig: this.resolvePlayerConfig(bundle, mechanics, value, options), playerConfigVersionId: playerConfigVersion?.id ?? null };
   }
 
-  private buildRecord(projectId: string, inputVersion: ArtifactVersion<NativeCompilationInput>, resolved: ResolvedNativeCompilationInput, bundle: NativeGameBundle): NativeBuildRecord {
-    const loaded = loadNativeGame(bundle);
+  private buildRecord(
+    projectId: string,
+    inputVersion: ArtifactVersion<NativeCompilationInput>,
+    resolved: ResolvedNativeCompilationInput,
+    bundle: NativeGameBundle,
+    options: NativeCompilationValidationOptions = {},
+  ): NativeBuildRecord {
+    const loaded = loadNativeGame(bundle, options);
     const initialState = initializeNativeGame(loaded);
     const passage = currentNativePassage(loaded, initialState);
     const availableChoices = listNativeGameChoices(loaded, initialState);
@@ -440,15 +483,42 @@ export class NativeCompilationService {
   }
 
   validateBuild(projectId: string, versionId: string): ArtifactVersion<NativeBuildRecord> {
+    this.assertHistoryExecutable(projectId, "build", versionId);
+    return this.resolveBuild(projectId, versionId, false).build;
+  }
+
+  /** Portable validation has already loaded and validated the quarantine registry once. */
+  validateBuildForArchive(projectId: string, versionId: string): ArtifactVersion<NativeBuildRecord> {
     return this.resolveBuild(projectId, versionId, false).build;
   }
 
   loadPreviewBuild(projectId: string, versionId: string) {
+    this.assertHistoryExecutable(projectId, "build", versionId);
     const { build, input, resolved, bundle } = this.resolveBuild(projectId, versionId, true);
     return { build, input, bundle, ...this.buildPlayerConfig(projectId, resolved, bundle) };
   }
 
-  private resolveBuild(projectId: string, versionId: string, preview: boolean) {
+  /** Portable validation has already loaded and validated the quarantine registry once. */
+  loadPreviewBuildForArchive(projectId: string, versionId: string) {
+    const { build, input, resolved, bundle } = this.resolveBuild(projectId, versionId, true);
+    return { build, input, bundle, ...this.buildPlayerConfig(projectId, resolved, bundle) };
+  }
+
+  loadPreviewBuildForRecovery(projectId: string, versionId: string, quarantine: NativeHistoryQuarantineEntry) {
+    if (!quarantine.linkedBuildArtifactVersionIds.includes(versionId)) {
+      throw new NativeCompilationServiceError("native_history_quarantine_invalid", "Recovery quarantine does not name the exact preview build");
+    }
+    const options = recoveryValidationOptions(quarantine);
+    const { build, input, resolved, bundle } = this.resolveBuild(projectId, versionId, true, options);
+    return { build, input, bundle, ...this.buildPlayerConfig(projectId, resolved, bundle, options) };
+  }
+
+  private resolveBuild(
+    projectId: string,
+    versionId: string,
+    preview: boolean,
+    options: NativeCompilationValidationOptions = {},
+  ) {
     this.requireProject(projectId);
     const version = this.artifacts.getVersion<NativeBuildRecord>(versionId);
     if (!version || version.projectId !== projectId || version.artifactId !== (preview ? NATIVE_PREVIEW_BUILD_ARTIFACT_ID : NATIVE_BUILD_ARTIFACT_ID)
@@ -456,11 +526,23 @@ export class NativeCompilationService {
       throw new NativeCompilationServiceError("native_build_not_found", "Native build was not found");
     }
     const { inputVersion, resolved } = this.validateInput(projectId, version.content.compilationInputArtifactVersionId, preview);
-    const bundle = compileNativeGame(resolved);
-    if (stableFingerprint(version.content) !== stableFingerprint(this.buildRecord(projectId, inputVersion, resolved, bundle))) {
+    const bundle = compileNativeGame(resolved, options);
+    if (stableFingerprint(version.content) !== stableFingerprint(this.buildRecord(projectId, inputVersion, resolved, bundle, options))) {
       throw new NativeCompilationServiceError("native_build_invalid", "Native build metadata does not match its exact immutable compilation input");
     }
     return { build: version, input: inputVersion, resolved, bundle };
+  }
+
+  private assertHistoryExecutable(projectId: string, kind: "input" | "build", artifactVersionId: string): void {
+    try {
+      assertNativeHistoryExecutable(this.artifacts, projectId, kind, artifactVersionId);
+    } catch (error) {
+      const message = (error as Error).message;
+      if (message.startsWith(`${NATIVE_HISTORY_QUARANTINED_CODE}:`)) {
+        throw new NativeCompilationServiceError(NATIVE_HISTORY_QUARANTINED_CODE, message);
+      }
+      throw error;
+    }
   }
 
   private currentPlayerConfigContext(projectId: string): PlayerConfigContext {
@@ -500,6 +582,7 @@ export class NativeCompilationService {
     bundle: NativeGameBundle,
     mechanics: LongFormMechanicsPlan,
     storedValue: unknown,
+    options: NativeCompilationValidationOptions = {},
   ): NativePlayerConfig {
     const context: PlayerConfigContext = {
       gameId: bundle.gameId,
@@ -513,11 +596,11 @@ export class NativeCompilationService {
         autosaveEnabled: true,
         manualSlotLimit: NATIVE_PLAYER_LIMITS.maximumManualSlots,
         visibleMechanics: visiblePlayerMechanics(mechanics),
-      }, bundle)
+      })
       : this.parseStoredPlayerConfig(storedValue);
     this.validatePlayerConfigContext(config, context);
     try {
-      return assertNativePlayerConfig(config, bundle);
+      return assertNativePlayerConfig(config, bundle, options);
     } catch (error) {
       throw new NativeCompilationServiceError("player_config_invalid", (error as Error).message);
     }
@@ -1039,6 +1122,15 @@ export class NativeCompilationService {
     }
     return project;
   }
+}
+
+function recoveryValidationOptions(quarantine: NativeHistoryQuarantineEntry): NativeCompilationValidationOptions {
+  return {
+    historicalWorldStartMismatch: {
+      worldStartPassageId: quarantine.worldStartPassageId,
+      gameStartPassageId: quarantine.reviewedPreviewStartPassageId,
+    },
+  };
 }
 
 function illustrationReference(value: NonNullable<ResolvedNativeCompilationInput["illustrations"]>) {
