@@ -11,7 +11,7 @@ import type { EditPlan, EditProvider, EditResponse } from "../src/services/conve
 import { buildApp } from "../src/app.js";
 import { PassagePlanService } from "../src/services/passage-plan-service.js";
 import type { OpenRouterClient } from "@story-to-cyoa/openrouter";
-import { FOUNDATION_ARTIFACT_IDS, ProjectBriefSchema, defaultCreativeDirection, defaultProjectBrief, newAdaptationIntent, normalizeAdaptationIntent, type SourceDossier } from "@story-to-cyoa/domain";
+import { FOUNDATION_ARTIFACT_IDS, ProjectBriefSchema, defaultCreativeDirection, defaultProjectBrief, newAdaptationIntent, normalizeAdaptationIntent, sourceCanonicalJson, sourceDigest, type SourceDossier } from "@story-to-cyoa/domain";
 import { analysisFixture, completeFixture } from "../../../packages/persistence/test/source-analysis-fixture.js";
 import { PublicationExportService } from "../src/services/publication-export-service.js";
 import { RecoveryService } from "../src/services/recovery-service.js";
@@ -19,6 +19,7 @@ import { validatePortableAuthoringProject } from "../src/services/portable-proje
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { createHash } from "node:crypto";
 import { stableFingerprint } from "@story-to-cyoa/runtime";
+import { assertPassageTarget } from "../src/services/conversational-passage-targets.js";
 
 const cleanups: Array<() => void | Promise<void>> = [];
 afterEach(async () => { for (const close of cleanups.splice(0).reverse()) await close(); });
@@ -67,6 +68,122 @@ function readyReview(f: Fixture, p: { id: string; proposal: unknown }, selected?
 }
 
 describe("A6 scoped conversational editing", () => {
+  it("accepts only the exact pre-interactionMode passage-creation target during archive validation without writes", () => {
+    const f = fixture(), originalStructure = f.passages.currentStructure(f.id)!;
+    f.passages.insertStructureVersionInTransaction(f.id, { ...originalStructure.content, title: "Neutral archive structure" });
+    const structure = f.passages.currentStructure(f.id)!, sequence = structure.content.sequences[0]!;
+    const prepared = preview(f, "Prepare a neutral passage addition", ["create:passage-plan:passage", `collection:sequence:${sequence.id}:passageIds`]);
+    const publication = new PublicationExportService(new PortableProjectRepository(f.db), undefined);
+    const exported = publication.exportStudioPortable(f.id), exportedFiles = unzipSync(exported.bytes);
+    const originalManifest = JSON.parse(strFromU8(exportedFiles["manifest.json"]!));
+    const originalPayload = JSON.parse(strFromU8(exportedFiles["project.json"]!));
+    const shape = (historical: boolean, mutate?: (target: any) => void) => {
+      const manifest = structuredClone(originalManifest), payload = structuredClone(originalPayload);
+      const message = payload.rows.studio.messages.find((item: any) => item.id === prepared.plan.id);
+      const metadata = JSON.parse(message.metadata_json), plan = metadata.editPlan;
+      const target = plan.targets.find((item: any) => item.key === "create:passage-plan:passage");
+      if (historical) delete target.value.itemSchemaDefinition.properties.interactionMode;
+      mutate?.(target);
+      plan.context.targets = structuredClone(plan.targets);
+      plan.contextBytes = Buffer.byteLength(sourceCanonicalJson(plan.context));
+      metadata.editFingerprint = sourceDigest(plan);
+      message.metadata_json = JSON.stringify(metadata);
+      payload.projectFingerprint = manifest.projectFingerprint = stableFingerprint({ schemaId: payload.schemaId, schemaVersion: payload.schemaVersion, exportContractVersion: manifest.exportContractVersion,
+        historyMode: manifest.historyMode, exportMode: manifest.exportMode, evidence: manifest.evidence, rows: payload.rows });
+      const projectBytes = strToU8(JSON.stringify(payload)), projectFile = manifest.files.find((item: any) => item.path === "project.json") ?? manifest.files[0];
+      projectFile.bytes = projectBytes.length; projectFile.sha256 = createHash("sha256").update(projectBytes).digest("hex");
+      return { bytes: zipSync({ ...exportedFiles, "manifest.json": strToU8(JSON.stringify(manifest)), "project.json": projectBytes }), target };
+    };
+    const validateArchive = (bytes: Uint8Array, error?: string) => {
+      const target = openDatabase();
+      try {
+        const importer = new PublicationExportService(new PortableProjectRepository(target), undefined);
+        if (error) expect(() => importer.importPortable(bytes)).toThrow(error);
+        else expect(() => importer.importPortable(bytes)).not.toThrow();
+        if (error) {
+          expect(new ProjectRepository(target).list()).toHaveLength(0);
+          expect((target.prepare("SELECT count(*) AS count FROM messages").get() as { count: number }).count).toBe(0);
+        }
+      } finally { target.close(); }
+    };
+
+    validateArchive(shape(false).bytes);
+    const historical = shape(true);
+    expect(() => assertPassageTarget(historical.target, structure.content)).toThrow("edit_passage_creation_scope_invalid");
+    validateArchive(historical.bytes);
+
+    const attacks: Array<[string, (target: any) => void]> = [
+      ["scope", (target) => { target.scope.entityKind = "choice"; }],
+      ["operation", (target) => { target.value.allowedOperations = ["append-passage"]; }],
+      ["version", (target) => { target.versionId = originalStructure.id; }],
+      ["schema", (target) => { delete target.value.itemSchemaDefinition.properties.title; }],
+      ["identity", (target) => { target.targetId = "create:passage-plan:other"; }],
+    ];
+    for (const [, mutate] of attacks) {
+      validateArchive(shape(true, mutate).bytes, "edit_passage_creation_scope_invalid");
+    }
+  });
+
+  it("replays applied passage creation against the exact historical or current advertised item contract", async () => {
+    const appliedArchive = async (interactionMode?: "decisions") => {
+      const f = fixture(), terminal = f.bundle.passages.find((item) => item.terminal && item.endingId)!;
+      const sequence = f.bundle.structure.sequences.find((item) => item.id === terminal.sequenceId)!;
+      const item = { ...terminal, id: "$new:archive-passage", title: "Neutral archived passage", position: sequence.passageIds.length,
+        ...(interactionMode ? { interactionMode } : {}) };
+      const createKey = "create:passage-plan:passage", appendKey = `collection:sequence:${sequence.id}:passageIds`;
+      f.handler.run = async () => response({ id: "create-passage", label: "Create passage", explanation: "Add one neutral terminal record", dependsOnGroupIds: [], operations: [
+        { targetKey: createKey, kind: "add-entity", entityKind: "passage", item },
+        { targetKey: appendKey, kind: "append-passage", passageId: "$new:archive-passage" },
+      ] });
+      const proposal = await propose(f, "Add one neutral archived passage", [createKey, appendKey]), review = readyReview(f, proposal);
+      f.service.apply(f.id, proposal.id, review.selectedGroupIds, review.fingerprint);
+      const exported = new PublicationExportService(new PortableProjectRepository(f.db), undefined).exportStudioPortable(f.id);
+      return { bytes: exported.bytes, messageId: (proposal.proposal as any).plan.id, proposalId: proposal.id };
+    };
+    const historicalShape = (archive: { bytes: Uint8Array; messageId: string; proposalId: string }) => {
+      const files = unzipSync(archive.bytes), manifest = JSON.parse(strFromU8(files["manifest.json"]!)), payload = JSON.parse(strFromU8(files["project.json"]!));
+      const removeInteractionMode = (plan: any) => {
+        const target = plan.targets.find((item: any) => item.key === "create:passage-plan:passage");
+        delete target.value.itemSchemaDefinition.properties.interactionMode;
+        plan.context.targets = structuredClone(plan.targets);
+        plan.contextBytes = Buffer.byteLength(sourceCanonicalJson(plan.context));
+      };
+      const message = payload.rows.studio.messages.find((item: any) => item.id === archive.messageId), metadata = JSON.parse(message.metadata_json);
+      removeInteractionMode(metadata.editPlan); metadata.editFingerprint = sourceDigest(metadata.editPlan); message.metadata_json = JSON.stringify(metadata);
+      const change = payload.rows.studio.change_sets.find((item: any) => item.id === archive.proposalId), edit = JSON.parse(change.proposal_json);
+      removeInteractionMode(edit.plan); edit.plan.fingerprint = metadata.editFingerprint;
+      edit.fingerprint = sourceDigest({ plan: edit.plan, response: edit.response, generatedIds: edit.generatedIds, expectedStaleness: edit.expectedStaleness,
+        ...(edit.expectedDraftImpacts === undefined ? {} : { expectedDraftImpacts: edit.expectedDraftImpacts }) });
+      change.proposal_json = JSON.stringify(edit);
+      const application = payload.rows.tables.artifact_versions.find((item: any) => item.artifact_type === "conversational-edit-application"
+        && JSON.parse(item.content_json).proposalId === archive.proposalId);
+      const audit = JSON.parse(application.content_json); audit.proposalFingerprint = edit.fingerprint; application.content_json = JSON.stringify(audit);
+      payload.projectFingerprint = manifest.projectFingerprint = stableFingerprint({ schemaId: payload.schemaId, schemaVersion: payload.schemaVersion, exportContractVersion: manifest.exportContractVersion,
+        historyMode: manifest.historyMode, exportMode: manifest.exportMode, evidence: manifest.evidence, rows: payload.rows });
+      const projectBytes = strToU8(JSON.stringify(payload)), projectFile = manifest.files.find((item: any) => item.path === "project.json") ?? manifest.files[0];
+      projectFile.bytes = projectBytes.length; projectFile.sha256 = createHash("sha256").update(projectBytes).digest("hex");
+      return zipSync({ ...files, "manifest.json": strToU8(JSON.stringify(manifest)), "project.json": projectBytes });
+    };
+    const restore = (bytes: Uint8Array, error?: string) => {
+      const target = openDatabase();
+      try {
+        const importer = new PublicationExportService(new PortableProjectRepository(target), undefined);
+        if (error) expect(() => importer.importPortable(bytes)).toThrow(error);
+        else expect(() => importer.importPortable(bytes)).not.toThrow();
+        if (error) {
+          expect(new ProjectRepository(target).list()).toHaveLength(0);
+          expect((target.prepare("SELECT count(*) AS count FROM passage_entity_versions").get() as { count: number }).count).toBe(0);
+        }
+      } finally { target.close(); }
+    };
+
+    const historical = await appliedArchive();
+    restore(historicalShape(historical));
+    const current = await appliedArchive("decisions");
+    restore(current.bytes);
+    restore(historicalShape(current), "edit_archive_passage_creation_item_invalid");
+  });
+
   it.each(["full-fidelity", "privacy-redacted"] as const)("A7 round-trips and duplicates real conversational Creative Direction without dangling references: %s", async (mode) => {
     const f = fixture(), proposal = await propose(f, 'Change tone to "restrained tension"', ["creative-direction:section:tone"]), review = readyReview(f, proposal);
     f.service.apply(f.id, proposal.id, review.selectedGroupIds, review.fingerprint);
