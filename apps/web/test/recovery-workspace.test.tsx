@@ -25,6 +25,24 @@ const preview = {
   manifest: { projectId: record.projectId, projectFingerprint: fingerprint, historyMode: "immutable-authoring-history-v1", counts: { projects: 1, passage_entity_versions: 300 }, exclusions: ["credentials", "browser saves"] },
   verification: { verified: true, method: "isolated-portable-restore", diagnostics: ["passed"] },
 };
+const recoveryPreview = {
+  ...preview,
+  recovery: {
+    mode: "native-history-quarantine",
+    invariant: "worldStartPassageId(world.presentation) === input.preview.selection.startPassageId",
+    sourceBackupSha256: "c".repeat(64),
+    quarantineListFingerprint: "d".repeat(32),
+    confirmationFingerprint: "e".repeat(32),
+    quarantines: [{
+      inputArtifactVersionId: "preview-input-1",
+      linkedBuildArtifactVersionIds: ["preview-build-1", "preview-build-2"],
+      reviewedPreviewStartPassageId: "reviewed-opening",
+      worldStartPassageId: "world-opening",
+      invariant: "worldStartPassageId(world.presentation) === input.preview.selection.startPassageId",
+    }],
+  },
+  verification: { verified: true, method: "isolated-quarantine-recovery", diagnostics: ["passed"] },
+};
 const response = (body: unknown, statusCode = 200, headers: Record<string, string> = {}) => new Response(
   typeof body === "string" ? body : JSON.stringify(body), { status: statusCode, headers: { "content-type": "application/json", ...headers } },
 );
@@ -74,6 +92,34 @@ describe("Foundation 8A recovery workspace", () => {
     await user.click(screen.getByLabelText(/I reviewed the identity/));
     await user.click(screen.getByRole("button", { name: "Restore as project" }));
     await waitFor(() => expect(restored).toHaveBeenCalledWith("project-recovery"));
+  });
+
+  it("keeps recovery opt-in, shows every affected ID and binds restore to the preview fingerprints", async () => {
+    const restored = vi.fn(); const requests: Array<{ url: string; headers?: HeadersInit }> = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (request, init) => {
+      const url = String(request); requests.push({ url, headers: init?.headers });
+      if (url.endsWith("/recovery-preview") && init?.method === "POST") return response(recoveryPreview);
+      if (url.endsWith("/recovery-restore") && init?.method === "POST") {
+        return response({ projectId: record.projectId, backupId: record.backupId, restore: { restoreId: "restore-recovery" } }, 201);
+      }
+      return response({ error: `Unexpected ${url}` }, 500);
+    });
+    const user = userEvent.setup(); render(<GlobalRestorePanel onRestored={restored} />);
+    await user.upload(screen.getByLabelText("Project backup file"), new File(["zip"], "historical.cyoa-backup.zip", { type: "application/zip" }));
+    expect((screen.getByRole("button", { name: "Recover with quarantine" }) as HTMLButtonElement).disabled).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Inspect recovery eligibility" }));
+    expect(await screen.findByText("preview-input-1")).toBeTruthy();
+    expect(screen.getByText("preview-build-1")).toBeTruthy();
+    expect(screen.getByText("preview-build-2")).toBeTruthy();
+    expect(screen.getByText("world-opening")).toBeTruthy();
+    expect(screen.getByText("reviewed-opening")).toBeTruthy();
+    await user.click(screen.getByLabelText(/I reviewed the exact backup/));
+    await user.click(screen.getByRole("button", { name: "Recover with quarantine" }));
+    await waitFor(() => expect(restored).toHaveBeenCalledWith("project-recovery"));
+    const headers = requests.find((item) => item.url.endsWith("/recovery-restore"))?.headers as Record<string, string>;
+    expect(headers["x-cyoa-recovery-approved"]).toBe("true");
+    expect(headers["x-cyoa-recovery-confirmation"]).toBe(recoveryPreview.recovery.confirmationFingerprint);
+    expect(headers["x-cyoa-recovery-quarantine-list"]).toBe(recoveryPreview.recovery.quarantineListFingerprint);
   });
 
   it("surfaces current verified-backup state before deletion and sends exact current identity only after typed confirmation", async () => {

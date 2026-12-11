@@ -36,6 +36,7 @@ interface RestoreRow {
   schema_id: string;
   schema_version: number;
   source_project_id: string;
+  restore_kind: "strict" | "native-history-quarantine";
   portable_project_fingerprint: string;
   restored_semantic_fingerprint: string;
   restored_at: string;
@@ -79,11 +80,11 @@ export class RecoveryRepository {
     }
     this.database.prepare(`INSERT INTO project_restore_records (
       id, project_id, backup_id, schema_id, schema_version, source_project_id,
-      portable_project_fingerprint, restored_semantic_fingerprint, restored_at, outcome, diagnostics_json
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      restore_kind, portable_project_fingerprint, restored_semantic_fingerprint, restored_at, outcome, diagnostics_json
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(
         record.restoreId, record.projectId, record.backupId, record.schemaId, record.schemaVersion,
-        record.sourceProjectId, record.portableProjectFingerprint, record.restoredSemanticFingerprint,
+        record.sourceProjectId, record.restoreKind, record.portableProjectFingerprint, record.restoredSemanticFingerprint,
         record.restoredAt, record.outcome, JSON.stringify(record.diagnostics),
       );
     return this.getRestore(record.projectId, record.restoreId)!;
@@ -236,6 +237,7 @@ function mapRestore(row: RestoreRow): ProjectRestoreRecord {
     projectId: row.project_id,
     backupId: row.backup_id,
     sourceProjectId: row.source_project_id,
+    restoreKind: row.restore_kind,
     portableProjectFingerprint: row.portable_project_fingerprint,
     restoredSemanticFingerprint: row.restored_semantic_fingerprint,
     restoredAt: row.restored_at,

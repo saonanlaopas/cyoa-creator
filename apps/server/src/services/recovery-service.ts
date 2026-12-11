@@ -16,6 +16,7 @@ import {
 } from "@story-to-cyoa/domain";
 import {
   CURRENT_SCHEMA_VERSION,
+  ArtifactRepository,
   PortableProjectRepository,
   ProjectRepository,
   RecoveryRepository,
@@ -28,6 +29,16 @@ import {
 } from "@story-to-cyoa/persistence";
 import { PublicationExportService, PORTABLE_PROJECT_LIMITS, type PortableManifest } from "./publication-export-service.js";
 import { validatePortableAuthoringProject } from "./portable-project-validator.js";
+import {
+  createNativeHistoryQuarantine,
+  inspectRecoverableNativeHistory,
+  NATIVE_HISTORY_QUARANTINE_ARTIFACT_ID,
+  NATIVE_HISTORY_QUARANTINE_ARTIFACT_TYPE,
+  NATIVE_HISTORY_QUARANTINE_INVARIANT,
+  NativeHistoryQuarantineSchema,
+  type NativeHistoryQuarantine,
+  type NativeHistoryQuarantineEntry,
+} from "./native-history-quarantine.js";
 
 export const PROJECT_BACKUP_LIMITS = Object.freeze({
   archiveBytes: PORTABLE_PROJECT_LIMITS.archiveBytes + 128_000,
@@ -62,6 +73,22 @@ export interface BackupPreview {
   projectName: string;
   conflict: boolean;
   verification: { verified: true; method: "isolated-portable-restore"; diagnostics: string[] };
+}
+
+export interface NativeHistoryRecoveryPreview {
+  record: ProjectBackupRecord;
+  manifest: PortableManifest;
+  projectName: string;
+  conflict: boolean;
+  recovery: {
+    mode: "native-history-quarantine";
+    invariant: typeof NATIVE_HISTORY_QUARANTINE_INVARIANT;
+    sourceBackupSha256: string;
+    quarantineListFingerprint: string;
+    confirmationFingerprint: string;
+    quarantines: NativeHistoryQuarantineEntry[];
+  };
+  verification: { verified: true; method: "isolated-quarantine-recovery"; diagnostics: string[] };
 }
 
 export interface RecoveryServiceOptions {
@@ -170,6 +197,7 @@ export class RecoveryService {
       projectId: parsed.record.projectId,
       backupId: parsed.record.backupId,
       sourceProjectId: parsed.record.projectId,
+      restoreKind: "strict",
       portableProjectFingerprint: parsed.record.portableProjectFingerprint,
       restoredSemanticFingerprint: verification.manifest.projectFingerprint,
       restoredAt: new Date().toISOString(),
@@ -198,6 +226,67 @@ export class RecoveryService {
       throw normalizeRecoveryError(error, "restore_failed");
     }
     return { projectId: parsed.record.projectId, backupId: parsed.record.backupId, restore };
+  }
+
+  async previewNativeHistoryRecovery(bytes: Uint8Array): Promise<NativeHistoryRecoveryPreview> {
+    const prepared = await this.prepareNativeHistoryRecovery(bytes);
+    return this.nativeHistoryRecoveryPreview(prepared);
+  }
+
+  async restoreNativeHistoryRecovery(
+    bytes: Uint8Array,
+    confirmation: { approved: boolean; confirmationFingerprint: string; quarantineListFingerprint: string },
+  ): Promise<{ projectId: string; backupId: string; restore: ProjectRestoreRecord; quarantine: NativeHistoryQuarantine }> {
+    // A prior preview is advisory only. Reparse and revalidate the exact authoritative bytes immediately before writing.
+    const prepared = await this.prepareNativeHistoryRecovery(bytes);
+    if (!confirmation.approved
+      || confirmation.confirmationFingerprint !== prepared.quarantine.confirmationFingerprint
+      || confirmation.quarantineListFingerprint !== prepared.quarantine.quarantineListFingerprint) {
+      throw new RecoveryOperationError("recovery_confirmation_stale", "Recovery confirmation does not match the exact backup and quarantine list.");
+    }
+    if (prepared.conflict) throw new RecoveryOperationError("portable_project_conflict", "A project with this stable ID already exists.");
+    let restore: ProjectRestoreRecord;
+    try {
+      restore = transaction(this.database, () => {
+        this.portable.importRowsInTransaction(prepared.source.rows, (database, projectId) => {
+          insertNativeHistoryQuarantine(database, projectId, prepared.quarantine);
+          validatePortableAuthoringProject(database, projectId);
+        });
+        this.recovery.insertVerifiedBackup(prepared.parsed.record);
+        const restored = this.publication.parsePortableArchive(
+          this.publication.exportStudioPortable(prepared.parsed.record.projectId).bytes,
+        );
+        assertRecoveredHistoryPreserved(prepared.source, restored, prepared.quarantine);
+        const postQuarantineProjectFingerprint = this.publication.studioProjectFingerprint(prepared.parsed.record.projectId);
+        if (postQuarantineProjectFingerprint !== restored.manifest.projectFingerprint) {
+          throw new RecoveryOperationError("recovery_post_quarantine_fingerprint_mismatch",
+            "The recovery receipt fingerprint does not match the post-quarantine project.");
+        }
+        const receipt = ProjectRestoreRecordSchema.parse({
+          schemaId: PROJECT_RESTORE_RECORD_SCHEMA_ID,
+          schemaVersion: PROJECT_RESTORE_RECORD_SCHEMA_VERSION,
+          restoreId: randomUUID(),
+          projectId: prepared.parsed.record.projectId,
+          backupId: prepared.parsed.record.backupId,
+          sourceProjectId: prepared.parsed.record.projectId,
+          restoreKind: "native-history-quarantine",
+          portableProjectFingerprint: prepared.parsed.record.portableProjectFingerprint,
+          restoredSemanticFingerprint: postQuarantineProjectFingerprint,
+          restoredAt: new Date().toISOString(),
+          outcome: "restored",
+          diagnostics: [{ code: "native_history_quarantined", message: "Original historical records were preserved and the exact incompatible input and linked builds were quarantined as non-executable." }],
+        });
+        return this.recovery.insertRestore(receipt);
+      });
+    } catch (error) {
+      throw normalizeRecoveryError(error, "recovery_restore_failed");
+    }
+    return {
+      projectId: prepared.parsed.record.projectId,
+      backupId: prepared.parsed.record.backupId,
+      restore,
+      quarantine: prepared.quarantine,
+    };
   }
 
   status(projectId: string): RecoveryStatus {
@@ -299,6 +388,144 @@ export class RecoveryService {
       if (this.options.removeTemporaryDirectory) await this.options.removeTemporaryDirectory(directory);
       else await rm(directory, { recursive: true, force: true });
     }
+  }
+
+  private async prepareNativeHistoryRecovery(bytes: Uint8Array): Promise<{
+    parsed: ReturnType<typeof parseBackup>;
+    source: ReturnType<PublicationExportService["parsePortableArchive"]>;
+    quarantine: NativeHistoryQuarantine;
+    projectName: string;
+    conflict: boolean;
+    diagnostics: string[];
+  }> {
+    const parsed = parseBackup(bytes);
+    const source = this.publication.parsePortableArchive(parsed.portableBytes);
+    if (source.manifest.exportContractVersion !== 2 || source.manifest.exportMode !== "full-fidelity") {
+      throw new RecoveryOperationError("recovery_archive_unsupported", "Native-history recovery requires a full-fidelity verified project backup.");
+    }
+    if (source.rows.tables.artifact_versions.some((row) => row.artifact_type === NATIVE_HISTORY_QUARANTINE_ARTIFACT_TYPE)) {
+      throw new RecoveryOperationError("recovery_not_required", "This backup already carries durable quarantine state and must use ordinary strict restore.");
+    }
+    const quarantines = inspectRecoverableNativeHistory(source.rows);
+    if (!quarantines.length) {
+      throw new RecoveryOperationError("recovery_not_applicable", "No historical preview World/start mismatch eligible for quarantine was found.");
+    }
+    const quarantine = createNativeHistoryQuarantine({
+      projectId: source.rows.projectId,
+      backupBytes: bytes,
+      portableArchiveSha256: parsed.record.portableArchiveSha256,
+      quarantines,
+    });
+    let verification: Awaited<ReturnType<RecoveryService["verifyPortableWithNativeHistoryQuarantine"]>>;
+    try {
+      verification = await this.verifyPortableWithNativeHistoryQuarantine(parsed.portableBytes, quarantine);
+    } catch (error) {
+      const message = String((error as Error)?.message ?? error);
+      throw new RecoveryOperationError(
+        "recovery_additional_validation_failed",
+        `Only ${quarantines[0]!.invariant} may be quarantined; isolated validation found an additional failure: ${message}`,
+        { cause: error },
+      );
+    }
+    assertRecordMatchesPortable(parsed.record, source.manifest, parsed.portableBytes);
+    return {
+      parsed,
+      source,
+      quarantine,
+      projectName: verification.projectName,
+      conflict: Boolean(this.projects.get(parsed.record.projectId)),
+      diagnostics: verification.diagnostics,
+    };
+  }
+
+  private async verifyPortableWithNativeHistoryQuarantine(
+    portableBytes: Uint8Array,
+    quarantine: NativeHistoryQuarantine,
+  ): Promise<{ projectName: string; diagnostics: string[] }> {
+    const source = this.publication.parsePortableArchive(portableBytes);
+    const directory = await (this.options.createTemporaryDirectory ?? mkdtemp)(join(this.temporaryDirectoryRoot, "cyoa-recovery-quarantine-"));
+    const databasePath = join(directory, "reconstruction.sqlite");
+    let isolated: StoryDatabase | undefined;
+    try {
+      isolated = (this.options.openIsolatedDatabase ?? openDatabase)(databasePath);
+      const isolatedPortable = new PortableProjectRepository(isolated);
+      const isolatedPublication = new PublicationExportService(isolatedPortable, undefined);
+      isolatedPortable.importRows(source.rows, (database, projectId) => {
+        insertNativeHistoryQuarantine(database, projectId, quarantine);
+        validatePortableAuthoringProject(database, projectId);
+      });
+      const integrity = runDatabaseIntegrityCheck(isolated);
+      if (!integrity.ok) throw new RecoveryOperationError("isolated_integrity_failed", "The isolated reconstructed database did not pass SQLite quick_check.");
+      const restored = isolatedPublication.parsePortableArchive(isolatedPublication.exportStudioPortable(source.rows.projectId).bytes);
+      assertRecoveredHistoryPreserved(source, restored, quarantine);
+      return {
+        projectName: String(source.rows.tables.projects[0]?.name ?? "Restored project"),
+        diagnostics: [
+          "Hostile archive validation passed",
+          "Exact historical mismatch and every linked build identified",
+          "All unrelated domain and lineage validation passed",
+          "Original records remained byte-for-byte unchanged in isolated reconstruction",
+          "Quarantine execution guards passed",
+        ],
+      };
+    } finally {
+      try { isolated?.close(); } catch { /* Cleanup remains best-effort. */ }
+      if (this.options.removeTemporaryDirectory) await this.options.removeTemporaryDirectory(directory);
+      else await rm(directory, { recursive: true, force: true });
+    }
+  }
+
+  private nativeHistoryRecoveryPreview(prepared: Awaited<ReturnType<RecoveryService["prepareNativeHistoryRecovery"]>>): NativeHistoryRecoveryPreview {
+    const first = prepared.quarantine.quarantines[0]!;
+    return {
+      record: prepared.parsed.record,
+      manifest: prepared.source.manifest,
+      projectName: prepared.projectName,
+      conflict: prepared.conflict,
+      recovery: {
+        mode: "native-history-quarantine",
+        invariant: first.invariant,
+        sourceBackupSha256: prepared.quarantine.sourceBackupSha256,
+        quarantineListFingerprint: prepared.quarantine.quarantineListFingerprint,
+        confirmationFingerprint: prepared.quarantine.confirmationFingerprint,
+        quarantines: prepared.quarantine.quarantines,
+      },
+      verification: { verified: true, method: "isolated-quarantine-recovery", diagnostics: prepared.diagnostics },
+    };
+  }
+}
+
+function insertNativeHistoryQuarantine(
+  database: StoryDatabase,
+  projectId: string,
+  quarantine: NativeHistoryQuarantine,
+): void {
+  if (quarantine.projectId !== projectId) throw new Error("native_history_quarantine_project_mismatch");
+  new ArtifactRepository(database).saveArtifactInTransaction({
+    projectId,
+    artifactId: NATIVE_HISTORY_QUARANTINE_ARTIFACT_ID,
+    artifactType: NATIVE_HISTORY_QUARANTINE_ARTIFACT_TYPE,
+    schemaVersion: 1,
+    content: quarantine,
+    schema: NativeHistoryQuarantineSchema,
+    markDependentsStale: false,
+  });
+}
+
+function assertRecoveredHistoryPreserved(
+  source: ReturnType<PublicationExportService["parsePortableArchive"]>,
+  restored: ReturnType<PublicationExportService["parsePortableArchive"]>,
+  quarantine: NativeHistoryQuarantine,
+): void {
+  const records = restored.rows.tables.artifact_versions.filter((row) => row.artifact_type === NATIVE_HISTORY_QUARANTINE_ARTIFACT_TYPE);
+  if (records.length !== 1 || canonical(NativeHistoryQuarantineSchema.parse(JSON.parse(String(records[0]!.content_json)))) !== canonical(quarantine)) {
+    throw new RecoveryOperationError("recovery_quarantine_not_durable", "Recovered quarantine state was not stored exactly once and durably.");
+  }
+  const originalRows = structuredClone(restored.rows);
+  originalRows.tables.artifact_versions = originalRows.tables.artifact_versions.filter((row) => row.id !== records[0]!.id);
+  if (source.manifest.projectId !== restored.manifest.projectId
+    || canonical(source.rows) !== canonical(originalRows)) {
+    throw new RecoveryOperationError("recovery_history_changed", "Recovery changed original project records or lineage.");
   }
 }
 

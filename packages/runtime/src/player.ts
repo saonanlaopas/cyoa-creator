@@ -20,6 +20,7 @@ import {
   type NativeGameBundle,
   type NativeGamePassage,
   type NativeChoiceView,
+  type NativeBundleValidationOptions,
 } from "./native-bundle.js";
 import { cloneRuntimeState } from "./semantics.js";
 import type { RuntimeResult, RuntimeState, RuntimeStateDelta } from "./types.js";
@@ -256,7 +257,11 @@ export function createNativePlayerConfig(input: NativePlayerConfigInput, bundleV
   return bundleValue === undefined ? config : assertNativePlayerConfig(config, bundleValue);
 }
 
-export function assertNativePlayerConfig(value: unknown, bundleValue?: unknown): NativePlayerConfig {
+export function assertNativePlayerConfig(
+  value: unknown,
+  bundleValue?: unknown,
+  options: NativeBundleValidationOptions = {},
+): NativePlayerConfig {
   let config: NativePlayerConfig;
   try {
     config = NativePlayerConfigSchema.parse(value);
@@ -276,7 +281,7 @@ export function assertNativePlayerConfig(value: unknown, bundleValue?: unknown):
     throw new NativePlayerError("player_config_invalid", "Player configuration contains non-canonical checkpoint passages");
   }
   if (bundleValue !== undefined) {
-    const game = loadNativeGame(bundleValue);
+    const game = loadNativeGame(bundleValue, options);
     if (config.gameId !== game.bundle.gameId) {
       throw new NativePlayerError("player_config_invalid", "Player configuration belongs to another game");
     }

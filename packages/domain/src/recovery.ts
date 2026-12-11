@@ -3,7 +3,7 @@ import { z } from "zod";
 export const PROJECT_BACKUP_RECORD_SCHEMA_ID = "cyoa.project-backup-record" as const;
 export const PROJECT_BACKUP_RECORD_SCHEMA_VERSION = 1 as const;
 export const PROJECT_RESTORE_RECORD_SCHEMA_ID = "cyoa.project-restore-record" as const;
-export const PROJECT_RESTORE_RECORD_SCHEMA_VERSION = 1 as const;
+export const PROJECT_RESTORE_RECORD_SCHEMA_VERSION = 2 as const;
 
 const FingerprintSchema = z.string().regex(/^[0-9a-f]{32}$/);
 const Sha256Schema = z.string().regex(/^[0-9a-f]{64}$/);
@@ -55,6 +55,7 @@ export const ProjectRestoreRecordSchema = z.object({
   projectId: z.string().min(1).max(200),
   backupId: z.string().uuid(),
   sourceProjectId: z.string().min(1).max(200),
+  restoreKind: z.enum(["strict", "native-history-quarantine"]),
   portableProjectFingerprint: FingerprintSchema,
   restoredSemanticFingerprint: FingerprintSchema,
   restoredAt: TimestampSchema,
@@ -64,8 +65,19 @@ export const ProjectRestoreRecordSchema = z.object({
   if (record.projectId !== record.sourceProjectId) {
     context.addIssue({ code: z.ZodIssueCode.custom, path: ["projectId"], message: "Portable restore must preserve project identity" });
   }
-  if (record.portableProjectFingerprint !== record.restoredSemanticFingerprint) {
-    context.addIssue({ code: z.ZodIssueCode.custom, path: ["restoredSemanticFingerprint"], message: "Restored semantic identity differs" });
+  const fingerprintsMatch = record.portableProjectFingerprint === record.restoredSemanticFingerprint;
+  const hasQuarantineDiagnostic = record.diagnostics.some((diagnostic) => diagnostic.code === "native_history_quarantined");
+  if (record.restoreKind === "strict" && !fingerprintsMatch) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["restoredSemanticFingerprint"], message: "Strict restore semantic identity differs" });
+  }
+  if (record.restoreKind === "strict" && hasQuarantineDiagnostic) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["diagnostics"], message: "Strict restore cannot claim native-history quarantine" });
+  }
+  if (record.restoreKind === "native-history-quarantine" && fingerprintsMatch) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["restoredSemanticFingerprint"], message: "Quarantine recovery must record its post-quarantine semantic identity" });
+  }
+  if (record.restoreKind === "native-history-quarantine" && !hasQuarantineDiagnostic) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["diagnostics"], message: "Quarantine recovery diagnostic is required" });
   }
 });
 

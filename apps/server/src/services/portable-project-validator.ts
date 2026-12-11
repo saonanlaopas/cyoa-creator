@@ -56,6 +56,14 @@ import { PLAYTEST_CAMPAIGN_ARTIFACT_ID, PlaytestService } from "./playtest-servi
 import { SimulationService } from "./simulation-service.js";
 import { ConversationalEditService } from "./conversational-edit-service.js";
 import { LongFormProjectService } from "./long-form-project-service.js";
+import {
+  inspectRecoverableNativeHistory,
+  nativeHistoryQuarantineRegistry,
+  NATIVE_HISTORY_QUARANTINE_ARTIFACT_ID,
+  NATIVE_HISTORY_QUARANTINE_ARTIFACT_TYPE,
+  NativeHistoryQuarantineSchema,
+  type NativeHistoryQuarantineRegistry,
+} from "./native-history-quarantine.js";
 
 type JsonRow = { id: string; artifact_id: string; artifact_type: string; schema_version: number; content_json: string };
 type EntityRow = { id: string; entity_kind: "passage" | "choice" | "thread"; entity_id: string; content_json: string };
@@ -65,7 +73,7 @@ export const PORTABLE_PROJECT_V1_ARTIFACT_POLICY = {
   excluded: ["source", "source-scope"],
   supported: [
     "project-authoring-settings", "quick-authoring-context", "draft-authoring-context", "adaptation", "adaptation-intent", "adaptation-intent-proposal", "bible", "brief", "creative-direction", "change-proposal", "drafts", "endings", "export", "mechanics",
-    "narrative-review", "native-build", "native-compilation-input", "native-player-config", "image-file", "image-asset", "illustrated-scene", "scene-defaults", "world-definition",
+    "narrative-review", "native-build", "native-compilation-input", "native-player-config", "native-history-quarantine", "image-file", "image-asset", "illustrated-scene", "scene-defaults", "world-definition",
     "playtest-campaign", "repair-plan", "repair-proposal", "repair-proposal-generation", "review", "routes",
     "simulation", "simulation-input", "simulation-run", "source-dossier",
   ],
@@ -92,7 +100,9 @@ export function validatePortableAuthoringProject(database: StoryDatabase, projec
   validateImageAssets(database, projectId);
   validateIllustratedScenes(database, projectId);
   validateWorldHistory(database, projectId);
-  validateArtifacts(database, projectId);
+  const quarantine = nativeHistoryQuarantineRegistry(new ArtifactRepository(database), projectId);
+  validateQuarantineLineage(database, projectId, quarantine);
+  validateArtifacts(database, projectId, quarantine);
   validateDraftHistories(database, projectId);
   validateAcceptanceHistory(database, projectId);
   validateRepairHistory(database, projectId);
@@ -100,7 +110,7 @@ export function validatePortableAuthoringProject(database: StoryDatabase, projec
     .validateArchiveHistory(projectId);
 }
 
-function validateArtifacts(database: StoryDatabase, projectId: string): void {
+function validateArtifacts(database: StoryDatabase, projectId: string, quarantine: NativeHistoryQuarantineRegistry): void {
   // Aggregate repositories validate complete immutable histories, not only the latest row.
   new NarrativeReviewRepository(database).validateProjectHistory(projectId);
   new RepairPlanRepository(database).list(projectId);
@@ -142,11 +152,25 @@ function validateArtifacts(database: StoryDatabase, projectId: string): void {
   for (const row of rows) {
     try {
       validateAuthoringInstructionArtifact(row);
-      validateArtifactRow({ row, projectId, database, content: parse(() => JSON.parse(row.content_json), `artifact JSON ${row.id}`), simulation, playtest, native });
+      validateArtifactRow({ row, projectId, database, content: parse(() => JSON.parse(row.content_json), `artifact JSON ${row.id}`), simulation, playtest, native, quarantine });
     } catch (error) {
       if ((error as Error).message.startsWith("portable_project_")) throw error;
       throw new Error(`portable_project_domain_invalid: artifact ${row.id}: ${(error as Error).message}`);
     }
+  }
+}
+
+function validateQuarantineLineage(database: StoryDatabase, projectId: string, quarantine: NativeHistoryQuarantineRegistry): void {
+  if (!quarantine.records.length) return;
+  const rows = database.prepare("SELECT * FROM artifact_versions WHERE project_id = ?").all(projectId) as Array<Record<string, string | number | null>>;
+  const detected = inspectRecoverableNativeHistory(rows);
+  const detectedByInput = new Map(detected.map((entry) => [entry.inputArtifactVersionId, entry]));
+  for (const [inputId, entry] of quarantine.byInput) {
+    const exact = detectedByInput.get(inputId);
+    if (!exact || stableFingerprint(exact) !== stableFingerprint(entry)) fail(`native history quarantine mismatch ${inputId}`);
+  }
+  for (const entry of detected) {
+    if (!quarantine.byInput.has(entry.inputArtifactVersionId)) fail(`unquarantined native history mismatch ${entry.inputArtifactVersionId}`);
   }
 }
 
@@ -158,8 +182,9 @@ function validateArtifactRow(input: {
   simulation: SimulationService;
   playtest: PlaytestService;
   native: NativeCompilationService;
+  quarantine: NativeHistoryQuarantineRegistry;
 }): void {
-  const { row, projectId, database, content, simulation, playtest, native } = input;
+  const { row, projectId, database, content, simulation, playtest, native, quarantine } = input;
   if (["image-file", "image-asset", "illustrated-scene", "scene-defaults", "world-definition"].includes(row.artifact_type)) return; // Cross-record history is validated by persistence.
   if (row.artifact_type === "source-evidence-material") {
     const material = SourceEvidenceMaterialSchema.parse(content);
@@ -234,16 +259,23 @@ function validateArtifactRow(input: {
       exactIdentity(row, "export", [1]); validateLegacyExport(content, row); return;
     case "native-player-config":
       exactIdentity(row, NATIVE_PLAYER_CONFIG_ARTIFACT_ID, [1]); canonical(assertNativePlayerConfig(content), content, row); return;
+    case NATIVE_HISTORY_QUARANTINE_ARTIFACT_TYPE:
+      exactIdentity(row, NATIVE_HISTORY_QUARANTINE_ARTIFACT_ID, [1]);
+      canonical(NativeHistoryQuarantineSchema.parse(content), content, row); return;
     case "native-compilation-input":
       if (row.artifact_id === NATIVE_PREVIEW_INPUT_ARTIFACT_ID) {
-        exactIdentity(row, NATIVE_PREVIEW_INPUT_ARTIFACT_ID, [1]); parse(() => native.validatePreviewInput(projectId, row.id), `native preview input ${row.id}`); return;
+        exactIdentity(row, NATIVE_PREVIEW_INPUT_ARTIFACT_ID, [1]);
+        const entry = quarantine.byInput.get(row.id);
+        parse(() => entry ? native.validatePreviewInputForRecovery(projectId, row.id, entry) : native.validatePreviewInputForArchive(projectId, row.id), `native preview input ${row.id}`); return;
       }
-      exactIdentity(row, NATIVE_COMPILATION_INPUT_ARTIFACT_ID, [1]); parse(() => native.validateStoredInput(projectId, row.id), `native input ${row.id}`); return;
+      exactIdentity(row, NATIVE_COMPILATION_INPUT_ARTIFACT_ID, [1]); parse(() => native.validateStoredInputForArchive(projectId, row.id), `native input ${row.id}`); return;
     case "native-build":
       if (row.artifact_id === NATIVE_PREVIEW_BUILD_ARTIFACT_ID) {
-        exactIdentity(row, NATIVE_PREVIEW_BUILD_ARTIFACT_ID, [1]); parse(() => native.loadPreviewBuild(projectId, row.id), `native preview build ${row.id}`); return;
+        exactIdentity(row, NATIVE_PREVIEW_BUILD_ARTIFACT_ID, [1]);
+        const entry = quarantine.byBuild.get(row.id);
+        parse(() => entry ? native.loadPreviewBuildForRecovery(projectId, row.id, entry) : native.loadPreviewBuildForArchive(projectId, row.id), `native preview build ${row.id}`); return;
       }
-      exactIdentity(row, NATIVE_BUILD_ARTIFACT_ID, [1]); parse(() => native.validateBuild(projectId, row.id), `native build ${row.id}`); return;
+      exactIdentity(row, NATIVE_BUILD_ARTIFACT_ID, [1]); parse(() => native.validateBuildForArchive(projectId, row.id), `native build ${row.id}`); return;
     case "simulation-input":
       exactIdentity(row, "simulation-inputs", [1]); parse(() => simulation.resolveInput(projectId, row.id), `simulation input ${row.id}`); return;
     case "simulation-run":

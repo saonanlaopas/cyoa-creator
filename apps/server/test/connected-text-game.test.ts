@@ -1,7 +1,7 @@
 import { testDraftingContext } from "./helpers/authoring-context.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -17,6 +17,7 @@ import { PassageDraftService } from "../src/services/passage-draft-service.js";
 import { NativeCompilationService } from "../src/services/native-compilation-service.js";
 import { SimulationService } from "../src/services/simulation-service.js";
 import { PublicationExportService } from "../src/services/publication-export-service.js";
+import { parseBackup, RecoveryService } from "../src/services/recovery-service.js";
 import { buildApp } from "../src/app.js";
 import { validatePortableAuthoringProject } from "../src/services/portable-project-validator.js";
 import { prepareStudioHistoryDuplicate } from "../src/services/studio-history-duplication.js";
@@ -27,8 +28,8 @@ import { authoredWorld } from "../../../e2e/helpers/world.js";
 import { withAuthoredProgression } from "../../../e2e/helpers/progression.js";
 import { boundedSelection, boundedWorld } from "../../../e2e/helpers/bounded-playtest.js";
 import { actNativePlayerWorld, chooseNativePlayerSession, createNativePlayerSave, createNativePlayerSession, loadNativePlayerSave, mandatoryEventStatus,
-  nativePlayerView, presentCharacters, previewChapterTransition, transitionWorld, visiblePlaytestRestrictions, type WorldCommand } from "@story-to-cyoa/runtime";
-import { inspectNativePreviewBoundary, type NativePreviewSelection, type PassageStructure } from "@story-to-cyoa/pipeline";
+  nativePlayerView, presentCharacters, previewChapterTransition, transitionWorld, visiblePlaytestRestrictions, worldStartPassageId, type WorldCommand } from "@story-to-cyoa/runtime";
+import { assertResolvedNativeCompilationInput, inspectNativePreviewBoundary, sourceInputFingerprint, type NativePreviewSelection, type PassageStructure } from "@story-to-cyoa/pipeline";
 import { resolveWorld } from "../src/services/world-service.js";
 
 const cleanups: Array<() => void | Promise<void>> = [];
@@ -435,6 +436,60 @@ describe("PF-008 reviewed partial preview", () => {
   const writes = (f: ReturnType<typeof fixture>) => f.db.prepare(`SELECT
     (SELECT COUNT(*) FROM artifact_versions) artifacts, (SELECT COUNT(*) FROM messages) messages,
     (SELECT COUNT(*) FROM passage_draft_versions) drafts, (SELECT COUNT(*) FROM passage_plan_snapshots) snapshots`).get();
+
+  it("restores a pre-split World preview with an exact alternate start without permitting a mismatched preview or publication", async () => {
+    const bytes = readFileSync(new URL("./fixtures/legacy-world-preview.cyoa-backup.zip", import.meta.url));
+    const { record } = parseBackup(bytes), projectId = record.projectId;
+    const db = openDatabase(), portable = new PortableProjectRepository(db), projects = new ProjectRepository(db);
+    const recovery = new RecoveryService(db, portable, new PublicationExportService(portable, undefined));
+    let managed = false;
+    try {
+      expect(await recovery.previewBackup(bytes)).toMatchObject({ conflict: false, verification: { verified: true } });
+      expect(projects.list()).toEqual([]);
+      expect(await recovery.restoreBackup(bytes)).toMatchObject({ projectId, backupId: record.backupId });
+      const f = fixture(db, projectId);
+      managed = true;
+      const inputVersion = f.artifacts.getCurrent(projectId, "native-preview-inputs")!;
+      const buildVersion = f.artifacts.getCurrent(projectId, "native-preview-builds")!;
+      const { resolved } = f.compilation.validatePreviewInput(projectId, inputVersion.id);
+      const historical = f.compilation.loadPreviewBuild(projectId, buildVersion.id);
+      const canonicalStart = resolved.structure.content.startPassageId!;
+      expect(resolved.structure.versionId).toBe(resolved.input.snapshot.structureVersionId);
+      expect(resolved.world?.content.introduction).toBeUndefined();
+      expect(resolved.world?.versionId).toBe(resolved.input.world?.versionId);
+      expect(worldStartPassageId(resolved.world!.presentation!)).toBe(previewStart);
+      expect(resolved.input.preview?.selection.startPassageId).toBe(previewStart);
+      expect(canonicalStart).not.toBe(previewStart);
+      expect(historical.bundle.startPassageId).toBe(previewStart);
+      expect(historical.input.id).toBe(inputVersion.id);
+      expect(historical.build.id).toBe(buildVersion.id);
+      // Even self-consistent input fingerprints cannot authorize a different effective start.
+      const { sourceInputFingerprint: _fingerprint, ...identity } = resolved.input;
+      const invalid = { ...identity, preview: { ...identity.preview!, selection: { ...identity.preview!.selection, startPassageId: previewStop } } };
+      expect(() => assertResolvedNativeCompilationInput({ ...resolved, input: { ...invalid, sourceInputFingerprint: sourceInputFingerprint(invalid) } }))
+        .toThrow("world_start_passage_must_match_game");
+
+      const remaining = (await f.call("game_state", { projectId })).items
+        .filter((item: { entityId: string }) => !f.drafts.getHead(projectId, item.entityId)?.accepted);
+      const newDrafts = [];
+      for (const { entityId } of remaining) {
+        const draft = await submitGameDraft(f.call, projectId, entityId, "The witness finishes describing the harbor signal. Mira copies the report into the ledger before sunrise.");
+        newDrafts.push({ passageId: entityId, candidateDraftVersionId: draft.draftVersionId });
+      }
+      await acceptGameDrafts(f.call, projectId, newDrafts);
+      const before = writes(f);
+      const mismatch = await review(f, { ...openingSelection, passageIds: [canonicalStart, ...openingSelection.passageIds], startPassageId: canonicalStart });
+      expect(mismatch.blockers).toEqual([expect.objectContaining({ code: "preview.boundary-invalid", message: "Use the canonical World start passage for this preview." })]);
+      await expect(f.call("compile_preview", args(f, mismatch))).rejects.toThrow("connected_preview_not_ready");
+      expect(f.compilation.readiness(projectId).blockers).toEqual([expect.objectContaining({
+        code: "publication.native-runtime-invalid", message: expect.stringContaining("world_start_passage_must_match_game"),
+      })]);
+      expect(() => f.compilation.compile(projectId)).toThrow("Current project is not ready for native compilation");
+      expect(writes(f)).toEqual(before);
+    } finally {
+      if (!managed) db.close();
+    }
+  });
 
   it("requires exact accepted prose and reviewed stop; builds an isolated opening without changing the authoring or publication state", async () => {
     const f = fixture(), { call, projectId } = f;

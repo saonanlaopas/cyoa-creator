@@ -119,7 +119,7 @@ describe("Foundation 8A recovery HTTP boundary", () => {
 
   it("applies one streaming limit to preview and restore and does not mutate on rejected uploads", async () => {
     const app = buildApp({ maxProjectBackupBytes: 1_024 }); apps.push(app);
-    for (const endpoint of ["preview", "restore"]) {
+    for (const endpoint of ["preview", "restore", "recovery-preview", "recovery-restore"]) {
       const within = multipart(Buffer.alloc(1_024, 0x61), `within-${endpoint}`);
       const parsed = await app.inject({ method: "POST", url: `/api/recovery/backups/${endpoint}`, headers: within.headers, payload: within.payload });
       expect(parsed.statusCode).toBe(400);

@@ -15,7 +15,7 @@ import { editMessages } from "./conversational-edit-provider.js";
 import { authorizeMechanicKeys, authorizeMechanicRemovals, keyedMechanicTarget, mechanicCreations, mechanicKeyReferences } from "./conversational-mechanic-identities.js";
 import { assertRemovedMechanicsUnreferenced, choiceMechanicReferences, mechanicPlanReferences, worldMechanicReferences } from "./mechanic-removal-references.js";
 import { collectionTargets, assertCollectionTarget, creationCollection, creationIdentityValues, choiceEffectCreation, collectionReview } from "./conversational-collection-targets.js";
-import { appendSequencePassages, assertPassageTarget, passageCreationTargets, permitsEntityCreation, sequenceAppendReview } from "./conversational-passage-targets.js";
+import { appendSequencePassages, assertArchivedPassageCreationItem, assertArchivedPassageTarget, assertPassageTarget, passageCreationTargets, permitsEntityCreation, sequenceAppendReview } from "./conversational-passage-targets.js";
 
 const schemas = { brief: ProjectBriefSchema, "creative-direction": CreativeDirectionSchema, bible: LongFormStoryBibleSchema, routes: LongFormRoutePlanSchema,
   endings: LongFormEndingPlanSchema, mechanics: LongFormMechanicsPlanSchema, "passage-structure": PassageStructureSchema,
@@ -103,6 +103,8 @@ const isPassageScope = (target: EditTarget) => target.scope && target.scope.kind
 const isRecordEdit = (op: EditOperation) => op.kind !== "add-entity" && op.kind !== "append-passage";
 const assertScopedTarget = (target: EditTarget, content: unknown) => isPassageScope(target)
   ? assertPassageTarget(target, content) : assertCollectionTarget(target, content);
+const assertArchivedScopedTarget = (target: EditTarget, content: unknown) => isPassageScope(target)
+  ? assertArchivedPassageTarget(target, content) : assertCollectionTarget(target, content);
 const materialOwners = (outputs: EditOutput[]) => outputs.filter((o) => sourceCanonicalJson(o.before) !== sourceCanonicalJson(o.after))
   .filter((o) => o.owner !== "creative-direction" || (o.before as { materialFingerprint: string }).materialFingerprint !== (o.after as { materialFingerprint: string }).materialFingerprint).map((o) => o.owner);
 
@@ -399,7 +401,7 @@ export class ConversationalEditService {
         if (isArtifact(target.owner) && (!("artifactId" in version) || version.artifactId !== target.owner)) throw new Error("edit_archive_target_lineage_invalid");
         if (target.scope) {
           if (!("content" in version)) throw new Error("edit_collection_scope_invalid");
-          assertScopedTarget(target, version.content);
+          assertArchivedScopedTarget(target, version.content);
         }
       }
     }
@@ -448,7 +450,7 @@ export class ConversationalEditService {
       const content = JSON.parse((row as { content_json: string }).content_json);
       const scope = target.path.split("/").filter(Boolean).reduce<unknown>((value, key) => value && typeof value === "object"
         ? (value as Record<string, unknown>)[key.replaceAll("~1", "/").replaceAll("~0", "~")] : undefined, content);
-      if (target.scope) assertScopedTarget(target, content);
+      if (target.scope) assertArchivedScopedTarget(target, content);
       const expected = target.scope ? target.value : scope ?? (target.owner === "creative-direction" && target.path === "/relationshipPresentation"
         ? { projectDefault: { mechanicsVisibility: "subtle", customGuidance: "" }, profiles: [] } : undefined);
       const key = outputKey(target);
@@ -504,7 +506,8 @@ export class ConversationalEditService {
       const target = plan.targets.find((t) => t.key === operation.targetKey); if (!target) throw new Error("edit_scope_exceeded");
       if (isPassageScope(target)) {
         if (!historical && target.versionId !== currentStructure?.id) throw new Error("edit_target_version_stale_repreview");
-        assertPassageTarget(target, structure);
+        if (historical) { assertArchivedPassageTarget(target, structure); assertArchivedPassageCreationItem(target, operation); }
+        else assertPassageTarget(target, structure);
       }
       if (operation.kind === "add-entity") {
         if (!permitsEntityCreation(target, operation)) throw new Error("edit_entity_creation_scope_invalid");

@@ -22,11 +22,18 @@ export interface BackupRecord {
 }
 
 export interface RestoreRecord {
+  schemaId: "cyoa.project-restore-record";
+  schemaVersion: 2;
   restoreId: string;
   projectId: string;
   backupId: string;
+  sourceProjectId: string;
+  restoreKind: "strict" | "native-history-quarantine";
+  portableProjectFingerprint: string;
+  restoredSemanticFingerprint: string;
   restoredAt: string;
   outcome: "restored";
+  diagnostics: Array<{ code: string; message: string }>;
 }
 
 export interface RecoveryStatus {
@@ -54,6 +61,28 @@ export interface BackupPreview {
   projectName: string;
   conflict: boolean;
   verification: { verified: true; method: "isolated-portable-restore"; diagnostics: string[] };
+}
+
+export interface NativeHistoryRecoveryPreview {
+  record: BackupRecord;
+  manifest: BackupPreview["manifest"];
+  projectName: string;
+  conflict: boolean;
+  recovery: {
+    mode: "native-history-quarantine";
+    invariant: string;
+    sourceBackupSha256: string;
+    quarantineListFingerprint: string;
+    confirmationFingerprint: string;
+    quarantines: Array<{
+      inputArtifactVersionId: string;
+      linkedBuildArtifactVersionIds: string[];
+      reviewedPreviewStartPassageId: string;
+      worldStartPassageId: string;
+      invariant: string;
+    }>;
+  };
+  verification: { verified: true; method: "isolated-quarantine-recovery"; diagnostics: string[] };
 }
 
 async function json<T>(response: Response): Promise<T> {
@@ -87,13 +116,25 @@ export async function createAndDownloadVerifiedBackup(projectId: string): Promis
   };
 }
 
-async function backupUpload<T>(path: "preview" | "restore", file: File): Promise<T> {
+async function backupUpload<T>(
+  path: "preview" | "restore" | "recovery-preview" | "recovery-restore",
+  file: File,
+  headers?: Record<string, string>,
+): Promise<T> {
   const data = new FormData(); data.append("file", file);
-  return json<T>(await fetch(`/api/recovery/backups/${path}`, { method: "POST", body: data }));
+  return json<T>(await fetch(`/api/recovery/backups/${path}`, { method: "POST", body: data, headers }));
 }
 
 export const previewProjectBackup = (file: File) => backupUpload<BackupPreview>("preview", file);
 export const restoreProjectBackup = (file: File) => backupUpload<{ projectId: string; backupId: string; restore: RestoreRecord }>("restore", file);
+export const previewNativeHistoryRecovery = (file: File) => backupUpload<NativeHistoryRecoveryPreview>("recovery-preview", file);
+export const restoreNativeHistoryRecovery = (file: File, preview: NativeHistoryRecoveryPreview) => backupUpload<{
+  projectId: string; backupId: string; restore: RestoreRecord;
+}>("recovery-restore", file, {
+  "x-cyoa-recovery-approved": "true",
+  "x-cyoa-recovery-confirmation": preview.recovery.confirmationFingerprint,
+  "x-cyoa-recovery-quarantine-list": preview.recovery.quarantineListFingerprint,
+});
 
 export const updateBackupReminder = async (projectId: string, input: { action: "dismiss-current" | "snooze" | "reset"; days?: number }) =>
   json<RecoveryStatus>(await fetch(`${root(projectId)}/reminder`, {

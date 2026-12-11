@@ -194,6 +194,14 @@ export interface NativeBundleFinding {
   endingId?: string;
 }
 
+export interface NativeBundleValidationOptions {
+  /** Recovery-only: permits one exact historical World/game start disagreement while retaining every other check. */
+  historicalWorldStartMismatch?: {
+    worldStartPassageId: string;
+    gameStartPassageId: string;
+  };
+}
+
 export class NativeBundleValidationError extends Error {
   public constructor(public readonly findings: NativeBundleFinding[]) {
     super(findings[0]?.message ?? "Native game bundle validation failed");
@@ -303,7 +311,7 @@ function validateConditionPassageReferences(
   }
 }
 
-export function validateNativeGameBundle(value: unknown): NativeGameBundle {
+export function validateNativeGameBundle(value: unknown, options: NativeBundleValidationOptions = {}): NativeGameBundle {
   if (serializedBytes(value) > NATIVE_BUNDLE_LIMITS.maximumSerializedBytes) {
     throw new NativeBundleValidationError([{
       code: "native.bundle.too-large",
@@ -347,7 +355,11 @@ export function validateNativeGameBundle(value: unknown): NativeGameBundle {
     const world = bundle.world;
     if (world.journal && (world.journal.mechanics.length !== bundle.mechanics.filter((m) => m.category === "stat" || m.category === "relationship").length || world.journal.mechanics.some((r) => !bundle.mechanics.some((d) => d.category === r.category && d.key === r.key && (d.minimum ?? -1_000_000_000) === r.minimum && (d.maximum ?? 1_000_000_000) === r.maximum && d.initial === r.initial)))) findings.push({ code: "journal.mechanic-bindings-invalid", message: "Journal mechanics must match exact canonical definitions" });
     if (world.economy && (world.economy.relationships.length !== bundle.mechanics.filter((m) => m.category === "relationship").length || world.economy.relationships.some((r) => !bundle.mechanics.some((d) => d.category === "relationship" && d.key === r.key && (d.minimum ?? -1_000_000_000) === r.minimum && (d.maximum ?? 1_000_000_000) === r.maximum && d.initial === r.initial)))) findings.push({ code: "economy.relationship-bindings-invalid", message: "Economy relationship bounds must match canonical mechanics" });
-    if (worldStartPassageId(world) !== bundle.startPassageId
+    const worldStart = worldStartPassageId(world);
+    const allowedStartMismatch = worldStart !== bundle.startPassageId
+      && options.historicalWorldStartMismatch?.worldStartPassageId === worldStart
+      && options.historicalWorldStartMismatch.gameStartPassageId === bundle.startPassageId;
+    if (worldStart !== bundle.startPassageId && !allowedStartMismatch
       || world.locations.some((l) => l.passageId && !bundle.passages.some((p) => p.id === l.passageId))
       || [...(world.progression?.events ?? []), ...(world.progression?.transitions ?? [])].some((item) => item.passageId && !bundle.passages.some((p) => p.id === item.passageId))) {
       findings.push({ code: "world.passage-invalid", message: "World locations require existing passages and an opening matching the game start" });
@@ -510,8 +522,8 @@ export function validateNativeGameBundle(value: unknown): NativeGameBundle {
   return bundle;
 }
 
-export function loadNativeGame(value: unknown): LoadedNativeGame {
-  const bundle = validateNativeGameBundle(value);
+export function loadNativeGame(value: unknown, options: NativeBundleValidationOptions = {}): LoadedNativeGame {
+  const bundle = validateNativeGameBundle(value, options);
   const runtime = runtimeFromBundle(bundle);
   initializeRuntimeState(runtime);
   return {

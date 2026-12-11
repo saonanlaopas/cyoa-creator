@@ -16,7 +16,13 @@ export const NativePreviewBoundarySchema = NativePreviewStopSchema.omit({ playte
   boundedPlaytest: BoundedPlaytestReviewSchema.optional(),
 }).strict();
 
-export function inspectNativePreviewBoundary(selection: NativePreviewSelection, passages: PassagePlan[], choices: ChoicePlan[], world?: NativeWorld) {
+export function inspectNativePreviewBoundary(
+  selection: NativePreviewSelection,
+  passages: PassagePlan[],
+  choices: ChoicePlan[],
+  world?: NativeWorld,
+  options: { historicalWorldStartMismatch?: { worldStartPassageId: string; gameStartPassageId: string } } = {},
+) {
   const { passageIds, startPassageId, stopPassageId } = selection;
   const selected = new Set(passageIds), byId = new Map(passages.map(item => [item.id, item]));
   const blockers: Array<{ source: string; id: string; passageId: string; message: string }> = [];
@@ -49,7 +55,10 @@ export function inspectNativePreviewBoundary(selection: NativePreviewSelection, 
   const suppressedWorldCommands = previewWorldSuppressions(projection?.world ?? world);
   if (world) {
     const worldStart = worldStartPassageId(world);
-    if (worldStart !== startPassageId) block("world start", world.startLocationId, worldStart,
+    const allowedStartMismatch = worldStart !== startPassageId
+      && options.historicalWorldStartMismatch?.worldStartPassageId === worldStart
+      && options.historicalWorldStartMismatch.gameStartPassageId === startPassageId;
+    if (worldStart !== startPassageId && !allowedStartMismatch) block("world start", world.startLocationId, worldStart,
       world.introductionPassageId ? "Use the canonical World opening passage for this preview." : "Use the canonical World start passage for this preview.");
     if (!bounded) {
       for (const location of world.locations) if (location.passageId) edge("world location", location.id, location.passageId);

@@ -1707,6 +1707,73 @@ END;
 ${recoveryMetadataIntegrityTriggerSql}
 `;
 
+export const recoveryReceiptFingerprintIntegrityTriggerSql = `
+CREATE TRIGGER IF NOT EXISTS project_restore_records_kind_insert
+BEFORE INSERT ON project_restore_records
+WHEN (NEW.restore_kind = 'strict' AND EXISTS (
+    SELECT 1 FROM json_each(NEW.diagnostics_json) diagnostics
+    WHERE json_extract(diagnostics.value, '$.code') = 'native_history_quarantined'
+  ))
+  OR (NEW.restore_kind = 'native-history-quarantine' AND NOT EXISTS (
+    SELECT 1 FROM json_each(NEW.diagnostics_json) diagnostics
+    WHERE json_extract(diagnostics.value, '$.code') = 'native_history_quarantined'
+  ))
+BEGIN
+  SELECT RAISE(ABORT, 'project restore kind diagnostic mismatch');
+END;
+`;
+
+export const recoveryReceiptFingerprintMigrationSql = `
+DROP TRIGGER IF EXISTS project_restore_records_immutable_delete;
+DROP TRIGGER IF EXISTS project_restore_records_immutable_update;
+DROP TRIGGER IF EXISTS project_restore_records_exact_backup_insert;
+DROP INDEX IF EXISTS project_restore_records_history;
+ALTER TABLE project_restore_records RENAME TO project_restore_records_v21;
+
+CREATE TABLE project_restore_records (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  backup_id TEXT NOT NULL REFERENCES project_backup_records(id) ON DELETE CASCADE,
+  schema_id TEXT NOT NULL CHECK(schema_id = 'cyoa.project-restore-record'),
+  schema_version INTEGER NOT NULL CHECK(schema_version = 2),
+  source_project_id TEXT NOT NULL,
+  restore_kind TEXT NOT NULL CHECK(restore_kind IN ('strict', 'native-history-quarantine')),
+  portable_project_fingerprint TEXT NOT NULL CHECK(length(portable_project_fingerprint) = 32),
+  restored_semantic_fingerprint TEXT NOT NULL CHECK(length(restored_semantic_fingerprint) = 32),
+  restored_at TEXT NOT NULL,
+  outcome TEXT NOT NULL CHECK(outcome = 'restored'),
+  diagnostics_json TEXT NOT NULL CHECK(json_valid(diagnostics_json) AND json_type(diagnostics_json) = 'array'),
+  UNIQUE(project_id, id),
+  CHECK(project_id = source_project_id),
+  CHECK(
+    (restore_kind = 'strict' AND portable_project_fingerprint = restored_semantic_fingerprint)
+    OR (restore_kind = 'native-history-quarantine' AND portable_project_fingerprint != restored_semantic_fingerprint)
+  )
+);
+
+INSERT INTO project_restore_records (
+  id, project_id, backup_id, schema_id, schema_version, source_project_id, restore_kind,
+  portable_project_fingerprint, restored_semantic_fingerprint, restored_at, outcome, diagnostics_json
+)
+SELECT id, project_id, backup_id, schema_id, 2, source_project_id, 'strict',
+  portable_project_fingerprint, restored_semantic_fingerprint, restored_at, outcome, diagnostics_json
+FROM project_restore_records_v21;
+
+DROP TABLE project_restore_records_v21;
+
+CREATE INDEX project_restore_records_history
+  ON project_restore_records(project_id, restored_at DESC, id DESC);
+
+CREATE TRIGGER project_restore_records_immutable_update
+BEFORE UPDATE ON project_restore_records
+BEGIN
+  SELECT RAISE(ABORT, 'project restore records are immutable');
+END;
+
+${recoveryMetadataIntegrityTriggerSql}
+${recoveryReceiptFingerprintIntegrityTriggerSql}
+`;
+
 export const authorMemoryIntegrityTriggerSql = `
 CREATE TRIGGER IF NOT EXISTS conversation_summary_versions_monotonic_insert
 BEFORE INSERT ON conversation_summary_versions

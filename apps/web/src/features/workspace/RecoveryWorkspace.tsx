@@ -3,11 +3,14 @@ import {
   createAndDownloadVerifiedBackup,
   loadRecoveryStatus,
   permanentlyDeleteProject,
+  previewNativeHistoryRecovery,
   previewProjectBackup,
+  restoreNativeHistoryRecovery,
   restoreProjectBackup,
   runDatabaseQuickCheck,
   updateBackupReminder,
   type BackupPreview,
+  type NativeHistoryRecoveryPreview,
   type RecoveryStatus,
 } from "../../api/recovery.js";
 
@@ -173,7 +176,9 @@ function BackupRestorePanel({ busy, setBusy, setMessage, onRestored, compact = f
 }) {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<BackupPreview | null>(null);
+  const [recoveryPreview, setRecoveryPreview] = useState<NativeHistoryRecoveryPreview | null>(null);
   const [confirmed, setConfirmed] = useState(false);
+  const [recoveryConfirmed, setRecoveryConfirmed] = useState(false);
   const perform = async (operation: () => Promise<void>) => {
     setBusy(true); setMessage(null);
     try { await operation(); } catch (error) { setMessage((error as Error).message); }
@@ -182,18 +187,28 @@ function BackupRestorePanel({ busy, setBusy, setMessage, onRestored, compact = f
   return <section className={compact ? "recovery-import compact" : "brief-section recovery-import"}>
     {!compact && <><h2>Restore drill</h2><p>Select a <code>.cyoa-backup.zip</code>. The server performs hostile parsing and isolated reconstruction during preview, then repeats verification on the authoritative bytes during restore.</p></>}
     <input aria-label="Project backup file" type="file" accept=".zip,.cyoa-backup.zip" onChange={(event) => {
-      setFile(event.target.files?.[0] ?? null); setPreview(null); setConfirmed(false);
+      setFile(event.target.files?.[0] ?? null); setPreview(null); setRecoveryPreview(null); setConfirmed(false); setRecoveryConfirmed(false);
     }} />
     <div className="artifact-actions">
       <button disabled={!file || busy} onClick={() => void perform(async () => {
         if (!file) return; setMessage("Validating the backup and reconstructing an isolated preview...");
-        setPreview(await previewProjectBackup(file)); setConfirmed(false); setMessage("Backup preview verified without writing project data.");
+        setPreview(await previewProjectBackup(file)); setRecoveryPreview(null); setConfirmed(false); setRecoveryConfirmed(false); setMessage("Backup preview verified without writing project data.");
       })}>Verify &amp; preview</button>
+      <button disabled={!file || busy} onClick={() => void perform(async () => {
+        if (!file) return; setMessage("Checking the exact backup for narrowly recoverable non-executable history...");
+        setRecoveryPreview(await previewNativeHistoryRecovery(file)); setPreview(null); setConfirmed(false); setRecoveryConfirmed(false);
+        setMessage("Recovery preview verified without writing project data.");
+      })}>Inspect recovery eligibility</button>
       <button className="primary" disabled={!file || !preview || preview.conflict || !confirmed || busy} onClick={() => void perform(async () => {
         if (!file) return; setMessage("Revalidating authoritative bytes and restoring the project atomically...");
         const result = await restoreProjectBackup(file); await onRestored(result.projectId);
         setMessage(`Restored verified project ${result.projectId} atomically.`);
       })}>Restore as project</button>
+      <button className="primary" disabled={!file || !recoveryPreview || recoveryPreview.conflict || !recoveryConfirmed || busy} onClick={() => void perform(async () => {
+        if (!file || !recoveryPreview) return; setMessage("Revalidating the exact backup and quarantine list before atomic recovery...");
+        const result = await restoreNativeHistoryRecovery(file, recoveryPreview); await onRestored(result.projectId);
+        setMessage(`Recovered project ${result.projectId} with incompatible history preserved and quarantined.`);
+      })}>Recover with quarantine</button>
     </div>
     {preview && <>
       <dl className="simulation-metadata">
@@ -208,6 +223,24 @@ function BackupRestorePanel({ busy, setBusy, setMessage, onRestored, compact = f
       <p><small>Browser-local native-player saves, credentials, environment settings, raw reasoning, temporary files, and SQLite WAL/journal files are not part of this project backup.</small></p>
       <label className="checkbox"><input type="checkbox" checked={confirmed} disabled={preview.conflict} onChange={(event) => setConfirmed(event.target.checked)} /> I reviewed the identity, scope, exclusions, and collision state.</label>
     </>}
+    {recoveryPreview && <section className="recovery-quarantine-preview" aria-label="Native history recovery preview">
+      <h3>Non-executable history recovery</h3>
+      <p>This opt-in path preserves the named records unchanged. It does not infer an introduction or make them playable.</p>
+      <dl className="simulation-metadata">
+        <div><dt>Project</dt><dd>{recoveryPreview.projectName} ({recoveryPreview.record.projectId})</dd></div>
+        <div><dt>Backup SHA-256</dt><dd><code>{recoveryPreview.recovery.sourceBackupSha256}</code></dd></div>
+        <div><dt>Exact invariant</dt><dd><code>{recoveryPreview.recovery.invariant}</code></dd></div>
+        <div><dt>Conflict</dt><dd>{recoveryPreview.conflict ? "Existing stable ID — recovery blocked" : "None"}</dd></div>
+      </dl>
+      {recoveryPreview.recovery.quarantines.map((entry) => <article key={entry.inputArtifactVersionId}>
+        <p><strong>Affected input</strong> <code>{entry.inputArtifactVersionId}</code></p>
+        <p>World start <code>{entry.worldStartPassageId}</code> conflicts with reviewed preview start <code>{entry.reviewedPreviewStartPassageId}</code>.</p>
+        <p><strong>Linked builds</strong> {entry.linkedBuildArtifactVersionIds.length
+          ? entry.linkedBuildArtifactVersionIds.map((id) => <code key={id}>{id}</code>) : "None"}</p>
+      </article>)}
+      <label className="checkbox"><input type="checkbox" checked={recoveryConfirmed} disabled={recoveryPreview.conflict}
+        onChange={(event) => setRecoveryConfirmed(event.target.checked)} /> I reviewed the exact backup, quarantine list, conflicting starts, and execution block.</label>
+    </section>}
   </section>;
 }
 
