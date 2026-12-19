@@ -34,6 +34,14 @@ World confirmation checks the same rules as execution, including the full durati
 
 Stationary results and visible choice feedback are separate from autosave status. Continue dismisses the result without another action; retrying autosave writes the already-committed session. Feedback is not part of the save format. Previously exported standalone HTML contains the older player; re-export to get the updated interface without changing the build's content.
 
+## Wait until in Explore (PF-023)
+
+Enable **Allow Wait until in Explore** under World → Waiting and use the existing review, Apply and compile flow. The optional World setting `waitUntil: true` adds the picker alongside the authored fixed-duration waits. Omit the field to disable it. Historical Worlds omit the field and retain their existing fingerprints and wait restrictions.
+
+The picker uses game time. Select Today or Tomorrow, choose a clock time, or fill the picker from an authored duration or Next midnight. The preview shows the requested target and elapsed time. Closing it spends no time. Each confirmed wait requests between 1 and 1,440 whole minutes within the game-clock limit. The runtime observes intermediate discoveries and stops at the first required encounter. Completing that encounter leaves the player at the resulting time without resuming the previous wait. The picker does not predict the location, identity or time of a future encounter.
+
+Standalone and static exports use the same rules. Bounded playtests omit the picker and reject direct flexible wait commands. Faithful slices allow it up to their stop. An opted-in build has a different gameplay fingerprint and therefore starts with its own saves. Keep the old build to continue its saves.
+
 ## Verification
 
 `packages/runtime/test/world.test.ts` exercises midnight, overnight/parent hours, arrival boundaries, integer limits, atomic rejection, normal choice compatibility, save integrity, rewind/restart and malformed worlds. `apps/server/test/world.test.ts` covers exact review, concurrency, retries, rollback, direct persistence, historical builds, lineage, portability/duplication and byte limits. `apps/web/test/world.test.tsx` checks consent, review invalidation, lost responses, unmount and map fallback. `e2e/world.spec.ts` authors through MCP and Creator, tests stale concurrent review/lost Apply, then shuts Creator down and plays home/cafe/station through standalone and nested static exports on desktop/mobile, with cancellation, midnight, save/reload/load, local actions, waiting and closed arrivals.

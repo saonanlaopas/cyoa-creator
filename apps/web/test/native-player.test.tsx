@@ -31,10 +31,11 @@ async function installedPlayer(passageCount = 4, storage = new MemoryNativePlaye
   return { bundle, config, storage, route };
 }
 
-async function installedWorldPlayer(autosaveEnabled = true) {
+async function installedWorldPlayer(autosaveEnabled = true, waitUntil = false) {
   const bundle = playerFixture(3);
   bundle.world = {
     schemaId: "cyoa.native-world", schemaVersion: 1, startLocationId: "station", initialMinutes: 1455,
+    ...(waitUntil ? { waitUntil: true as const } : {}),
     waitMinutes: [15], assets: [], connections: [],
     locations: [{ id: "station", name: "Station", parentId: null, passageId: "passage-0", mapImage: null, marker: null, hours: null }],
     actions: [{ id: "board", locationId: "station", label: "Read departure board", minutes: 7, result: "The early train leaves at dawn.\n\nPlatform three." }],
@@ -205,6 +206,32 @@ describe("NativePlayer", () => {
     await user.click(screen.getByRole("button", { name: "Restart game" }));
     expect(await screen.findByRole("heading", { name: "Passage 0" })).toBeTruthy();
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("keeps picker changes free and retries a failed Wait until autosave without another transition", async () => {
+    const fixture = await installedWorldPlayer(true, true);
+    const write = vi.spyOn(fixture.storage, "writeAutosave").mockRejectedValueOnce(new NativePlayerError("storage_quota_exceeded", "Test quota reached"));
+    const user = userEvent.setup();
+    render(<NativePlayer route={fixture.route} storage={fixture.storage} />);
+    await user.click(await screen.findByText("Wait…", { exact: true }));
+    const picker = screen.getByRole("button", { name: "Wait until…", exact: true });
+    await user.click(picker);
+    await user.click(screen.getByRole("button", { name: "Next midnight" }));
+    await user.click(screen.getByRole("button", { name: "Cancel", exact: true }));
+    expect(write).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Game time").textContent).toBe("Day 2 · 00:15");
+    await user.click(picker);
+    await user.click(screen.getByRole("button", { name: "+15 min", exact: true }));
+    await user.click(screen.getByRole("button", { name: "Confirm wait", exact: true }));
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", expect.stringContaining("not saved"));
+    expect(screen.getByLabelText("Game time").textContent).toBe("Day 2 · 00:30");
+    await user.click(screen.getByRole("button", { name: "Retry autosave" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(write).toHaveBeenCalledTimes(2);
+    const persisted = await fixture.storage.readAutosave(fixture.bundle.gameId, fixture.bundle.bundleFingerprint);
+    const loaded = loadNativePlayerSave(fixture.bundle, fixture.config, persisted);
+    expect(loaded.state.world).toMatchObject({ minutes: 1470, stationaryTurns: 1 });
+    expect(loaded.state.turn).toBe(1);
   });
 
   it("keeps a successful transition active and visibly reports when autosave storage fails", async () => {

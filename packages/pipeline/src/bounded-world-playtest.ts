@@ -141,8 +141,10 @@ export function projectBoundedWorld(
   for (const item of journalLocations ?? []) allowedConditions("World journal location", item.locationId, item.when);
   for (const item of journal?.entries ?? []) allowedConditions("World journal entry", item.id, item.when);
   for (const item of journal?.objectives ?? []) allowedConditions("World journal objective", item.id, [...item.when, ...item.completeWhen]);
+  const { waitUntil, ...boundedWorld } = world;
+  if (waitUntil) review.omitted.push({ kind: "flexible waiting", id: "wait-until" });
   const projected: NativeWorld = {
-    ...world, locations: keptLocations, connections, actions: localActions, assets: world.assets.filter(asset => usedAssets.has(asset.id)),
+    ...boundedWorld, locations: keptLocations, connections, actions: localActions, assets: world.assets.filter(asset => usedAssets.has(asset.id)),
     waitMinutes: world.waitMinutes.filter(minutes => !has("wait", String(minutes))),
     ...(progression ? { progression: { ...progression, events: events!, transitions: transitions! } } : {}),
     ...(people ? { people: { ...people, schedules: schedules!, overrides: overrides!, events: people.events.filter(item => !has("event", item.eventId)) } } : {}),

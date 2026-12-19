@@ -51,3 +51,16 @@
 .world-map-schematic { max-height: 20rem; color: #b4d7cc; background: #17262c; }
 .world-map-schematic svg { position: absolute; width: 100%; height: 100%; }
 .world-map-schematic polyline { fill: none; stroke: currentColor; stroke-width: .35; opacity: .8; }
+
+.player-wait-until {
+  display: grid;
+  gap: .7rem;
+}
+
+.player-wait-until label,
+.player-wait-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}

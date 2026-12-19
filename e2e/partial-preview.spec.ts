@@ -64,11 +64,14 @@ for (const bounded of [false, true]) test(bounded
       const asset = await call("approve_asset", { projectId, operationId: randomUUID(), approved: true, assetId: candidate.assetId,
         versionId: candidate.versionId, fingerprint: review.fingerprint });
       const world = bounded ? boundedWorld : previewWorld;
-      await applyPreviewWorld(call, projectId, await world(call, projectId, { assetId: asset.assetId, versionId: asset.versionId }));
+      const waitWorld = await world(call, projectId, { assetId: asset.assetId, versionId: asset.versionId });
+      await applyPreviewWorld(call, projectId, { ...waitWorld, waitUntil: true });
       const full = await call("publication_readiness", { projectId });
       expect(full.ready).toBe(false);
       const preview = await call("review_preview", { projectId, selection: bounded ? boundedSelection : openingSelection });
       expect(preview).toMatchObject({ ready: true, kind: "partial-preview", acceptedDraftCount: 2, boundary: { stopPassageId: previewStop } });
+      if (bounded) expect(preview.boundary.boundedPlaytest.omitted).toContainEqual({ kind: "flexible waiting", id: "wait-until" });
+      else expect(preview.boundary.suppressedWorldCommands).toContainEqual({ kind: "wait-until" });
       if (bounded) expect(preview.boundary.boundedPlaytest.exclusions).toContainEqual(expect.objectContaining({
         id: "future-encounter", label: "Secret future encounter", presentation: "hidden", destinationPassageId: "passage-route-1-act",
       }));
@@ -102,6 +105,10 @@ for (const bounded of [false, true]) test(bounded
         await expect(world.getByRole("img")).toHaveJSProperty("naturalWidth", 640);
         await expect(clock).toHaveText("Day 1 · 23:50");
         await showPlayerWorldView(page, "Explore");
+        await openPlayerWait(page);
+        const picker = world.getByRole("button", { name: "Wait until…", exact: true });
+        if (bounded) await expect(picker).toHaveCount(0);
+        else await expect(picker).toBeEnabled();
         if (bounded) {
           const blocked = page.getByRole("button", { name: "Outside this preview", exact: true });
           await expect(blocked).toHaveCount(2);
@@ -136,6 +143,7 @@ for (const bounded of [false, true]) test(bounded
           if (bounded) await expect(world.getByRole("button", { name: "Read departure board · 5 min", exact: true })).toHaveCount(0);
           else await expect(world.getByRole("button", { name: "Read departure board · 5 min", exact: true })).toBeDisabled();
           await openPlayerWait(page); await expect(world.getByRole("button", { name: "Wait 15 min", exact: true })).toBeDisabled();
+          await expect(picker).toHaveCount(0);
           await expect(clock).toHaveText(stopTime);
         };
         await assertStop();

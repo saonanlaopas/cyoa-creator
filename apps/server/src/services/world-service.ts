@@ -107,6 +107,7 @@ export function resolveWorld(artifacts: Pick<ArtifactRepository, "getCurrent" | 
   }
   const presentation = content.enabled ? NativeWorldSchema.parse({ schemaId: "cyoa.native-world", schemaVersion: 1,
     startLocationId: content.startLocationId, initialMinutes: content.initialMinutes, waitMinutes: content.waitMinutes,
+    ...(content.waitUntil ? { waitUntil: true as const } : {}),
     ...(content.introduction ? { introductionPassageId: content.introduction.passageId } : {}),
     locations: content.locations.map(({ passage, mapImage, ...l }) => ({ ...l, passageId: passage?.passageId ?? null, mapImage: mapImage?.versionId ?? null })),
     connections: content.connections, actions: content.actions, ...(content.journal ? { journal: projectWorldJournal(content.journal, exactMechanics) } : {}), ...(content.economy ? { economy: projectWorldEconomy(content.economy, relationshipOptions) } : {}), assets: [...maps.values()], ...(content.progression ? { progression: projectWorldProgression(content.progression) } : {}), ...(content.people ? { people: projectWorldPeople(content.people) } : {}) }) : null;

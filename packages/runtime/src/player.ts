@@ -25,10 +25,10 @@ import {
 import { cloneRuntimeState } from "./semantics.js";
 import type { RuntimeResult, RuntimeState, RuntimeStateDelta } from "./types.js";
 import { enterPassage } from "./engine.js";
-import { assertProgressionState, mandatoryEventStatus, revealProgressionEvents } from "./progression.js";
+import { assertProgressionState, assertWorldActionAllowed, mandatoryEventStatus, revealProgressionEvents } from "./progression.js";
 import { RequiredEncounterBoundary } from "./encounter-boundary.js";
 import { assertPlaytestCommand } from "./native-preview.js";
-import { transitionWorld, type WorldCommand } from "./world.js";
+import { transitionWorld, waitUntilDuration, type WorldCommand } from "./world.js";
 
 export const NATIVE_PLAYER_CONFIG_SCHEMA_ID = "cyoa.native-player-config" as const;
 export const NATIVE_PLAYER_CONFIG_SCHEMA_VERSION = 1 as const;
@@ -475,11 +475,11 @@ export type NativeWorldActionPreflight =
   | { ready: false; message: string; recovery?: { command: Extract<WorldCommand, { kind: "wait" }>; fingerprint: string; minutes: number; reachesEncounter: boolean } };
 
 const actionFingerprint = (session: NativePlayerSession, command: WorldCommand) => stableFingerprint({ session, command });
-function runWorldCommand(game: LoadedNativeGame, session: NativePlayerSession, command: WorldCommand) {
+function worldForCommand(game: LoadedNativeGame, session: NativePlayerSession, command: WorldCommand) {
   if (atNativePreviewStop(game, session.state)) throw new NativePlayerError("player_choice_rejected", "native_preview_stop_reached");
   assertPlaytestCommand(game.bundle.preview, command);
   if (!game.bundle.world || nativeGameTerminal(game, session.state).result) throw new NativePlayerError("player_choice_rejected", "World actions are unavailable");
-  return transitionWorld(game.bundle.world, session.state, command);
+  return game.bundle.world;
 }
 
 const encounterBlocked = "A required encounter would interrupt this action. Nothing has changed.";
@@ -487,6 +487,13 @@ export function preflightNativePlayerWorld(bundleValue: unknown, configValue: un
   const game = loadNativeGame(bundleValue), config = assertNativePlayerConfig(configValue, game.bundle);
   const session = assertNativePlayerSession(game.bundle, config, sessionValue);
   try {
+    if (command.kind === "wait-until") {
+      // Check current authority and arithmetic only. The picker must not probe future encounters.
+      const world = worldForCommand(game, session, command);
+      assertWorldActionAllowed(world, session.state);
+      waitUntilDuration(world, session.state.world!.minutes, command.targetMinutes);
+      return { ready: true, fingerprint: actionFingerprint(session, command) };
+    }
     const next = completeWorldCommand(game, config, session, command);
     const waited = command.kind === "wait" ? next.session.state.world!.minutes - session.state.world!.minutes : null;
     return { ready: true, fingerprint: actionFingerprint(session, command),
@@ -522,6 +529,7 @@ export function worldActionErrorMessage(error: unknown): string {
     world_destination_closed_at_arrival: "That destination is closed at arrival.",
     native_preview_stop_reached: "The preview boundary has been reached.",
     chapter_transition_preview_stale: "The chapter transition has changed. Review it again.",
+    world_wait_until_range: "Choose a time between 1 minute and 24 hours from now.",
     world_time_limit_reached: "This action would exceed the game time limit.",
     "Outside this preview": "Outside this preview",
   } as Record<string, string>)[error.message] ?? "This action is no longer available. Nothing has changed.";
@@ -530,14 +538,14 @@ export function worldActionErrorMessage(error: unknown): string {
 export function actNativePlayerWorld(bundleValue: unknown, configValue: unknown, sessionValue: unknown, command: WorldCommand, confirmationFingerprint?: string) {
   const game = loadNativeGame(bundleValue), config = assertNativePlayerConfig(configValue, game.bundle);
   const session = assertNativePlayerSession(game.bundle, config, sessionValue);
-  if (confirmationFingerprint !== undefined && confirmationFingerprint !== actionFingerprint(session, command)) {
+  if ((command.kind === "wait-until" || confirmationFingerprint !== undefined) && confirmationFingerprint !== actionFingerprint(session, command)) {
     throw new NativePlayerError("player_world_confirmation_stale", "World state changed. Select the action again.");
   }
   return completeWorldCommand(game, config, session, command);
 }
 
 function completeWorldCommand(game: LoadedNativeGame, config: NativePlayerConfig, session: NativePlayerSession, command: WorldCommand) {
-  const transition = runWorldCommand(game, session, command);
+  const transition = transitionWorld(worldForCommand(game, session, command), session.state, command);
   const state = transition.state;
   state.turn += 1;
   // Waiting and local actions advance a turn, but do not fabricate passage visits or re-enter the scene.

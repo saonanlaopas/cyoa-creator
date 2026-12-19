@@ -334,9 +334,9 @@ export function validateNativeGameBundle(value: unknown, options: NativeBundleVa
   if (playtest) {
     const executable = new Set([
       ...bundle.choices.map(item => playtestActionKey({ kind: "choice", id: item.id })),
-      ...previewWorldSuppressions(bundle.world).map(item => playtestActionKey(item.kind === "wait" ? { kind: "wait", id: String(item.minutes) } : item)),
+      ...previewWorldSuppressions(bundle.world).filter(item => item.kind !== "wait-until").map(item => playtestActionKey(item.kind === "wait" ? { kind: "wait", id: String(item.minutes) } : item)),
     ]);
-    if (!bundle.world || playtest.boundaryFingerprint !== bundle.source.inputFingerprint || duplicateIds(playtest.restrictions.map(playtestActionKey)).length
+    if (!bundle.world || bundle.world.waitUntil || playtest.boundaryFingerprint !== bundle.source.inputFingerprint || duplicateIds(playtest.restrictions.map(playtestActionKey)).length
       || playtest.restrictions.some(item => executable.has(playtestActionKey(item))
         || item.kind === "choice" && (!item.sourcePassageId || !bundle.passages.some(p => p.id === item.sourcePassageId)))) {
       findings.push({ code: "native.bundle.playtest-invalid", message: "A bounded playtest restriction overlaps an executable command or has an invalid source" });

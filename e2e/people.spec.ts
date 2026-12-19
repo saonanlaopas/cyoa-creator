@@ -77,7 +77,11 @@ test("W3 authors weekly schedules, resolves mandatory priorities and plays prese
       await editor.getByRole("button", { name: "Apply world", exact: true }).click(); await expect(editor.getByRole("alert")).toContainText("stale");
       await editor.getByRole("button", { name: "Reload world", exact: true }).click(); await expect(editor.getByRole("textbox", { name: "Person name 1", exact: true })).toHaveValue("Mara");
       await editor.getByRole("textbox", { name: "Person name 1", exact: true }).fill("Mara Vale");
-      await editor.getByRole("button", { name: "Review world", exact: true }).click(); await editor.getByLabel("I approve this exact world and time definition.").check();
+      await expect(editor.getByLabel("Allow Wait until in Explore")).not.toBeChecked();
+      await editor.getByLabel("Allow Wait until in Explore").check();
+      await editor.getByRole("button", { name: "Review world", exact: true }).click();
+      await expect(editor.getByRole("button", { name: "Apply world", exact: true })).toBeDisabled();
+      await editor.getByLabel("I approve this exact world and time definition.").check();
       let lost = false;
       await page.route("**/world/apply_world", async (route) => { if (lost) { await route.continue(); return; } lost = true; const r = await route.fetch(); expect(r.ok()).toBe(true); await route.abort("failed"); });
       await editor.getByRole("button", { name: "Apply world", exact: true }).click(); await expect(editor.getByRole("alert")).toContainText(/fetch|network/i);
@@ -110,12 +114,14 @@ test("W3 authors weekly schedules, resolves mandatory priorities and plays prese
       const { worldVersionId, ...presence } = projection;
       expect(worldVersionId).toMatch(/^[a-f0-9-]{36}$/);
       expect(JSON.stringify(presence)).not.toMatch(/schedules|overrides|1530|station|cafe/); expect(JSON.stringify(waited)).toBe(copy);
-      const free = structuredClone(world); free.progression!.chapters = []; free.progression!.initialChapterId = null; free.progression!.transitions = [];
+      expect(chapters.bundle.world.waitUntil).toBe(true);
+      const free = structuredClone(world); delete free.waitUntil; free.progression!.chapters = []; free.progression!.initialChapterId = null; free.progression!.transitions = [];
       free.progression!.events = free.progression!.events.filter((e) => e.id !== "crossing");
       free.people!.events = free.people!.events.filter((r) => r.eventId !== "crossing");
       free.people!.overrides = free.people!.overrides.filter((o) => o.id === "invitation").map((o) => ({ ...o, prerequisites: o.prerequisites.filter((c) => c.kind !== "chapter") }));
       const freeReview = await call("review_world", { projectId, world: free }); await call("apply_world", { projectId, world: free, fingerprint: freeReview.fingerprint, operationId: randomUUID(), approved: true });
       const chapterFree = await exportWorld("chapter-free");
+      expect(chapterFree.bundle.world).not.toHaveProperty("waitUntil");
       const backup = await request.post(`/api/projects/${projectId}/recovery/backups`); await expect(backup).toBeOK(); expect(backup.headers()["x-cyoa-backup-verification"]).toBe("verified");
       await new Promise<void>((resolve) => { child.once("exit", () => resolve()); child.kill("SIGTERM"); });
       const play = async (player: Page, surface: string, freeMode: boolean) => {
@@ -126,6 +132,54 @@ test("W3 authors weekly schedules, resolves mandatory priorities and plays prese
         await panel.getByRole("button", { name: "Inspect Station", exact: true }).click(); await expect(here).toHaveText("Here now: No one encountered"); await expect(clock).toHaveText("Day 1 · 23:50");
         await showPlayerWorldView(player, "Explore");
         const confirm = async (label: string) => { if (/^Wait \d+ min$/.test(label)) await openPlayerWait(player); const action = panel.getByRole("button", { name: label, exact: true }); await expect(action).toBeEnabled(); await action.click(); await player.getByRole("button", { name: "Confirm action", exact: true }).focus(); await player.keyboard.press("Enter"); await expect(player.getByRole("button", { name: "Confirm action", exact: true })).toHaveCount(0); await continuePlayerResult(player); };
+        await openPlayerWait(player);
+        const picker = panel.getByRole("button", { name: "Wait until…", exact: true });
+        if (freeMode) {
+          await expect(picker).toHaveCount(0);
+        } else {
+          for (const [width, height] of [[1280, 900], [390, 844]]) {
+            await player.setViewportSize({ width, height });
+            await picker.click();
+            const dialog = player.getByRole("dialog", { name: "Wait until" });
+            const target = dialog.getByLabel("Target game time");
+            const day = dialog.getByLabel("Day", { exact: true });
+            const confirmWait = dialog.getByRole("button", { name: "Confirm wait" });
+            await target.fill("00:10");
+            await expect(confirmWait).toBeDisabled();
+            await expect(day).toBeVisible();
+            await day.selectOption({ label: "Tomorrow" });
+            await expect(dialog.getByRole("status")).toHaveText("Day 2 · 00:10 · 20 min requested");
+            await expect(confirmWait).toBeEnabled();
+            await expect(dialog).not.toContainText(/midnight warning|midnight signal|stop after|Mara|Ivo/);
+            await dialog.getByRole("button", { name: "Next midnight" }).click();
+            await expect(dialog.getByRole("status")).toHaveText("Day 2 · 00:00 · 10 min requested");
+            await target.fill("23:50");
+            await expect(confirmWait).toBeEnabled();
+            await target.fill("23:51");
+            await expect(confirmWait).toBeDisabled();
+            await dialog.getByRole("button", { name: "+60 min", exact: true }).click();
+            await expect(dialog.getByRole("status")).toHaveText("Day 2 · 00:50 · 60 min requested");
+            expect(await player.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+            await player.screenshot({ path: info.outputPath(`pf023-${surface}-picker-${width}.png`) });
+            await player.keyboard.press("Escape");
+            await expect(dialog).toHaveCount(0);
+            await expect(picker).toBeFocused();
+            await expect(clock).toHaveText("Day 1 · 23:50");
+          }
+          await picker.click();
+          const dialog = player.getByRole("dialog", { name: "Wait until" });
+          await dialog.getByRole("button", { name: "+60 min", exact: true }).click();
+          await dialog.getByRole("button", { name: "Confirm wait" }).press("Enter");
+          await expect(player.getByRole("region", { name: "Action outcome" })).toContainText("Waited 10 minutes");
+          await expect(clock).toHaveText("Day 2 · 00:00");
+          await player.screenshot({ path: info.outputPath(`pf023-${surface}-interrupted.png`) });
+          await expect(player.getByText("Progress autosaved.", { exact: true })).toBeVisible();
+          await player.reload();
+          await expect(clock).toHaveText("Day 2 · 00:00");
+          await expect(panel.getByRole("status")).toContainText("Required encounter: Hear the midnight warning");
+          await useGameMenu(player, "Rewind");
+          await expect(clock).toHaveText("Day 1 · 23:50");
+        }
         await confirm("Wait 60 min"); await expect(clock).toHaveText("Day 2 · 00:00"); await expect(here).toHaveText("Here now: Mara Vale");
         await expect(panel.getByRole("status")).toContainText("Required encounter: Hear the midnight warning");
         await expect(panel.getByRole("navigation", { name: "Events", exact: true }).getByRole("button")).toHaveCount(1);
@@ -134,6 +188,7 @@ test("W3 authors weekly schedules, resolves mandatory priorities and plays prese
         expect(await here.textContent()).not.toMatch(/Ivo|station|cafe|Day|1435/);
         for (const [width, height] of [[1280, 900], [390, 844]]) { await player.setViewportSize({ width, height }); await here.scrollIntoViewIfNeeded(); expect(await player.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true); await player.screenshot({ path: info.outputPath(`w3-${surface}-${freeMode ? "free-" : ""}midnight-${width}.png`), fullPage: true }); }
         await useGameMenu(player, "Save game"); await player.getByLabel("Save name").fill("Midnight watch"); await player.getByRole("button", { name: "Create save", exact: true }).click();
+        await expect(player.getByText("Saved “Midnight watch”.", { exact: true })).toBeVisible();
         await player.reload(); await expect(panel.getByRole("status")).toContainText("Required encounter: Hear the midnight warning");
         await panel.getByRole("button", { name: "Hear the midnight warning · 0 min", exact: true }).click(); await player.getByRole("button", { name: "Cancel", exact: true }).click(); await expect(clock).toHaveText("Day 2 · 00:00");
         await confirm("Hear the midnight warning · 0 min"); await expect(panel.getByRole("status")).toContainText("Required encounter: Answer the midnight signal");
@@ -163,11 +218,11 @@ test("W3 authors weekly schedules, resolves mandatory priorities and plays prese
         await expect(clock).toHaveText("Day 1 · 23:50"); await expect(here).toHaveText("Here now: No one encountered");
       };
       for (const [mode, exported] of [["chapters", chapters], ["free", chapterFree]] as const) {
-        const context = await browser.newContext(), standalone = await context.newPage(), requests: string[] = []; standalone.on("request", (r) => requests.push(r.url()));
-        try { await standalone.goto(pathToFileURL(exported.file).href); await play(standalone, "standalone", mode === "free"); expect(requests.some((u) => /\/api\/|openrouter|provider/i.test(u))).toBe(false); } finally { await context.close(); }
+        const context = await browser.newContext({ timezoneId: "Asia/Jakarta", offline: true, hasTouch: true }), standalone = await context.newPage(), requests: string[] = []; standalone.on("request", (r) => requests.push(r.url()));
+        try { await standalone.goto(pathToFileURL(exported.file).href); await play(standalone, "standalone", mode === "free"); expect(requests.filter(url => /^https?:/.test(url))).toEqual([]); } finally { await context.close(); }
         const server = createServer((req, res) => { const path = req.url?.replace(/^\/nested\//, "") ?? "index.html", bytes = exported.files[path]; if (!bytes) { res.writeHead(404); res.end(); return; } res.setHeader("content-type", path.endsWith(".js") ? "text/javascript" : path.endsWith(".css") ? "text/css" : path.endsWith(".json") ? "application/json" : "text/html"); res.end(Buffer.from(bytes)); });
-        await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve)); const addr = server.address(), staticContext = await browser.newContext(), staticPage = await staticContext.newPage(), staticRequests: string[] = []; staticPage.on("request", (r) => staticRequests.push(r.url()));
-        try { await staticPage.goto(`http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : 0}/nested/index.html`); await play(staticPage, "static", mode === "free"); expect(staticRequests.some((u) => /\/api\/|openrouter|provider/i.test(u))).toBe(false); }
+        await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve)); const addr = server.address(), staticContext = await browser.newContext({ timezoneId: "America/Los_Angeles" }), staticPage = await staticContext.newPage(), staticRequests: string[] = []; staticPage.on("request", (r) => staticRequests.push(r.url()));
+        try { await staticPage.goto(`http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : 0}/nested/index.html`); await play(staticPage, "static", mode === "free"); expect(staticRequests.filter(url => !url.startsWith(`http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : 0}/nested/`))).toEqual([]); }
         finally { await staticContext.close(); await new Promise<void>((resolve) => server.close(() => resolve())); }
       }
     } finally { await request.dispose(); }

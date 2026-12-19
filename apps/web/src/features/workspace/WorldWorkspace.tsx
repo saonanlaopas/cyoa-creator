@@ -63,6 +63,7 @@ export function WorldWorkspace({ projectId }: { projectId: string }) {
   const numeric = (value: number, change: (n: number) => void, max = 1440, min = 0) => <input type="number" min={min} max={max} step={1} value={value} onChange={(e) => change(Number(e.target.value))} />;
   const projection: NativeWorld | null = world.enabled && WorldDefinitionSchema.safeParse(world).success ? {
     schemaId: "cyoa.native-world", schemaVersion: 1, startLocationId: world.startLocationId!, initialMinutes: world.initialMinutes, waitMinutes: world.waitMinutes,
+    ...(world.waitUntil ? { waitUntil: true as const } : {}),
     ...(world.introduction ? { introductionPassageId: world.introduction.passageId } : {}),
     locations: world.locations.map(({ passage, mapImage, ...l }) => ({ ...l, passageId: passage?.passageId ?? null, mapImage: mapImage?.versionId ?? null })),
     connections: world.connections, actions: world.actions, ...(world.journal ? { journal: projectWorldJournal(world.journal, { visibleStats: statOptions, relationships: relationshipOptions }) } : {}), ...(world.economy ? { economy: projectWorldEconomy(world.economy, relationshipOptions) } : {}), ...(world.progression ? { progression: projectWorldProgression(world.progression) } : {}), ...(world.people ? { people: projectWorldPeople(world.people) } : {}),
@@ -133,7 +134,12 @@ export function WorldWorkspace({ projectId }: { projectId: string }) {
           <button title={`Remove action ${i + 1}`} onClick={() => edit({ ...world, actions: world.actions.filter((_, j) => i !== j) })}>&times;</button>
         </div>; })}
         <button disabled={world.actions.length >= 100} onClick={() => edit({ ...world, actions: [...world.actions, { id: crypto.randomUUID(), locationId: "", label: "", minutes: 15, result: "" }] })}>Add action</button>
-        <h3>Waiting</h3><div className="world-row">{world.waitMinutes.map((minutes, i) => <label key={i}>Wait minutes {i + 1}{numeric(minutes, (n) => edit({ ...world, waitMinutes: world.waitMinutes.map((x, j) => j === i ? n : x) }), 1440, 1)}
+        <h3>Waiting</h3>
+        <label><input type="checkbox" checked={Boolean(world.waitUntil)} onChange={event => {
+          const { waitUntil: _previous, ...base } = world;
+          edit(event.target.checked ? { ...base, waitUntil: true } : base);
+        }} />Allow Wait until in Explore</label>
+        <div className="world-row">{world.waitMinutes.map((minutes, i) => <label key={i}>Wait minutes {i + 1}{numeric(minutes, (n) => edit({ ...world, waitMinutes: world.waitMinutes.map((x, j) => j === i ? n : x) }), 1440, 1)}
           <button disabled={world.waitMinutes.length <= 1} title={`Remove wait ${i + 1}`} onClick={() => edit({ ...world, waitMinutes: world.waitMinutes.filter((_, j) => i !== j) })}>&times;</button></label>)}</div>
         <button disabled={world.waitMinutes.length >= 6} onClick={() => edit({ ...world, waitMinutes: [...world.waitMinutes, 30] })}>Add wait duration</button>
         <ProgressionEditor progression={world.progression} locations={world.locations} passages={passages} people={world.people} onChange={(progression) => { const { progression: _old, ...base } = world; const next = progression ? { ...base, progression } : base; edit(world.people ? { ...next, people: { ...world.people, events: (progression?.events ?? []).map((e) => world.people!.events.find((r) => r.eventId === e.id) ?? { eventId: e.id, priority: 0, mandatory: false, characterIds: [] }) } } : next); }} />
@@ -163,6 +169,6 @@ function WorldSummary({ world }: { world: WorldDefinition }) {
     {world.actions.map((a) => <p key={a.id}>{name(a.locationId)} · {a.label} · {a.minutes} min · {a.result}</p>)}
     {world.progression && <ProgressionSummary progression={world.progression} locations={world.locations} />}
     {world.journal && <JournalSummary world={world} />}{world.people && <PeopleSummary world={world} />}{world.economy && <EconomySummary economy={world.economy} world={world} />}
-    <p>Wait: {world.waitMinutes.join(", ")} min</p>
+    <p>Wait: {world.waitMinutes.join(", ")} min{world.waitUntil ? " · Wait until available" : ""}</p>
   </div>;
 }

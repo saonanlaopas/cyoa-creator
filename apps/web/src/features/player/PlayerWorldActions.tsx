@@ -9,7 +9,7 @@ import "./world.css";
 import "./player-world-actions.css";
 
 export type WorldActionHandler = (command: WorldCommand, label: string, preview?: ChapterTransitionPreview) => void;
-export type WorldActionProps = { world: NativeWorld; state: RuntimeState; disabled: boolean; onAction: WorldActionHandler; preview?: NativePreviewStop };
+export type WorldActionProps = { world: NativeWorld; state: RuntimeState; disabled: boolean; onAction: WorldActionHandler; onWaitUntil?: () => void; preview?: NativePreviewStop };
 
 const visibleLocations = (world: NativeWorld, state: RuntimeState) =>
   world.journal ? world.locations.filter(location => state.world!.journal?.knownLocationIds.includes(location.id)) : world.locations;
@@ -42,7 +42,7 @@ export function PlayerWorldTravel(props: WorldActionProps) {
 }
 
 export function PlayerWorldActions(props: WorldActionProps & { encounterOnly?: boolean }) {
-  const { world, state, disabled, onAction, preview, encounterOnly } = props, position = state.world!;
+  const { world, state, disabled, onAction, preview, onWaitUntil, encounterOnly } = props, position = state.world!;
   const pending = mandatoryEventStatus(world, state);
   const blocked = disabled || pending.conflict || Boolean(pending.eventId);
   const events = (world.progression?.events ?? []).flatMap(event => {
@@ -54,6 +54,7 @@ export function PlayerWorldActions(props: WorldActionProps & { encounterOnly?: b
   });
   const transitions = (world.progression?.transitions ?? []).filter(item => item.fromChapterId === position.progression?.chapterId
     && !item.prerequisites.some(condition => condition.kind === "location" && condition.present && condition.locationId !== position.locationId));
+  const canWaitUntil = Boolean(world.waitUntil && !preview?.playtest && onWaitUntil);
   const local = world.actions.filter(item => item.locationId === position.locationId);
   const outside = visiblePlaytestRestrictions(preview, state, false).filter(item => !["purchase", "gift", "use"].includes(item.kind));
   return <div className="player-activities">
@@ -70,9 +71,11 @@ export function PlayerWorldActions(props: WorldActionProps & { encounterOnly?: b
     {!encounterOnly && <>
       {local.length > 0 && <nav aria-label="Local actions">{local.map(action => <button key={action.id} disabled={blocked}
         onClick={() => onAction({ kind: "action", id: action.id }, `${action.label} (${action.minutes} min)`)}>{action.label} · {action.minutes} min</button>)}</nav>}
-      {world.waitMinutes.length > 0 && <details className="player-wait"><summary>Wait…</summary>
+      {(world.waitMinutes.length > 0 || canWaitUntil) && <details className="player-wait"><summary>Wait…</summary>
         <nav aria-label="Wait">{world.waitMinutes.map(minutes => <button key={minutes} disabled={blocked}
-          onClick={() => onAction({ kind: "wait", minutes }, `Wait ${minutes} minutes`)}>Wait {minutes} min</button>)}</nav>
+          onClick={() => onAction({ kind: "wait", minutes }, `Wait ${minutes} minutes`)}>Wait {minutes} min</button>)}
+          {canWaitUntil && <button disabled={blocked} onClick={onWaitUntil}>Wait until…</button>}
+        </nav>
       </details>}
       {transitions.length > 0 && <nav aria-label="Chapter transitions">{transitions.map(item => {
         const reason = position.minutes + item.minutes > 52_560_000 ? "Game time limit"

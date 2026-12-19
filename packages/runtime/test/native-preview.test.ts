@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   actNativePlayerWorld, chooseNativeGameChoice, chooseNativePlayerSession, compiledRuntimeFingerprint, createNativePlayerConfig,
   createNativePlayerSave, createNativePlayerSession, initialWorldState, listNativeGameChoices, loadNativeGame, loadNativePlayerSave, mandatoryEventStatus,
-  nativeBundleFingerprint, nativePlayerView, previewChapterTransition, previewWorldSuppressions, restartNativePlayerSession,
+  nativeBundleFingerprint, nativePlayerView, preflightNativePlayerWorld, previewChapterTransition, previewWorldSuppressions, restartNativePlayerSession, stableFingerprint,
   rewindNativePlayerSession, type WorldCommand,
 } from "../src/index.js";
 import { economyFixture } from "./economy-fixture.js";
@@ -85,6 +85,28 @@ describe("partial preview runtime boundary", () => {
     expect(restartNativePlayerSession(bundle, config).state).toEqual(initial.state);
     const fullConfig = createNativePlayerConfig({ gameId: full.gameId }, full);
     expect(() => loadNativePlayerSave(full, fullConfig, createNativePlayerSave(bundle, config, loaded))).toThrow();
+  });
+
+  it("rejects flexible waiting in a bounded bundle and after a faithful preview stop", () => {
+    const { bundle, config, world, stopPassageId } = fixture();
+    const command = { kind: "wait-until", targetMinutes: 1460 } as const;
+    bundle.preview!.playtest = { boundaryFingerprint: bundle.source.inputFingerprint, restrictions: [] };
+    bundle.bundleFingerprint = nativeBundleFingerprint(bundle);
+    const bounded = createNativePlayerSession(bundle, config);
+    expect(preflightNativePlayerWorld(bundle, config, bounded, command)).toEqual({ ready: false, message: "Outside this preview" });
+    expect(() => actNativePlayerWorld(bundle, config, bounded, command, stableFingerprint({ session: bounded, command }))).toThrow("Outside this preview");
+
+    world.waitUntil = true;
+    bundle.preview!.suppressedWorldCommands = previewWorldSuppressions(world);
+    bundle.bundleFingerprint = nativeBundleFingerprint(bundle);
+    expect(() => loadNativeGame(bundle)).toThrow(/bounded playtest restriction/);
+    delete bundle.preview!.playtest;
+    bundle.bundleFingerprint = nativeBundleFingerprint(bundle);
+    const faithful = createNativePlayerSession(bundle, config);
+    expect(preflightNativePlayerWorld(bundle, config, faithful, command).ready).toBe(true);
+    const stopped = chooseNativePlayerSession(bundle, config, faithful, "choice-0").session;
+    expect(stopped.state.currentPassageId).toBe(stopPassageId);
+    expect(() => actNativePlayerWorld(bundle, config, stopped, command, stableFingerprint({ session: stopped, command }))).toThrow("native_preview_stop_reached");
   });
 
   it("rejects a resealed bundle with a missing World suppression or a forged ending", () => {

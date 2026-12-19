@@ -17,6 +17,7 @@ const NativeWorldBaseSchema = z.object({
   schemaId: z.literal("cyoa.native-world"), schemaVersion: z.literal(1),
   progression: NativeProgressionSchema.optional(), people: NativePeopleSchema.optional(), economy: NativeEconomySchema.optional(), journal: NativeJournalSchema.optional(),
   startLocationId: id, introductionPassageId: id.optional(), initialMinutes: z.number().int().min(0).max(52_560_000),
+  waitUntil: z.literal(true).optional(),
   waitMinutes: z.array(z.number().int().min(1).max(1440)).max(6),
   locations: z.array(z.object({ id, name: label, parentId: id.nullable(), passageId: id.nullable(), mapImage: id.nullable(),
     marker: z.object({ x: z.number().min(0).max(100), y: z.number().min(0).max(100) }).strict().nullable(),
@@ -67,7 +68,17 @@ export function worldHubHasExit(world: NativeWorld, passageId: string): boolean 
       item.passageId && item.passageId !== passageId && !item.prerequisites.some(condition =>
         condition.kind === "location" && (condition.present !== (condition.locationId === location.id))))));
 }
-export type WorldCommand = EconomyCommand | ProgressionCommand | { kind: "travel"; id: string } | { kind: "action"; id: string } | { kind: "wait"; minutes: number };
+export type WorldCommand = EconomyCommand | ProgressionCommand | { kind: "travel"; id: string } | { kind: "action"; id: string } | { kind: "wait"; minutes: number }
+  | { kind: "wait-until"; targetMinutes: number };
+
+export function waitUntilDuration(world: NativeWorld, currentMinutes: number, targetMinutes: number): number {
+  if (!world.waitUntil) throw new Error("world_wait_until_unavailable");
+  if (!Number.isSafeInteger(targetMinutes)) throw new Error("world_wait_until_range");
+  const elapsed = targetMinutes - currentMinutes;
+  if (elapsed < 1 || elapsed > 1440) throw new Error("world_wait_until_range");
+  if (targetMinutes > 52_560_000) throw new Error("world_time_limit_reached");
+  return elapsed;
+}
 export function initialWorldState(world: NativeWorld): NonNullable<RuntimeState["world"]> {
   const state: NonNullable<RuntimeState["world"]> = { schemaVersion: 1, locationId: world.startLocationId, minutes: world.initialMinutes, ...(world.journal ? { journal: initialJournalState() } : {}), ...(world.progression ? { progression: initialProgressionState(world.progression) } : {}), ...(world.economy ? { economy: initialEconomyState(world.economy) } : {}), ...(world.people ? { people: { schemaVersion: 1 as const, knownCharacterIds: [] } } : {}) };
   revealProgressionEvents(world, { world: state, stats: Object.fromEntries(world.journal?.mechanics.filter((m) => m.category === "stat").map((m) => [m.key, m.initial]) ?? []), relationships: Object.fromEntries((world.journal?.mechanics.filter((m) => m.category === "relationship") ?? world.economy?.relationships ?? []).map((r) => [r.key, r.initial])) });
@@ -110,13 +121,17 @@ export function transitionWorld(world: NativeWorld, state: RuntimeState, command
   } else if (command.kind === "wait") {
     if (!world.waitMinutes.includes(command.minutes)) throw new Error("world_wait_duration_unavailable");
     minutes = command.minutes; message = `Waited ${minutes} minutes.`;
+  } else if (command.kind === "wait-until") {
+    minutes = waitUntilDuration(world, state.world.minutes, command.targetMinutes);
+    message = `Waited ${minutes} minutes.`;
   } else throw new Error("world_command_invalid");
+  const waiting = command.kind === "wait" || command.kind === "wait-until";
   const nextMinutes = state.world.minutes + minutes;
   if (!Number.isSafeInteger(nextMinutes) || nextMinutes > 52_560_000) throw new Error("world_time_limit_reached");
   if (command.kind === "travel" && !worldLocationOpen(world, destination, nextMinutes)) throw new Error("world_destination_closed_at_arrival");
-  const next = command.kind === "travel" ? cloneRuntimeState(state) : advancePeopleTime(world, state, nextMinutes, command.kind === "wait");
+  const next = command.kind === "travel" ? cloneRuntimeState(state) : advancePeopleTime(world, state, nextMinutes, waiting);
   next.world = { ...next.world!, locationId: destination, minutes: command.kind === "travel" ? nextMinutes : next.world!.minutes };
-  if (command.kind === "wait" && next.world.minutes !== nextMinutes) message = `Waited ${next.world.minutes - state.world.minutes} minutes. A required encounter is available.`;
+  if (waiting && next.world.minutes !== nextMinutes) message = `Waited ${next.world.minutes - state.world.minutes} minutes. A required encounter is available.`;
   revealProgressionEvents(world, next);
   if (mandatoryEventStatus(world, next).conflict) throw new Error("people_mandatory_priority_conflict");
   return { state: next, message, ...(command.kind === "travel" ? { passageId: world.locations.find((l) => l.id === destination)!.passageId! } : {}) };

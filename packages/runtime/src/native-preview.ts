@@ -26,7 +26,7 @@ export const NativePreviewStopSchema = z.object({
   stopPassageId: id,
   suppressedChoices: z.array(z.object({ id, destinationPassageId: id }).strict()).max(100),
   suppressedWorldCommands: z.array(z.union([
-    worldCommand, z.object({ kind: z.literal("wait"), minutes: z.number().int().min(1).max(1440) }).strict(),
+    worldCommand, z.object({ kind: z.literal("wait-until") }).strict(), z.object({ kind: z.literal("wait"), minutes: z.number().int().min(1).max(1440) }).strict(),
   ])).max(10_000),
   playtest: z.object({
     boundaryFingerprint: z.string().regex(/^[a-f0-9]{32}$/),
@@ -36,6 +36,10 @@ export const NativePreviewStopSchema = z.object({
 export type NativePreviewStop = z.infer<typeof NativePreviewStopSchema>;
 
 export function assertPlaytestCommand(preview: NativePreviewStop | undefined, command: WorldCommand | { kind: "choice"; id: string }): void {
+  if (command.kind === "wait-until") {
+    if (preview?.playtest) throw new Error(OUTSIDE_PLAYTEST);
+    return;
+  }
   const id = command.kind === "wait" ? String(command.minutes) : command.id;
   if (preview?.playtest?.restrictions.some(item => item.kind === command.kind && item.id === id)) throw new Error(OUTSIDE_PLAYTEST);
 }
@@ -54,6 +58,7 @@ export function previewWorldSuppressions(world?: NativeWorld): NativePreviewStop
   return [
     ...world.connections.map(item => ({ kind: "travel" as const, id: item.id, destinationPassageId: locations.get(item.to) ?? null })),
     ...world.actions.map(item => ({ kind: "action" as const, id: item.id, destinationPassageId: null })),
+    ...(world.waitUntil ? [{ kind: "wait-until" as const }] : []),
     ...world.waitMinutes.map(minutes => ({ kind: "wait" as const, minutes })),
     ...(world.progression?.events ?? []).map(item => ({ kind: "event" as const, id: item.id, destinationPassageId: item.passageId })),
     ...(world.progression?.transitions ?? []).map(item => ({ kind: "chapter-transition" as const, id: item.id, destinationPassageId: item.passageId })),

@@ -15,6 +15,7 @@ export const WorldDefinitionSchema = z.object({
   enabled: z.boolean(), startLocationId: id.nullable(),
   introduction: z.object({ passageId: id, versionId: id }).strict().optional(),
   initialMinutes: z.number().int().min(0).max(52_560_000),
+  waitUntil: z.literal(true).optional(),
   waitMinutes: z.array(z.number().int().min(1).max(1440)).min(1).max(6),
   locations: z.array(z.object({
     id, name: label, parentId: id.nullable(),
@@ -29,7 +30,7 @@ export const WorldDefinitionSchema = z.object({
   const fail = (message: string) => ctx.addIssue({ code: "custom", message });
   if (new TextEncoder().encode(JSON.stringify(world)).byteLength > 48_000) fail("world_definition_byte_limit");
   if (!world.enabled) {
-    if (world.introduction || world.journal || world.economy || world.people || world.progression || world.startLocationId || world.locations.length || world.connections.length || world.actions.length) fail("disabled_world_must_clear_definitions");
+    if (world.waitUntil || world.introduction || world.journal || world.economy || world.people || world.progression || world.startLocationId || world.locations.length || world.connections.length || world.actions.length) fail("disabled_world_must_clear_definitions");
     return;
   }
   const locations = new Map(world.locations.map((l) => [l.id, l]));

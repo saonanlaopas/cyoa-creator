@@ -26,6 +26,7 @@ import {
 import { IndexedDbNativePlayerStorage } from "./native-player-storage.js";
 import { IllustratedScene } from "./IllustratedScene.js";
 import { PlayerWorldHeader, PlayerWorldViews, isPrimaryWorldView, type PlayerWorldView } from "./PlayerWorldViews.js";
+import { WaitUntilForm } from "./WaitUntilForm.js";
 import { PlayerWorldTravel } from "./PlayerWorldActions.js";
 import "./player-stage.css";
 
@@ -59,6 +60,8 @@ export function NativePlayer({ route, storage: suppliedStorage }: {
   const [dialog, setDialog] = useState<"save" | "load" | "restart" | "overwrite" | "delete" | null>(null);
   const [pendingSlot, setPendingSlot] = useState<SlotView | null>(null);
   const [worldAction, setWorldAction] = useState<{ command: WorldCommand; label: string; preview?: ChapterTransitionPreview; check: NativeWorldActionPreflight } | null>(null);
+  const [waitPickerOpen, setWaitPickerOpen] = useState(false);
+  const [waitPickerError, setWaitPickerError] = useState<string | null>(null);
   const [recoveryRequired, setRecoveryRequired] = useState(false);
   const [saveLabel, setSaveLabel] = useState("");
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -82,6 +85,7 @@ export function NativePlayer({ route, storage: suppliedStorage }: {
   useEffect(() => {
     let current = true;
     setActionOutcome(null);
+    setWaitPickerOpen(false);
     void (async () => {
       try {
         const raw = await storage.readInstallation(route.gameId, route.bundleFingerprint);
@@ -145,6 +149,7 @@ export function NativePlayer({ route, storage: suppliedStorage }: {
 
   const commitSession = async (next: NativePlayerSession, success: string, outcome: typeof actionOutcome = null, view: PlayerWorldView | null = null): Promise<void> => {
     if (!installation) return;
+    setWaitPickerOpen(false);
     setSession(next);
     setActionOutcome(outcome);
     setWorldView(view);
@@ -300,7 +305,13 @@ export function NativePlayer({ route, storage: suppliedStorage }: {
   const canRewind = canRewindNativePlayerSession(installation.bundle, installation.config, session);
   const closeWorldAction = () => {
     setWorldAction(null);
+    setWaitPickerOpen(false);
     requestAnimationFrame(() => worldInvoker.current?.focus());
+  };
+  const openWaitPicker = () => {
+    worldInvoker.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setWaitPickerError(null);
+    setWaitPickerOpen(true);
   };
   const selectWorldAction = (command: WorldCommand, label: string, preview?: ChapterTransitionPreview) => {
     worldInvoker.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -317,7 +328,8 @@ export function NativePlayer({ route, storage: suppliedStorage }: {
       const destinationView = next.enteredPassage ? (defaultsToDecisions ? "decisions" : null) : worldMode;
       await commitSession(next.session, "Progress autosaved.", { text: next.message, focused: !next.enteredPassage, kind: "world" }, destinationView);
     } catch (e) {
-      setWorldAction(old => old ? { ...old, check: { ready: false, message: worldActionErrorMessage(e) } } : old);
+      if (command.kind === "wait-until") setWaitPickerError(worldActionErrorMessage(e));
+      else setWorldAction(old => old ? { ...old, check: { ready: false, message: worldActionErrorMessage(e) } } : old);
     } finally { setBusy(false); }
   };
   const decisions = !ended && <section className="native-player-choices" aria-label="Choices">
@@ -372,7 +384,7 @@ export function NativePlayer({ route, storage: suppliedStorage }: {
           focusPassage();
         }}>Continue</button> : world ? <PlayerWorldViews world={world} state={session.state} view={worldMode} select={setWorldView}
           disabled={blocked || ended} preview={ended ? undefined : installation.bundle.preview} ended={ended}
-          rail={rail} hasDecisions={hasDecisions} decisions={decisions} onAction={selectWorldAction} onReturnFromMap={focusPassage} /> : decisions}
+          rail={rail} hasDecisions={hasDecisions} decisions={decisions} onAction={selectWorldAction} onWaitUntil={ended ? undefined : openWaitPicker} onReturnFromMap={focusPassage} /> : decisions}
         {world && worldMode === "explore" && !focusedOutcome && !ended && <PlayerWorldTravel world={world} state={session.state}
           disabled={blocked} onAction={selectWorldAction} />}
       </article>
@@ -424,6 +436,13 @@ export function NativePlayer({ route, storage: suppliedStorage }: {
         <span><strong>{item.slot!.label}</strong><small>{formatDate(item.slot!.savedAt)}</small></span>
         <button disabled={busy} onClick={() => openDialog("overwrite", item)}>Overwrite</button>
       </div>)}
+    </PlayerDialog>}
+
+    {waitPickerOpen && world && <PlayerDialog labelId="world-wait-until-title" onClose={closeWorldAction}>
+      <WaitUntilForm current={session.state.world!.minutes} presets={world.waitMinutes} blocked={blocked || ended}
+        error={waitPickerError} cancel={closeWorldAction}
+        preview={targetMinutes => preflightNativePlayerWorld(installation.bundle, installation.config, session, { kind: "wait-until", targetMinutes })}
+        confirm={(targetMinutes, fingerprint) => void confirmWorldAction({ kind: "wait-until", targetMinutes }, fingerprint)} />
     </PlayerDialog>}
 
     {worldAction && <PlayerDialog labelId="world-action-title" onClose={closeWorldAction}>
