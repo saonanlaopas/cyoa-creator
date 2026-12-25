@@ -231,8 +231,10 @@ test("V2 reviews browser scenes, replays lost Apply and plays packaged backgroun
         await expect(staticPage.getByRole("img", { name: "Red signal tower over blue harbor water" })).toHaveJSProperty("naturalWidth", 512);
         await useGameMenu(staticPage, "Save game"); await staticPage.getByLabel("Save name").fill("Illustrated opening");
         await staticPage.getByRole("button", { name: "Create save", exact: true }).click();
+        await expect(staticPage.getByText("Saved “Illustrated opening”.", { exact: true })).toBeVisible();
         await staticPage.getByRole("button", { name: labels.get(proof.path[0])!, exact: true }).click();
         await expect(staticPage.getByRole("heading", { name: "The Open Ledger", exact: true })).toBeVisible();
+        await expect(staticPage.getByText("Progress autosaved.", { exact: true })).toBeVisible();
         await staticPage.reload(); await expect(staticPage.getByRole("heading", { name: "The Open Ledger", exact: true })).toBeVisible();
         await useGameMenu(staticPage, "Load game"); await staticPage.getByRole("button", { name: "Load", exact: true }).click();
         await expect(staticPage.getByRole("heading", { name: "A Signal in the Rain", exact: true })).toBeVisible();

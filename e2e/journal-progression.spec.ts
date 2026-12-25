@@ -99,6 +99,7 @@ test("W5 journal-only stationary events and chapter transitions observe short wi
         await confirm("Read the signal notice · 15 min"); await expect.poll(async () => (await readSave(player))?.state).toEqual(afterEvent.state);
         await expect(player.getByLabel("Game time")).toHaveText("Day 2 · 00:05"); await journal("event");
         await useGameMenu(player, "Save game"); await player.getByLabel("Save name").fill("After stationary event"); await player.getByRole("button", { name: "Create save", exact: true }).click();
+        await expect(player.getByText("Saved “After stationary event”.", { exact: true })).toBeVisible();
         await player.reload(); await expect.poll(async () => (await readSave(player))?.state).toEqual(afterEvent.state);
         await confirm("Begin the next chapter · 15 min"); await expect.poll(async () => (await readSave(player))?.state).toEqual(afterChapter.state);
         await expect(player.getByLabel("Game time")).toHaveText("Day 2 · 00:20"); await journal("chapter");

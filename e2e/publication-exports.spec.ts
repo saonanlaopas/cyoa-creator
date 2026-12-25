@@ -39,8 +39,11 @@ test("static subdirectory publication plays, saves, rewinds, and reloads without
     await page.getByRole("button", { name: "Continue 1" }).click();
     await expect(page.getByRole("heading", { name: "Passage 1" })).toBeVisible();
     await useGameMenu(page, "Save game"); await page.getByLabel("Save name").fill("Checkpoint");
-    await page.getByRole("button", { name: "Create save" }).click(); await page.getByRole("button", { name: "Continue 2" }).click();
+    await page.getByRole("button", { name: "Create save" }).click();
+    await expect(page.getByText("Saved “Checkpoint”.", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Continue 2" }).click();
     await useGameMenu(page, "Rewind"); await expect(page.getByRole("heading", { name: "Passage 1" })).toBeVisible();
+    await expect(page.getByText("Rewound and autosaved.", { exact: true })).toBeVisible();
     await page.reload(); await expect(page.getByRole("heading", { name: "Passage 1" })).toBeVisible();
     expect(requests.some((url) => /\/api\/|openrouter|provider/i.test(url))).toBe(false);
   } finally { await new Promise<void>((resolve) => server.close(() => resolve())); fixture.database.close(); }

@@ -49,3 +49,7 @@ The downloadable review evidence contains the frozen fixture generator, diagnost
 ## Local validation
 
 Pinned pnpm 11.9.0 built the workspace. The final focused suites passed 48 unit/component tests, with a further targeted pass for the same-build historical save under a changed rewind policy. Nine matching-Chromium tests passed in one worker. The release workflow runs the complete lint, typecheck, build, unit and browser checks against the pushed revision.
+
+The first exact-head browser run exposed reloads that could overtake manual-save and autosave completion. A controlled database-open delay reproduced both outcomes in the publication player. An early reload restored the prior passage or left the manual slot absent, and waiting for the write preserved it. The follow-up adds completion checks to the affected tests. It retains their existing assertions, layout checks and deadlines. Production code and the measured benchmark build are identical across these two commits. The runner recorded separate evidence for each failure. [First CI run](https://github.com/saonanlaopas/cyoa-creator/actions/runs/51838158065)
+
+All nine focused cases passed again with two workers after the test synchronization change, including all five cases reported by the first CI run.

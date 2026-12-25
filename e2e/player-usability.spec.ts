@@ -175,6 +175,12 @@ test("PF-016–019 play a neutral clinic repair and interview offline on desktop
         await command(/^Expose the ledger$/).click();
         await expect(result).toHaveText("The public record names its cost.");
         await expect(page.getByRole("heading", { name: "The Public Quay" })).toBeVisible();
+        const controls = page.getByRole("region", { name: "Game controls", exact: true });
+        await controls.getByText("Game menu", { exact: true }).click();
+        // The status text can be the previous turn's autosave. The menu action
+        // becomes enabled once this turn has finished saving.
+        await expect(controls.getByRole("button", { name: "Restart", exact: true })).toBeEnabled();
+        await expect(page.getByText("Progress autosaved.", { exact: true })).toBeVisible();
         await page.reload(); await expect(page.getByRole("heading", { name: "The Public Quay" })).toBeVisible();
         await expect(time).toHaveText("Day 2 · 00:35");
         await expect(page.getByText("Hidden fixture feedback.")).toHaveCount(0);
