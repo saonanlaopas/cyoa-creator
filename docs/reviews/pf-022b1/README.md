@@ -53,3 +53,9 @@ Pinned pnpm 11.9.0 built the workspace. The final focused suites passed 48 unit/
 The first exact-head browser run exposed reloads that could overtake manual-save and autosave completion. A controlled database-open delay reproduced both outcomes in the publication player. An early reload restored the prior passage or left the manual slot absent, and waiting for the write preserved it. The follow-up adds completion checks to the affected tests. It retains their existing assertions, layout checks and deadlines. Production code and the measured benchmark build are identical across these two commits. The runner recorded separate evidence for each failure. [First CI run](https://github.com/saonanlaopas/cyoa-creator/actions/runs/51838158065)
 
 All nine focused cases passed again with two workers after the test synchronization change, including all five cases reported by the first CI run.
+
+## IndexedDB getter correction
+
+Independent review found that reading `globalThis.indexedDB` can itself throw `SecurityError` while the storage adapter is being constructed. Against `e40a852d95bd66fc1edcc544ab06e181361f5761`, a standalone export with a throwing getter showed the injected error as a fatal alert instead of opening in memory-backed mode.
+
+Publication startup now uses the same in-memory fallback for storage construction and the availability check. The browser regression exercises separate getter and `open()` failures with the same play, save and reload assertions. All six focused Chromium cases passed, including quota failure and retry, persistent restore and corrupt-save protection. All 48 focused unit/component tests passed, including the single-validation and installation-replacement checks. The validated installation and successful storage paths are unchanged.

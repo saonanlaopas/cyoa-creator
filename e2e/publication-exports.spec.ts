@@ -59,27 +59,31 @@ test("standalone file publication keeps hostile prose inert and remains playable
   } finally { fixture.database.close(); await rm(directory, { recursive: true, force: true }); }
 });
 
-test("standalone plays and saves for the current page when IndexedDB is unavailable", async ({ page }) => {
-  const fixture = exportsFixture(), directory = await mkdtemp(join(tmpdir(), "cyoa-publication-memory-"));
-  try {
-    const file = join(directory, "story.html");
-    await writeFile(file, (await fixture.service.exportStandalone("ignored")).html);
-    await page.addInitScript(() => {
-      IDBFactory.prototype.open = () => { throw new DOMException("Blocked in this fixture", "SecurityError"); };
-    });
-    await page.context().setOffline(true);
-    await page.goto(pathToFileURL(file).href);
-    await expect(page.getByText(/saves last only while this page stays open/)).toBeVisible();
-    await page.getByRole("button", { name: "Continue 1", exact: true }).click();
-    await expect(page.getByText("Progress autosaved.", { exact: true })).toBeVisible();
-    await useGameMenu(page, "Save game");
-    await page.getByLabel("Save name").fill("In this page");
-    await page.getByRole("button", { name: "Create save" }).click();
-    await expect(page.getByText("Saved “In this page”.", { exact: true })).toBeVisible();
-    await page.reload();
-    await expect(page.getByRole("heading", { name: "Passage 0" })).toBeVisible();
-  } finally { fixture.database.close(); await rm(directory, { recursive: true, force: true }); }
-});
+for (const failure of ["open", "getter"] as const) {
+  test(`standalone plays and saves for the current page when the IndexedDB ${failure} throws`, async ({ page }) => {
+    const fixture = exportsFixture(), directory = await mkdtemp(join(tmpdir(), "cyoa-publication-memory-"));
+    try {
+      const file = join(directory, "story.html");
+      await writeFile(file, (await fixture.service.exportStandalone("ignored")).html);
+      await page.addInitScript(site => {
+        const blocked = () => { throw new DOMException("Blocked in this fixture", "SecurityError"); };
+        if (site === "getter") Object.defineProperty(globalThis, "indexedDB", { get: blocked });
+        else IDBFactory.prototype.open = blocked;
+      }, failure);
+      await page.context().setOffline(true);
+      await page.goto(pathToFileURL(file).href);
+      await expect(page.getByText(/saves last only while this page stays open/)).toBeVisible();
+      await page.getByRole("button", { name: "Continue 1", exact: true }).click();
+      await expect(page.getByText("Progress autosaved.", { exact: true })).toBeVisible();
+      await useGameMenu(page, "Save game");
+      await page.getByLabel("Save name").fill("In this page");
+      await page.getByRole("button", { name: "Create save" }).click();
+      await expect(page.getByText("Saved “In this page”.", { exact: true })).toBeVisible();
+      await page.reload();
+      await expect(page.getByRole("heading", { name: "Passage 0" })).toBeVisible();
+    } finally { fixture.database.close(); await rm(directory, { recursive: true, force: true }); }
+  });
+}
 
 test("standalone retries a quota failure once without replay and protects corrupted progress", async ({ page }) => {
   const fixture = exportsFixture(), directory = await mkdtemp(join(tmpdir(), "cyoa-publication-quota-"));

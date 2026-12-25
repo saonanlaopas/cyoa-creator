@@ -32,11 +32,16 @@ function PublishedPlayer() {
     try {
       const input = await source();
       const installation = openNativePublication(input.bundle, input.config);
-      const indexedDb = new IndexedDbNativePlayerStorage();
-      let storage: NativePlayerStorage = indexedDb;
+      let storage: NativePlayerStorage;
       let persistent = true;
-      try { await indexedDb.checkAvailability(); }
-      catch { storage = new MemoryNativePlayerStorage(); persistent = false; }
+      try {
+        const indexedDb = new IndexedDbNativePlayerStorage();
+        await indexedDb.checkAvailability();
+        storage = indexedDb;
+      } catch {
+        storage = new MemoryNativePlayerStorage();
+        persistent = false;
+      }
       setState({ storage, installation, persistent });
     } catch (error) { setState({ error: error instanceof Error ? error.message : "Publication failed to load" }); }
   })(); }, []);
