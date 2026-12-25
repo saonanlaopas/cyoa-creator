@@ -1,24 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   NativePlayerError,
-  actNativePlayerWorld, preflightNativePlayerWorld, worldActionErrorMessage, mandatoryEventStatus,
+  worldActionErrorMessage, mandatoryEventStatus,
   type WorldCommand, type ChapterTransitionPreview, type NativeWorldActionPreflight,
-  assertNativePlayerInstallation,
-  assertNativePlayerManualSlot,
-  canRewindNativePlayerSession,
-  chooseNativePlayerSession,
-  createNativePlayerManualSlot,
-  createNativePlayerSave,
-  createNativePlayerSession,
-  loadNativePlayerSave,
-  nativePlayerSaveCompatibility,
-  nativePlayerView,
+  assertNativePublicationInstallation, openStoredNativePlayer, assertNativePlayerManualSlot,
   OUTSIDE_PLAYTEST,
   playtestActionKey,
   visiblePlaytestRestrictions,
-  restartNativePlayerSession,
-  rewindNativePlayerSession,
-  type NativePlayerInstallation,
+  type NativePublicationInstallation,
   type NativePlayerManualSlot,
   type NativePlayerSession,
   type NativePlayerStorage,
@@ -43,14 +32,27 @@ interface SlotView {
   compatibilityCode: string | null;
 }
 
-export function NativePlayer({ route, storage: suppliedStorage }: {
+interface NativePlayerProps {
   route: NativePlayerRoute;
   storage?: NativePlayerStorage;
-}) {
+  publication?: NativePublicationInstallation;
+}
+
+export function NativePlayer(props: NativePlayerProps) {
+  // A replacement starts a new screen even when it has the same gameplay fingerprint.
+  const [launch, setLaunch] = useState(() => ({ publication: props.publication, generation: 0 }));
+  if (launch.publication !== props.publication) {
+    setLaunch({ publication: props.publication, generation: launch.generation + 1 });
+  }
+  const { gameId, bundleFingerprint, debug } = props.route;
+  return <NativePlayerScreen key={JSON.stringify([gameId, bundleFingerprint, debug, launch.generation])} {...props} />;
+}
+
+function NativePlayerScreen({ route, storage: suppliedStorage, publication }: NativePlayerProps) {
   const [worldView, setWorldView] = useState<PlayerWorldView | null>(null);
   const [rail, setRail] = useState<HTMLElement | null>(null);
   const [storage] = useState<NativePlayerStorage>(() => suppliedStorage ?? new IndexedDbNativePlayerStorage());
-  const [installation, setInstallation] = useState<NativePlayerInstallation | null>(null);
+  const [installation, setInstallation] = useState<ReturnType<typeof openStoredNativePlayer> | null>(null);
   const [session, setSession] = useState<NativePlayerSession | null>(null);
   const [slots, setSlots] = useState<SlotView[]>([]);
   const [busy, setBusy] = useState(false);
@@ -69,12 +71,12 @@ export function NativePlayer({ route, storage: suppliedStorage }: {
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const worldInvoker = useRef<HTMLElement | null>(null);
 
-  const refreshSlots = async (installed: NativePlayerInstallation): Promise<void> => {
+  const refreshSlots = async (installed: ReturnType<typeof openStoredNativePlayer>): Promise<void> => {
     const rawSlots = await storage.listManualSlots(installed.gameId);
     setSlots(rawSlots.map((raw): SlotView => {
       try {
         const slot = assertNativePlayerManualSlot(raw);
-        const compatibility = nativePlayerSaveCompatibility(installed.bundle, slot.save);
+        const compatibility = installed.saveCompatibility(slot.save);
         return { slot, raw, compatible: compatibility.compatible, compatibilityCode: compatibility.code };
       } catch {
         return { slot: null, raw, compatible: false, compatibilityCode: "manual_slot_invalid" };
@@ -88,20 +90,22 @@ export function NativePlayer({ route, storage: suppliedStorage }: {
     setWaitPickerOpen(false);
     void (async () => {
       try {
-        const raw = await storage.readInstallation(route.gameId, route.bundleFingerprint);
-        if (!raw) throw new NativePlayerError("installation_invalid", "This native build is not installed in this browser");
-        const installed = assertNativePlayerInstallation(raw);
+        const raw = publication ? undefined : await storage.readInstallation(route.gameId, route.bundleFingerprint);
+        if (!publication && !raw) throw new NativePlayerError("installation_invalid", "This native build is not installed in this browser");
+        const installed = publication
+          ? assertNativePublicationInstallation(publication)
+          : openStoredNativePlayer(raw);
         if (installed.gameId !== route.gameId || installed.bundleFingerprint !== route.bundleFingerprint) {
           throw new NativePlayerError("installation_invalid", "Installed game identity does not match this player route");
         }
-        if (route.debug && !installed.debugAuthorized) {
+        if (route.debug && (publication || !installed.debugAuthorized)) {
           throw new NativePlayerError("installation_invalid", "Debug play was not authorized for this launch");
         }
-        let next = createNativePlayerSession(installed.bundle, installed.config);
+        let next = installed.start();
         const autosave = await storage.readAutosave(installed.gameId, installed.bundleFingerprint);
         let autosaveError: unknown = null;
         if (autosave) {
-          try { next = loadNativePlayerSave(installed.bundle, installed.config, autosave); }
+          try { next = installed.restore(autosave); }
           catch (caught) { autosaveError = caught; }
         }
         if (!current) return;
@@ -123,7 +127,7 @@ export function NativePlayer({ route, storage: suppliedStorage }: {
       }
     })();
     return () => { current = false; };
-  }, [route.gameId, route.bundleFingerprint, route.debug, storage]);
+  }, [route.gameId, route.bundleFingerprint, route.debug, storage, publication]);
 
   const focusPassage = () => requestAnimationFrame(() => headingRef.current?.focus());
 
@@ -141,9 +145,9 @@ export function NativePlayer({ route, storage: suppliedStorage }: {
     requestAnimationFrame(() => returnFocusRef.current?.focus());
   };
 
-  const persistAutosave = async (installed: NativePlayerInstallation, next: NativePlayerSession): Promise<void> => {
+  const persistAutosave = async (installed: ReturnType<typeof openStoredNativePlayer>, next: NativePlayerSession): Promise<void> => {
     if (!installed.config.autosaveEnabled) return;
-    const save = createNativePlayerSave(installed.bundle, installed.config, next);
+    const save = installed.save(next);
     await storage.writeAutosave(installed.gameId, installed.bundleFingerprint, save);
   };
 
@@ -169,7 +173,7 @@ export function NativePlayer({ route, storage: suppliedStorage }: {
     if (!installation || !session || busy) return;
     setBusy(true);
     try {
-      const { session: next, feedback } = chooseNativePlayerSession(installation.bundle, installation.config, session, choiceId);
+      const { session: next, feedback } = installation.choose(session, choiceId);
       const samePassage = next.state.currentPassageId === session.state.currentPassageId;
       await commitSession(next, "Progress autosaved.", feedback.length ? { text: feedback.join("\n\n"), focused: samePassage, kind: "choice" } : null,
         samePassage && worldView === "decisions" ? "decisions" : null);
@@ -185,7 +189,7 @@ export function NativePlayer({ route, storage: suppliedStorage }: {
     setBusy(true);
     try {
       await commitSession(
-        rewindNativePlayerSession(installation.bundle, installation.config, session),
+        installation.rewind(session),
         "Rewound and autosaved.",
       );
     } catch (caught) {
@@ -200,7 +204,7 @@ export function NativePlayer({ route, storage: suppliedStorage }: {
     closeDialog();
     setBusy(true);
     try {
-      await commitSession(restartNativePlayerSession(installation.bundle, installation.config), "New game autosaved.");
+      await commitSession(installation.start(), "New game autosaved.");
     } finally {
       setBusy(false);
     }
@@ -220,8 +224,8 @@ export function NativePlayer({ route, storage: suppliedStorage }: {
     }
     setBusy(true);
     try {
-      const nextSlot = createNativePlayerManualSlot(
-        installation.bundle, installation.config, session,
+      const nextSlot = installation.manualSlot(
+        session,
         slotId ?? `slot-${globalThis.crypto.randomUUID()}`, effectiveLabel, new Date().toISOString(),
       );
       await storage.writeManualSlot(nextSlot);
@@ -241,7 +245,7 @@ export function NativePlayer({ route, storage: suppliedStorage }: {
     if (!installation || !view.slot || !view.compatible || busy) return;
     setBusy(true);
     try {
-      const next = loadNativePlayerSave(installation.bundle, installation.config, view.slot.save);
+      const next = installation.restore(view.slot.save);
       closeDialog();
       await commitSession(next, `Loaded “${view.slot.label}”.`);
     } catch (caught) {
@@ -289,10 +293,10 @@ export function NativePlayer({ route, storage: suppliedStorage }: {
     </section>
   </main>;
 
-  const view = nativePlayerView(installation.bundle, installation.config, session);
-  const world = installation.bundle.world;
+  const view = installation.view(session);
+  const world = installation.world;
   const blocked = busy || recoveryRequired, ended = view.previewStopped || Boolean(view.terminal.result);
-  const hasDecisions = view.choices.length > 0 || visiblePlaytestRestrictions(installation.bundle.preview, session.state, true).length > 0;
+  const hasDecisions = view.choices.length > 0 || visiblePlaytestRestrictions(installation.preview, session.state, true).length > 0;
   const pending = world ? mandatoryEventStatus(world, session.state) : null;
   const prefersLocation = view.passage.interactionMode
     ? view.passage.interactionMode === "world-location"
@@ -302,7 +306,7 @@ export function NativePlayer({ route, storage: suppliedStorage }: {
   const worldMode = activeView === "decisions" && (ended || !hasDecisions || pending?.eventId || pending?.conflict) ? "explore" : activeView;
   const secondaryView = Boolean(world && !isPrimaryWorldView(worldMode));
   const focusedOutcome = Boolean(actionOutcome?.focused && !ended);
-  const canRewind = canRewindNativePlayerSession(installation.bundle, installation.config, session);
+  const canRewind = installation.canRewind(session);
   const closeWorldAction = () => {
     setWorldAction(null);
     setWaitPickerOpen(false);
@@ -315,15 +319,15 @@ export function NativePlayer({ route, storage: suppliedStorage }: {
   };
   const selectWorldAction = (command: WorldCommand, label: string, preview?: ChapterTransitionPreview) => {
     worldInvoker.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    setWorldAction({ command, label, preview, check: preflightNativePlayerWorld(installation.bundle, installation.config, session, command) });
+    setWorldAction({ command, label, preview, check: installation.preflightWorld(session, command) });
   };
   const confirmWorldAction = async (command: WorldCommand, fingerprint: string) => {
     if (blocked) return;
     setBusy(true);
     try {
-      const next = actNativePlayerWorld(installation.bundle, installation.config, session, command, fingerprint);
+      const next = installation.actWorld(session, command, fingerprint);
       setWorldAction(null);
-      const destinationMode = installation.bundle.passages.find(passage => passage.id === next.session.state.currentPassageId)?.interactionMode;
+      const destinationMode = installation.interactionMode(next.session.state.currentPassageId);
       const defaultsToDecisions = !destinationMode && (command.kind === "event" || command.kind === "chapter-transition");
       const destinationView = next.enteredPassage ? (defaultsToDecisions ? "decisions" : null) : worldMode;
       await commitSession(next.session, "Progress autosaved.", { text: next.message, focused: !next.enteredPassage, kind: "world" }, destinationView);
@@ -342,7 +346,7 @@ export function NativePlayer({ route, storage: suppliedStorage }: {
       <span>{choice.text}</span>
       {!availability.enabled && choice.unavailableExplanation ? <small id={`${choice.id}-reason`}>{choice.unavailableExplanation}</small> : null}
     </button>)}
-    {visiblePlaytestRestrictions(installation.bundle.preview, session.state, true).map(item => <button key={playtestActionKey(item)} disabled>{OUTSIDE_PLAYTEST}</button>)}
+    {visiblePlaytestRestrictions(installation.preview, session.state, true).map(item => <button key={playtestActionKey(item)} disabled>{OUTSIDE_PLAYTEST}</button>)}
   </section>;
 
   return <main id="main-content" className="native-player-shell" tabIndex={-1}>
@@ -354,7 +358,7 @@ export function NativePlayer({ route, storage: suppliedStorage }: {
       </aside>
       <article className="native-player-card native-player-passage" role={world ? "region" : undefined} aria-label={world ? "Locations and time" : undefined}>
         <header>
-          {installation.bundle.preview && <p className="eyebrow">{installation.bundle.preview.playtest ? "Bounded playtest" : "Partial preview"}</p>}
+          {installation.preview && <p className="eyebrow">{installation.preview.playtest ? "Bounded playtest" : "Partial preview"}</p>}
           <p className="eyebrow">{view.terminal.result ? "Ending" : `Turn ${session.state.turn + 1}`}</p>
           {!focusedOutcome && <h1 ref={headingRef} tabIndex={-1}>{view.passage.presentation.title}</h1>}
         </header>
@@ -364,7 +368,7 @@ export function NativePlayer({ route, storage: suppliedStorage }: {
             : <h2>{actionOutcome.kind === "choice" ? "Choice result" : "Action result"}</h2>}
           <section aria-label="Action outcome" aria-live="polite">{paragraphs(actionOutcome.text).map((paragraph, index) => <p key={index}>{paragraph}</p>)}</section>
         </div>}
-        {!focusedOutcome && !secondaryView && installation.bundle.illustratedPresentation && <IllustratedScene presentation={installation.bundle.illustratedPresentation} passageId={view.passage.id} />}
+        {!focusedOutcome && !secondaryView && installation.illustratedPresentation && <IllustratedScene presentation={installation.illustratedPresentation} passageId={view.passage.id} />}
         {!focusedOutcome && (!secondaryView || ended) && <div className="native-player-prose">
           {paragraphs(view.passage.proseMarkdown).map((paragraph, index) => <p key={index}>{paragraph}</p>)}
         </div>}
@@ -383,14 +387,14 @@ export function NativePlayer({ route, storage: suppliedStorage }: {
           if (world && (actionOutcome?.kind === "world" || pending?.eventId || pending?.conflict)) setWorldView("explore");
           focusPassage();
         }}>Continue</button> : world ? <PlayerWorldViews world={world} state={session.state} view={worldMode} select={setWorldView}
-          disabled={blocked || ended} preview={ended ? undefined : installation.bundle.preview} ended={ended}
+          disabled={blocked || ended} preview={ended ? undefined : installation.preview} ended={ended}
           rail={rail} hasDecisions={hasDecisions} decisions={decisions} onAction={selectWorldAction} onWaitUntil={ended ? undefined : openWaitPicker} onReturnFromMap={focusPassage} /> : decisions}
         {world && worldMode === "explore" && !focusedOutcome && !ended && <PlayerWorldTravel world={world} state={session.state}
           disabled={blocked} onAction={selectWorldAction} />}
       </article>
 
       <aside className="native-player-sidebar" aria-label="Game status and saves">
-        {!installation.bundle.world?.journal && view.visibleState.length > 0 && <details className="native-player-state">
+        {!installation.world?.journal && view.visibleState.length > 0 && <details className="native-player-state">
           <summary>Status</summary>
           <dl>{view.visibleState.map((item) => <div key={item.key}>
             <dt>{item.label}</dt><dd>{item.value}{item.bandLabel ? ` · ${item.bandLabel}` : ""}</dd>
@@ -409,11 +413,11 @@ export function NativePlayer({ route, storage: suppliedStorage }: {
         {error && <p className="error" role="alert">{error}</p>}
         {error?.includes("not saved") && !recoveryRequired
           ? <button disabled={busy} onClick={() => void retryAutosave()}>Retry autosave</button> : null}
-        {route.debug && <details className="native-player-debug">
+        {route.debug && !publication && installation.debugAuthorized && <details className="native-player-debug">
           <summary>Authorized debug state</summary>
           <pre>{JSON.stringify({
             bundleFingerprint: installation.bundleFingerprint,
-            sourceInputFingerprint: installation.bundle.source.inputFingerprint,
+            sourceInputFingerprint: installation.sourceInputFingerprint,
             passageId: session.state.currentPassageId,
             turn: session.state.turn,
             decisions: session.state.decisions.slice(-50),
@@ -441,7 +445,7 @@ export function NativePlayer({ route, storage: suppliedStorage }: {
     {waitPickerOpen && world && <PlayerDialog labelId="world-wait-until-title" onClose={closeWorldAction}>
       <WaitUntilForm current={session.state.world!.minutes} presets={world.waitMinutes} blocked={blocked || ended}
         error={waitPickerError} cancel={closeWorldAction}
-        preview={targetMinutes => preflightNativePlayerWorld(installation.bundle, installation.config, session, { kind: "wait-until", targetMinutes })}
+        preview={targetMinutes => installation.preflightWorld(session, { kind: "wait-until", targetMinutes })}
         confirm={(targetMinutes, fingerprint) => void confirmWorldAction({ kind: "wait-until", targetMinutes }, fingerprint)} />
     </PlayerDialog>}
 

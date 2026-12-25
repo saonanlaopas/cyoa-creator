@@ -1,0 +1,508 @@
+{
+  "base": "12c89fb2f0b18c01c5e5ce6aeb0bef04607679fd",
+  "browser": "151.0.7922.34",
+  "observationBudgetMs": 55000,
+  "fixtures": {
+    "small": 4398715,
+    "medium": 23004962,
+    "heavy": 62320643
+  },
+  "observations": [
+    {
+      "fixture": "small",
+      "transport": "standalone",
+      "controlColdStartMs": 19378,
+      "controlObservationMs": 19378,
+      "releaseColdStartsMs": [
+        1947,
+        1966
+      ],
+      "releasePeakPssMiB": [
+        445.7,
+        388.7
+      ],
+      "releaseFullRunMs": {
+        "startup": 1947,
+        "decisions": 80,
+        "choice1": 291,
+        "choice2": 88,
+        "choice3": 90,
+        "manualSave": 217,
+        "reload": 1485,
+        "rewind": 187,
+        "manualLoad": 181
+      },
+      "releaseBundleValidations": {
+        "startup": 1,
+        "decisions": 0,
+        "choice1": 0,
+        "choice2": 0,
+        "choice3": 0,
+        "manualSave": 0,
+        "reload": 1,
+        "rewind": 0,
+        "manualLoad": 0
+      },
+      "releaseStartupSpansMs": {
+        "transport.source": 546.4,
+        "base64.atob": 21.7,
+        "base64.copy": 509.9,
+        "utf8.decode": 7.1,
+        "json.parse": 12.5,
+        "bundle.validate": 708.7,
+        "bundle.byteLimit": 81.3,
+        "bundle.schema": 55.7,
+        "bundle.fingerprint": 565.2,
+        "fingerprint.byteLoop": 549.6,
+        "install.envelopeSize": 45.8,
+        "session.validate": 3.6,
+        "state.validate": 2.3,
+        "history.validate": 0.1,
+        "react.NativePlayer": 12.4,
+        "render.artReadyTwoFrames": 16.9
+      }
+    },
+    {
+      "fixture": "small",
+      "transport": "static",
+      "controlColdStartMs": 20527,
+      "controlObservationMs": 20527,
+      "releaseColdStartsMs": [
+        1450,
+        1605
+      ],
+      "releasePeakPssMiB": [
+        387.0,
+        289.0
+      ],
+      "releaseFullRunMs": {
+        "startup": 1450,
+        "decisions": 94,
+        "choice1": 218,
+        "choice2": 98,
+        "choice3": 64,
+        "manualSave": 220,
+        "reload": 945,
+        "rewind": 114,
+        "manualLoad": 118
+      },
+      "releaseBundleValidations": {
+        "startup": 1,
+        "decisions": 0,
+        "choice1": 0,
+        "choice2": 0,
+        "choice3": 0,
+        "manualSave": 0,
+        "reload": 1,
+        "rewind": 0,
+        "manualLoad": 0
+      },
+      "releaseStartupSpansMs": {
+        "transport.source": 111.8,
+        "json.parse": 7,
+        "static.fetchHeaders": 32.5,
+        "static.readAndDecodeBody": 71.6,
+        "bundle.validate": 825.2,
+        "bundle.byteLimit": 74,
+        "bundle.schema": 55.9,
+        "bundle.fingerprint": 686.4,
+        "fingerprint.byteLoop": 676.3,
+        "install.envelopeSize": 53.3,
+        "session.validate": 24.5,
+        "state.validate": 4.1,
+        "react.NativePlayer": 26.9,
+        "render.artReadyTwoFrames": 20.6
+      }
+    },
+    {
+      "fixture": "small",
+      "transport": "deflate",
+      "controlColdStartMs": 18001,
+      "controlObservationMs": 18001,
+      "releaseColdStartsMs": [
+        1467,
+        1215
+      ],
+      "releasePeakPssMiB": [
+        405.3,
+        280.1
+      ],
+      "releaseFullRunMs": {
+        "startup": 1467,
+        "decisions": 91,
+        "choice1": 155,
+        "choice2": 91,
+        "choice3": 90,
+        "manualSave": 255,
+        "reload": 1408,
+        "rewind": 111,
+        "manualLoad": 112
+      },
+      "releaseBundleValidations": {
+        "startup": 1,
+        "decisions": 0,
+        "choice1": 0,
+        "choice2": 0,
+        "choice3": 0,
+        "manualSave": 0,
+        "reload": 1,
+        "rewind": 0,
+        "manualLoad": 0
+      },
+      "releaseStartupSpansMs": {
+        "transport.source": 0.3,
+        "compact.json": 8.1,
+        "compact.base64": 176.2,
+        "compact.decompress": 57.0,
+        "compact.sha256": 8.2,
+        "compact.restoreBase64": 2.7,
+        "bundle.validate": 691,
+        "bundle.byteLimit": 97.6,
+        "bundle.schema": 56.7,
+        "bundle.fingerprint": 530.2,
+        "fingerprint.byteLoop": 512.9,
+        "install.envelopeSize": 77.1,
+        "session.validate": 11.7,
+        "state.validate": 2.8,
+        "history.validate": 0.1,
+        "react.NativePlayer": 15.2,
+        "render.artReadyTwoFrames": 23.6
+      }
+    },
+    {
+      "fixture": "medium",
+      "transport": "standalone",
+      "controlColdStartMs": null,
+      "controlObservationMs": 55004,
+      "releaseColdStartsMs": [
+        10399,
+        9747
+      ],
+      "releasePeakPssMiB": [
+        871.7,
+        832.2
+      ],
+      "releaseFullRunMs": {
+        "startup": 10399,
+        "decisions": 68,
+        "choice1": 295,
+        "choice2": 257,
+        "choice3": 224,
+        "manualSave": 185,
+        "reload": 6376,
+        "rewind": 430,
+        "manualLoad": 138
+      },
+      "releaseBundleValidations": {
+        "startup": 1,
+        "decisions": 0,
+        "choice1": 0,
+        "choice2": 0,
+        "choice3": 0,
+        "manualSave": 0,
+        "reload": 1,
+        "rewind": 0,
+        "manualLoad": 0
+      },
+      "releaseStartupSpansMs": {
+        "transport.source": 3784.8,
+        "base64.atob": 133.7,
+        "base64.copy": 3486.6,
+        "utf8.decode": 145.1,
+        "json.parse": 162,
+        "bundle.validate": 4330.3,
+        "bundle.byteLimit": 957.9,
+        "bundle.schema": 318.5,
+        "bundle.fingerprint": 3041.2,
+        "fingerprint.byteLoop": 2911.2,
+        "install.envelopeSize": 660.6,
+        "session.validate": 5.9,
+        "state.validate": 3.2,
+        "history.validate": 0.4,
+        "react.NativePlayer": 8.4,
+        "render.artReadyTwoFrames": 43.4
+      }
+    },
+    {
+      "fixture": "medium",
+      "transport": "static",
+      "controlColdStartMs": null,
+      "controlObservationMs": 55009,
+      "releaseColdStartsMs": [
+        5644,
+        4338
+      ],
+      "releasePeakPssMiB": [
+        726.8,
+        702.8
+      ],
+      "releaseFullRunMs": {
+        "startup": 5644,
+        "decisions": 67,
+        "choice1": 251,
+        "choice2": 294,
+        "choice3": 269,
+        "manualSave": 193,
+        "reload": 5236,
+        "rewind": 284,
+        "manualLoad": 123
+      },
+      "releaseBundleValidations": {
+        "startup": 1,
+        "decisions": 0,
+        "choice1": 0,
+        "choice2": 0,
+        "choice3": 0,
+        "manualSave": 0,
+        "reload": 1,
+        "rewind": 0,
+        "manualLoad": 0
+      },
+      "releaseStartupSpansMs": {
+        "transport.source": 439,
+        "json.parse": 32.3,
+        "static.fetchHeaders": 28,
+        "static.readAndDecodeBody": 378,
+        "bundle.validate": 3935,
+        "bundle.byteLimit": 531.3,
+        "bundle.schema": 253.4,
+        "bundle.fingerprint": 3137.3,
+        "fingerprint.byteLoop": 3040.1,
+        "install.envelopeSize": 460.2,
+        "session.validate": 5.4,
+        "state.validate": 4.6,
+        "react.NativePlayer": 8.0,
+        "render.artReadyTwoFrames": 1.7
+      }
+    },
+    {
+      "fixture": "medium",
+      "transport": "deflate",
+      "controlColdStartMs": null,
+      "controlObservationMs": 55014,
+      "releaseColdStartsMs": [
+        7042,
+        6513
+      ],
+      "releasePeakPssMiB": [
+        638.7,
+        591.3
+      ],
+      "releaseFullRunMs": {
+        "startup": 7042,
+        "decisions": 82,
+        "choice1": 225,
+        "choice2": 265,
+        "choice3": 235,
+        "manualSave": 384,
+        "reload": 6436,
+        "rewind": 352,
+        "manualLoad": 107
+      },
+      "releaseBundleValidations": {
+        "startup": 1,
+        "decisions": 0,
+        "choice1": 0,
+        "choice2": 0,
+        "choice3": 0,
+        "manualSave": 0,
+        "reload": 1,
+        "rewind": 0,
+        "manualLoad": 0
+      },
+      "releaseStartupSpansMs": {
+        "transport.source": 0.3,
+        "compact.json": 17.4,
+        "compact.base64": 1117.6,
+        "compact.decompress": 281.3,
+        "compact.sha256": 41.9,
+        "compact.restoreBase64": 17.3,
+        "bundle.validate": 3856.4,
+        "bundle.byteLimit": 516.8,
+        "bundle.schema": 301.1,
+        "bundle.fingerprint": 3025.6,
+        "fingerprint.byteLoop": 2874.4,
+        "install.envelopeSize": 667.6,
+        "session.validate": 6.3,
+        "state.validate": 2.7,
+        "react.NativePlayer": 10.3,
+        "render.artReadyTwoFrames": 26
+      }
+    },
+    {
+      "fixture": "heavy",
+      "transport": "standalone",
+      "controlColdStartMs": null,
+      "controlObservationMs": 55000,
+      "releaseColdStartsMs": [
+        30526,
+        20162,
+        27157
+      ],
+      "releasePeakPssMiB": [
+        1656.7,
+        1574.8,
+        1662.9
+      ],
+      "releaseFullRunMs": {
+        "startup": 30526,
+        "decisions": 90,
+        "choice1": 283,
+        "choice2": 379,
+        "choice3": 313,
+        "manualSave": 240,
+        "reload": 27638,
+        "rewind": 319,
+        "manualLoad": 130
+      },
+      "releaseBundleValidations": {
+        "startup": 1,
+        "decisions": 0,
+        "choice1": 0,
+        "choice2": 0,
+        "choice3": 0,
+        "manualSave": 0,
+        "reload": 1,
+        "rewind": 0,
+        "manualLoad": 0
+      },
+      "releaseStartupSpansMs": {
+        "transport.source": 11217.9,
+        "base64.atob": 241.7,
+        "base64.copy": 10437.4,
+        "utf8.decode": 442.2,
+        "json.parse": 533.9,
+        "bundle.validate": 11443,
+        "bundle.byteLimit": 1796,
+        "bundle.schema": 650.6,
+        "bundle.fingerprint": 8981.2,
+        "fingerprint.byteLoop": 8676.4,
+        "install.envelopeSize": 1371.2,
+        "session.validate": 6.0,
+        "state.validate": 5.5,
+        "history.validate": 0.1,
+        "react.NativePlayer": 7.8,
+        "render.artReadyTwoFrames": 63.1
+      }
+    },
+    {
+      "fixture": "heavy",
+      "transport": "static",
+      "controlColdStartMs": null,
+      "controlObservationMs": 55002,
+      "releaseColdStartsMs": [
+        13904,
+        13167,
+        17439
+      ],
+      "releasePeakPssMiB": [
+        1203.2,
+        1214.3,
+        1219.4
+      ],
+      "releaseFullRunMs": {
+        "startup": 13904,
+        "decisions": 55,
+        "choice1": 252,
+        "choice2": 382,
+        "choice3": 244,
+        "manualSave": 245,
+        "reload": 14221,
+        "rewind": 586,
+        "manualLoad": 139
+      },
+      "releaseBundleValidations": {
+        "startup": 1,
+        "decisions": 0,
+        "choice1": 0,
+        "choice2": 0,
+        "choice3": 0,
+        "manualSave": 0,
+        "reload": 1,
+        "rewind": 0,
+        "manualLoad": 0
+      },
+      "releaseStartupSpansMs": {
+        "transport.source": 1186.4,
+        "json.parse": 56.9,
+        "static.fetchHeaders": 21.7,
+        "static.readAndDecodeBody": 1107.2,
+        "bundle.validate": 10246.7,
+        "bundle.byteLimit": 1055.2,
+        "bundle.schema": 698.7,
+        "bundle.fingerprint": 8476.1,
+        "fingerprint.byteLoop": 8201.1,
+        "install.envelopeSize": 1723.6,
+        "session.validate": 6.0,
+        "state.validate": 5.9,
+        "react.NativePlayer": 8.8,
+        "render.artReadyTwoFrames": 18.2
+      }
+    },
+    {
+      "fixture": "heavy",
+      "transport": "deflate",
+      "controlColdStartMs": null,
+      "controlObservationMs": 55001,
+      "releaseColdStartsMs": [
+        18756,
+        20368,
+        22039
+      ],
+      "releasePeakPssMiB": [
+        1287.6,
+        1196.5,
+        962.8
+      ],
+      "releaseFullRunMs": {
+        "startup": 18756,
+        "decisions": 86,
+        "choice1": 320,
+        "choice2": 604,
+        "choice3": 545,
+        "manualSave": 547,
+        "reload": 20336,
+        "rewind": 566,
+        "manualLoad": 253
+      },
+      "releaseBundleValidations": {
+        "startup": 1,
+        "decisions": 0,
+        "choice1": 0,
+        "choice2": 0,
+        "choice3": 0,
+        "manualSave": 0,
+        "reload": 1,
+        "rewind": 0,
+        "manualLoad": 0
+      },
+      "releaseStartupSpansMs": {
+        "compact.json": 298.8,
+        "compact.base64": 2452.5,
+        "compact.decompress": 630.6,
+        "compact.sha256": 79.4,
+        "compact.restoreBase64": 24.1,
+        "bundle.validate": 11496,
+        "bundle.byteLimit": 1046.2,
+        "bundle.schema": 506,
+        "bundle.fingerprint": 9934.5,
+        "fingerprint.byteLoop": 9575.0,
+        "install.envelopeSize": 2065.8,
+        "session.validate": 4.5,
+        "state.validate": 8.6,
+        "react.NativePlayer": 13.8,
+        "render.artReadyTwoFrames": 10.9
+      }
+    }
+  ],
+  "matchedCompactControls": {
+    "small": {
+      "observationMs": 19662,
+      "result": "ok"
+    },
+    "heavy": {
+      "observationMs": 55002,
+      "result": "55-second observation budget exceeded"
+    }
+  }
+}

@@ -280,29 +280,42 @@ export function assertNativePlayerConfig(
       || JSON.stringify(config.rewindPolicy.passageIds) !== JSON.stringify([...config.rewindPolicy.passageIds].sort()))) {
     throw new NativePlayerError("player_config_invalid", "Player configuration contains non-canonical checkpoint passages");
   }
-  if (bundleValue !== undefined) {
-    const game = loadNativeGame(bundleValue, options);
-    if (config.gameId !== game.bundle.gameId) {
-      throw new NativePlayerError("player_config_invalid", "Player configuration belongs to another game");
+  return bundleValue === undefined ? config : checkConfigForGame(config, loadNativeGame(bundleValue, options));
+}
+
+function checkConfigForGame(config: NativePlayerConfig, game: LoadedNativeGame): NativePlayerConfig {
+  if (config.gameId !== game.bundle.gameId) {
+    throw new NativePlayerError("player_config_invalid", "Player configuration belongs to another game");
+  }
+  for (const item of config.visibleMechanics) {
+    const definition = game.runtime.mechanics[item.key];
+    if (!definition || definition.category !== item.category) {
+      throw new NativePlayerError("player_config_invalid", `Visible mechanic ${item.key} does not match the game bundle`);
     }
-    for (const item of config.visibleMechanics) {
-      const definition = game.runtime.mechanics[item.key];
-      if (!definition || definition.category !== item.category) {
-        throw new NativePlayerError("player_config_invalid", `Visible mechanic ${item.key} does not match the game bundle`);
-      }
-    }
-    if (config.rewindPolicy.kind === "designated-checkpoints") {
-      for (const passageId of config.rewindPolicy.passageIds) if (!game.passages.has(passageId)) {
-        throw new NativePlayerError("player_config_invalid", `Checkpoint passage ${passageId} does not exist`);
-      }
+  }
+  if (config.rewindPolicy.kind === "designated-checkpoints") {
+    for (const passageId of config.rewindPolicy.passageIds) if (!game.passages.has(passageId)) {
+      throw new NativePlayerError("player_config_invalid", `Checkpoint passage ${passageId} does not exist`);
     }
   }
   return config;
 }
 
-export function createNativePlayerSession(bundleValue: unknown, configValue: unknown): NativePlayerSession {
+interface PlayerContext {
+  game: LoadedNativeGame;
+  config: NativePlayerConfig;
+}
+
+function loadPlayerContext(bundleValue: unknown, configValue: unknown): PlayerContext {
   const game = loadNativeGame(bundleValue);
-  const config = assertNativePlayerConfig(configValue, game.bundle);
+  return { game, config: checkConfigForGame(assertNativePlayerConfig(configValue), game) };
+}
+
+export function createNativePlayerSession(bundleValue: unknown, configValue: unknown): NativePlayerSession {
+  return startSession(loadPlayerContext(bundleValue, configValue));
+}
+
+function startSession({ game, config }: PlayerContext): NativePlayerSession {
   return buildSession(game, config, game.bundle.initialState, [], 0);
 }
 
@@ -381,8 +394,10 @@ export function assertNativePlayerSession(
   configValue: unknown,
   value: unknown,
 ): NativePlayerSession {
-  const game = loadNativeGame(bundleValue);
-  const config = assertNativePlayerConfig(configValue, game.bundle);
+  return checkSession(loadPlayerContext(bundleValue, configValue), value);
+}
+
+function checkSession({ game, config }: PlayerContext, value: unknown): NativePlayerSession {
   let session: NativePlayerSession;
   try {
     session = NativePlayerSessionSchema.parse(value);
@@ -414,9 +429,11 @@ export function canRewindNativePlayerSession(
   configValue: unknown,
   sessionValue: unknown,
 ): boolean {
-  const game = loadNativeGame(bundleValue);
-  const config = assertNativePlayerConfig(configValue, game.bundle);
-  const session = assertNativePlayerSession(game.bundle, config, sessionValue);
+  return canRewind(loadPlayerContext(bundleValue, configValue), sessionValue);
+}
+
+function canRewind({ game, config }: PlayerContext, sessionValue: unknown): boolean {
+  const session = checkSession({ game, config }, sessionValue);
   return config.rewindPolicy.kind !== "disabled" && earlierCheckpointIndex(session) >= 0;
 }
 
@@ -425,9 +442,11 @@ export function nativePlayerView(
   configValue: unknown,
   sessionValue: unknown,
 ): NativePlayerView {
-  const game = loadNativeGame(bundleValue);
-  const config = assertNativePlayerConfig(configValue, game.bundle);
-  const session = assertNativePlayerSession(game.bundle, config, sessionValue);
+  return playerView(loadPlayerContext(bundleValue, configValue), sessionValue);
+}
+
+function playerView({ game, config }: PlayerContext, sessionValue: unknown): NativePlayerView {
+  const session = checkSession({ game, config }, sessionValue);
   return {
     passage: currentNativePassage(game, session.state),
     choices: listNativeGameChoices(game, session.state).filter((item) => item.availability.visible),
@@ -452,9 +471,11 @@ export function chooseNativePlayerSession(
   sessionValue: unknown,
   choiceId: string,
 ): NativePlayerTransitionResult {
-  const game = loadNativeGame(bundleValue);
-  const config = assertNativePlayerConfig(configValue, game.bundle);
-  const session = assertNativePlayerSession(game.bundle, config, sessionValue);
+  return choose(loadPlayerContext(bundleValue, configValue), sessionValue, choiceId);
+}
+
+function choose({ game, config }: PlayerContext, sessionValue: unknown, choiceId: string): NativePlayerTransitionResult {
+  const session = checkSession({ game, config }, sessionValue);
   const transition = chooseNativeGameChoice(game, session.state, choiceId);
   if (!transition.ok) {
     throw new NativePlayerError("player_choice_rejected", transition.finding.message, transition.finding);
@@ -484,8 +505,11 @@ function worldForCommand(game: LoadedNativeGame, session: NativePlayerSession, c
 
 const encounterBlocked = "A required encounter would interrupt this action. Nothing has changed.";
 export function preflightNativePlayerWorld(bundleValue: unknown, configValue: unknown, sessionValue: unknown, command: WorldCommand): NativeWorldActionPreflight {
-  const game = loadNativeGame(bundleValue), config = assertNativePlayerConfig(configValue, game.bundle);
-  const session = assertNativePlayerSession(game.bundle, config, sessionValue);
+  return preflightWorld(loadPlayerContext(bundleValue, configValue), sessionValue, command);
+}
+
+function preflightWorld({ game, config }: PlayerContext, sessionValue: unknown, command: WorldCommand): NativeWorldActionPreflight {
+  const session = checkSession({ game, config }, sessionValue);
   try {
     if (command.kind === "wait-until") {
       // Check current authority and arithmetic only. The picker must not probe future encounters.
@@ -536,8 +560,11 @@ export function worldActionErrorMessage(error: unknown): string {
 }
 
 export function actNativePlayerWorld(bundleValue: unknown, configValue: unknown, sessionValue: unknown, command: WorldCommand, confirmationFingerprint?: string) {
-  const game = loadNativeGame(bundleValue), config = assertNativePlayerConfig(configValue, game.bundle);
-  const session = assertNativePlayerSession(game.bundle, config, sessionValue);
+  return actWorld(loadPlayerContext(bundleValue, configValue), sessionValue, command, confirmationFingerprint);
+}
+
+function actWorld({ game, config }: PlayerContext, sessionValue: unknown, command: WorldCommand, confirmationFingerprint?: string) {
+  const session = checkSession({ game, config }, sessionValue);
   if ((command.kind === "wait-until" || confirmationFingerprint !== undefined) && confirmationFingerprint !== actionFingerprint(session, command)) {
     throw new NativePlayerError("player_world_confirmation_stale", "World state changed. Select the action again.");
   }
@@ -562,9 +589,11 @@ export function rewindNativePlayerSession(
   configValue: unknown,
   sessionValue: unknown,
 ): NativePlayerSession {
-  const game = loadNativeGame(bundleValue);
-  const config = assertNativePlayerConfig(configValue, game.bundle);
-  const session = assertNativePlayerSession(game.bundle, config, sessionValue);
+  return rewind(loadPlayerContext(bundleValue, configValue), sessionValue);
+}
+
+function rewind({ game, config }: PlayerContext, sessionValue: unknown): NativePlayerSession {
+  const session = checkSession({ game, config }, sessionValue);
   if (config.rewindPolicy.kind === "disabled") {
     throw new NativePlayerError("player_rewind_unavailable", "No rewind checkpoint is available");
   }
@@ -579,15 +608,19 @@ export function restartNativePlayerSession(bundleValue: unknown, configValue: un
   return createNativePlayerSession(bundleValue, configValue);
 }
 
+type SaveMetadata = { label?: string; savedAt?: string };
+
 export function createNativePlayerSave(
   bundleValue: unknown,
   configValue: unknown,
   sessionValue: unknown,
-  metadata?: { label?: string; savedAt?: string },
+  metadata?: SaveMetadata,
 ): NativePlayerSave {
-  const game = loadNativeGame(bundleValue);
-  const config = assertNativePlayerConfig(configValue, game.bundle);
-  const session = assertNativePlayerSession(game.bundle, config, sessionValue);
+  return serializeSave(loadPlayerContext(bundleValue, configValue), sessionValue, metadata);
+}
+
+function serializeSave({ game, config }: PlayerContext, sessionValue: unknown, metadata?: SaveMetadata): NativePlayerSave {
+  const session = checkSession({ game, config }, sessionValue);
   const identity = SaveIdentitySchema.parse({
     schemaId: NATIVE_PLAYER_SAVE_SCHEMA_ID,
     schemaVersion: NATIVE_PLAYER_SAVE_SCHEMA_VERSION,
@@ -617,8 +650,10 @@ export function loadNativePlayerSave(
   configValue: unknown,
   value: unknown,
 ): NativePlayerSession {
-  const game = loadNativeGame(bundleValue);
-  const config = assertNativePlayerConfig(configValue, game.bundle);
+  return restoreSave(loadPlayerContext(bundleValue, configValue), value);
+}
+
+function restoreSave({ game, config }: PlayerContext, value: unknown): NativePlayerSession {
   if (playerSerializedBytes(value, "save_state_invalid") > NATIVE_PLAYER_LIMITS.maximumSaveBytes) {
     throw new NativePlayerError("save_too_large", "Player save exceeds its serialized byte limit");
   }
@@ -665,9 +700,12 @@ export function createNativePlayerInstallation(
   configValue: unknown,
   debugAuthorized = false,
 ): NativePlayerInstallation {
-  const game = loadNativeGame(bundleValue);
-  const config = assertNativePlayerConfig(configValue, game.bundle);
-  return NativePlayerInstallationSchema.parse({
+  const { game, config } = loadPlayerContext(bundleValue, configValue);
+  return NativePlayerInstallationSchema.parse(installationEnvelope(game, config, debugAuthorized));
+}
+
+function installationEnvelope(game: LoadedNativeGame, config: NativePlayerConfig, debugAuthorized: boolean): NativePlayerInstallation {
+  return {
     schemaId: NATIVE_PLAYER_INSTALLATION_SCHEMA_ID,
     schemaVersion: NATIVE_PLAYER_INSTALLATION_SCHEMA_VERSION,
     gameId: game.bundle.gameId,
@@ -675,22 +713,25 @@ export function createNativePlayerInstallation(
     bundle: game.bundle,
     config,
     debugAuthorized,
-  });
+  };
 }
 
-export function assertNativePlayerInstallation(value: unknown): NativePlayerInstallation {
+function checkInstallationSize(value: unknown): void {
   if (playerSerializedBytes(value, "installation_invalid")
     > NATIVE_BUNDLE_LIMITS.maximumSerializedBytes + NATIVE_PLAYER_LIMITS.maximumSaveBytes) {
     throw new NativePlayerError("installation_invalid", "Installed native game exceeds its byte limit");
   }
+}
+
+export function assertNativePlayerInstallation(value: unknown): NativePlayerInstallation {
+  checkInstallationSize(value);
   let installation: NativePlayerInstallation;
   try {
     installation = NativePlayerInstallationSchema.parse(value);
   } catch (error) {
     throw new NativePlayerError("installation_invalid", `Installed native game is malformed: ${(error as Error).message}`);
   }
-  const game = loadNativeGame(installation.bundle);
-  assertNativePlayerConfig(installation.config, game.bundle);
+  const { game } = loadPlayerContext(installation.bundle, installation.config);
   if (installation.gameId !== game.bundle.gameId
     || installation.bundleFingerprint !== game.bundle.bundleFingerprint) {
     throw new NativePlayerError("installation_invalid", "Installed native game identity is inconsistent");
@@ -706,7 +747,11 @@ export function createNativePlayerManualSlot(
   label: string,
   savedAt: string,
 ): NativePlayerManualSlot {
-  const save = createNativePlayerSave(bundleValue, configValue, sessionValue, { label, savedAt });
+  return manualSlot(loadPlayerContext(bundleValue, configValue), sessionValue, slotId, label, savedAt);
+}
+
+function manualSlot(context: PlayerContext, session: unknown, slotId: string, label: string, savedAt: string): NativePlayerManualSlot {
+  const save = serializeSave(context, session, { label, savedAt });
   return NativePlayerManualSlotSchema.parse({
     schemaId: NATIVE_PLAYER_MANUAL_SLOT_SCHEMA_ID,
     schemaVersion: NATIVE_PLAYER_MANUAL_SLOT_SCHEMA_VERSION,
@@ -734,7 +779,10 @@ export function assertNativePlayerManualSlot(value: unknown): NativePlayerManual
 }
 
 export function nativePlayerSaveCompatibility(bundleValue: unknown, value: unknown): { compatible: boolean; code: NativePlayerErrorCode | null } {
-  const game = loadNativeGame(bundleValue);
+  return saveCompatibility(loadNativeGame(bundleValue), value);
+}
+
+function saveCompatibility(game: LoadedNativeGame, value: unknown): { compatible: boolean; code: NativePlayerErrorCode | null } {
   try {
     if (playerSerializedBytes(value, "save_state_invalid") > NATIVE_PLAYER_LIMITS.maximumSaveBytes) {
       return { compatible: false, code: "save_too_large" };
@@ -774,6 +822,69 @@ export function nativePlayerSaveCompatibility(bundleValue: unknown, value: unkno
     };
   }
   return { compatible: true, code: null };
+}
+
+function bindPlayer(context: () => PlayerContext) {
+  return {
+    start: () => startSession(context()),
+    view: (session: unknown) => playerView(context(), session),
+    choose: (session: unknown, id: string) => choose(context(), session, id),
+    canRewind: (session: unknown) => canRewind(context(), session),
+    rewind: (session: unknown) => rewind(context(), session),
+    preflightWorld: (session: unknown, command: WorldCommand) => preflightWorld(context(), session, command),
+    actWorld: (session: unknown, command: WorldCommand, confirmation?: string) => actWorld(context(), session, command, confirmation),
+    save: (session: unknown) => serializeSave(context(), session),
+    restore: (save: unknown) => restoreSave(context(), save),
+    saveCompatibility: (save: unknown) => saveCompatibility(context().game, save),
+    manualSlot: (session: unknown, id: string, label: string, savedAt: string) => manualSlot(context(), session, id, label, savedAt),
+  };
+}
+
+function installedPlayer(envelope: NativePlayerInstallation, operations: ReturnType<typeof bindPlayer>) {
+  const { gameId, bundleFingerprint, debugAuthorized, config, bundle } = envelope;
+  return {
+    gameId, bundleFingerprint, debugAuthorized, config,
+    world: bundle.world, preview: bundle.preview, illustratedPresentation: bundle.illustratedPresentation,
+    sourceInputFingerprint: bundle.source.inputFingerprint,
+    interactionMode: (id: string) => bundle.passages.find(passage => passage.id === id)?.interactionMode,
+    ...operations,
+  };
+}
+
+export function openStoredNativePlayer(value: unknown) {
+  const installation = assertNativePlayerInstallation(value);
+  return installedPlayer(installation, bindPlayer(() => loadPlayerContext(installation.bundle, installation.config)));
+}
+
+function freezePublicationData(value: unknown): void {
+  if (value && typeof value === "object" && !Object.isFrozen(value)) {
+    for (const child of Object.values(value)) freezePublicationData(child);
+    Object.freeze(value);
+  }
+}
+
+const publicationInstallations = new WeakSet<object>();
+
+// Validation parses owned copies. Freeze the render data before exposing it and
+// keep the loaded runtime and its lookup maps within this closure.
+export function openNativePublication(bundleValue: unknown, configValue: unknown) {
+  const context = loadPlayerContext(bundleValue, configValue);
+  const envelope = installationEnvelope(context.game, context.config, false);
+  checkInstallationSize(envelope);
+  freezePublicationData(context.game.bundle);
+  freezePublicationData(context.config);
+  const publication = Object.freeze(installedPlayer(envelope, bindPlayer(() => context)));
+  publicationInstallations.add(publication);
+  return publication;
+}
+
+export type NativePublicationInstallation = ReturnType<typeof openNativePublication>;
+
+export function assertNativePublicationInstallation(value: unknown): NativePublicationInstallation {
+  if (!value || typeof value !== "object" || !publicationInstallations.has(value)) {
+    throw new NativePlayerError("installation_invalid", "This publication was not validated in this player");
+  }
+  return value as NativePublicationInstallation;
 }
 
 export class MemoryNativePlayerStorage implements NativePlayerStorage {

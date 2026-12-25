@@ -56,6 +56,96 @@ test("standalone file publication keeps hostile prose inert and remains playable
   } finally { fixture.database.close(); await rm(directory, { recursive: true, force: true }); }
 });
 
+test("standalone plays and saves for the current page when IndexedDB is unavailable", async ({ page }) => {
+  const fixture = exportsFixture(), directory = await mkdtemp(join(tmpdir(), "cyoa-publication-memory-"));
+  try {
+    const file = join(directory, "story.html");
+    await writeFile(file, (await fixture.service.exportStandalone("ignored")).html);
+    await page.addInitScript(() => {
+      IDBFactory.prototype.open = () => { throw new DOMException("Blocked in this fixture", "SecurityError"); };
+    });
+    await page.context().setOffline(true);
+    await page.goto(pathToFileURL(file).href);
+    await expect(page.getByText(/saves last only while this page stays open/)).toBeVisible();
+    await page.getByRole("button", { name: "Continue 1", exact: true }).click();
+    await expect(page.getByText("Progress autosaved.", { exact: true })).toBeVisible();
+    await useGameMenu(page, "Save game");
+    await page.getByLabel("Save name").fill("In this page");
+    await page.getByRole("button", { name: "Create save" }).click();
+    await expect(page.getByText("Saved “In this page”.", { exact: true })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Passage 0" })).toBeVisible();
+  } finally { fixture.database.close(); await rm(directory, { recursive: true, force: true }); }
+});
+
+test("standalone retries a quota failure once without replay and protects corrupted progress", async ({ page }) => {
+  const fixture = exportsFixture(), directory = await mkdtemp(join(tmpdir(), "cyoa-publication-quota-"));
+  try {
+    const file = join(directory, "story.html");
+    const key = `${fixture.bundle.gameId}:${fixture.bundle.bundleFingerprint}`;
+    await writeFile(file, (await fixture.service.exportStandalone("ignored")).html);
+    await page.addInitScript(() => {
+      const put = IDBObjectStore.prototype.put;
+      const transaction = IDBDatabase.prototype.transaction;
+      const state = { stores: [] as string[], attempts: [] as unknown[] };
+      Object.assign(window, { publicationStorageProbe: state });
+      IDBDatabase.prototype.transaction = function (stores, ...rest) {
+        state.stores.push(...(typeof stores === "string" ? [stores] : stores));
+        return transaction.call(this, stores, ...rest);
+      };
+      IDBObjectStore.prototype.put = function (value, ...rest) {
+        if (this.name === "autosaves") {
+          state.attempts.push(structuredClone(value));
+          if (state.attempts.length === 1) throw new DOMException("Test quota reached", "QuotaExceededError");
+        }
+        return put.call(this, value, ...rest);
+      };
+    });
+    await page.context().setOffline(true);
+    await page.goto(pathToFileURL(file).href);
+    await page.getByRole("button", { name: "Continue 1", exact: true }).click();
+    await expect(page.getByRole("alert")).toContainText("Test quota reached");
+    await expect(page.getByRole("heading", { name: "Passage 1" })).toBeVisible();
+    await page.getByRole("button", { name: "Retry autosave" }).click();
+    await expect(page.getByText("Progress is saved.", { exact: true })).toBeVisible();
+    const writes = await page.evaluate(() =>
+      (window as unknown as { publicationStorageProbe: { attempts: Array<{ value: { sequence: number } }>; stores: string[] } }).publicationStorageProbe);
+    expect(writes.stores).not.toContain("installations");
+    expect(writes.attempts).toHaveLength(2);
+    expect(writes.attempts[0]).toEqual(writes.attempts[1]);
+    expect(writes.attempts[1]!.value.sequence).toBe(1);
+    await page.reload();
+    await expect(page.getByText("Autosave restored.", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Passage 1" })).toBeVisible();
+
+    await page.evaluate(async saveKey => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open("story-to-cyoa-native-player-v1");
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const transaction = db.transaction("autosaves", "readwrite");
+          // The fault injection is installed on each navigation. add() inserts an
+          // intentionally damaged record without the game's autosave put path.
+          const autosaves = transaction.objectStore("autosaves");
+          autosaves.delete(saveKey);
+          autosaves.add({ key: saveKey, value: { schemaId: "cyoa.native-player-save", schemaVersion: 1, corrupted: true } });
+          transaction.oncomplete = () => resolve();
+          transaction.onerror = () => reject(transaction.error);
+        });
+      } finally { db.close(); }
+    }, key);
+    await page.reload();
+    await expect(page.getByText("Saved progress needs attention.")).toBeVisible();
+    await expect(page.getByRole("alert")).toContainText("save_state_invalid");
+    await expect(page.getByRole("button", { name: "Continue 1", exact: true })).toBeDisabled();
+    expect(await page.evaluate(() =>
+      (window as unknown as { publicationStorageProbe: { attempts: unknown[] } }).publicationStorageProbe.attempts)).toHaveLength(0);
+  } finally { fixture.database.close(); await rm(directory, { recursive: true, force: true }); }
+});
+
 test("real compiled SugarCube route matches native runtime state", async ({ page }) => {
   const fixture = exportsFixture(); const directory = await mkdtemp(join(tmpdir(), "cyoa-sugarcube-e2e-"));
   try {

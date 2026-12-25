@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   actNativePlayerWorld, chooseNativeGameChoice, chooseNativePlayerSession, compiledRuntimeFingerprint, createNativePlayerConfig,
   createNativePlayerSave, createNativePlayerSession, initialWorldState, listNativeGameChoices, loadNativeGame, loadNativePlayerSave, mandatoryEventStatus,
-  nativeBundleFingerprint, nativePlayerView, preflightNativePlayerWorld, previewChapterTransition, previewWorldSuppressions, restartNativePlayerSession, stableFingerprint,
+  nativeBundleFingerprint, nativePlayerView, openNativePublication, preflightNativePlayerWorld, previewChapterTransition, previewWorldSuppressions, restartNativePlayerSession, stableFingerprint,
   rewindNativePlayerSession, type WorldCommand,
 } from "../src/index.js";
 import { economyFixture } from "./economy-fixture.js";
@@ -95,6 +95,9 @@ describe("partial preview runtime boundary", () => {
     const bounded = createNativePlayerSession(bundle, config);
     expect(preflightNativePlayerWorld(bundle, config, bounded, command)).toEqual({ ready: false, message: "Outside this preview" });
     expect(() => actNativePlayerWorld(bundle, config, bounded, command, stableFingerprint({ session: bounded, command }))).toThrow("Outside this preview");
+    const publication = openNativePublication(bundle, config);
+    expect(publication.preflightWorld(bounded, command)).toEqual({ ready: false, message: "Outside this preview" });
+    expect(() => publication.actWorld(bounded, command, stableFingerprint({ session: bounded, command }))).toThrow("Outside this preview");
 
     world.waitUntil = true;
     bundle.preview!.suppressedWorldCommands = previewWorldSuppressions(world);
@@ -107,6 +110,10 @@ describe("partial preview runtime boundary", () => {
     const stopped = chooseNativePlayerSession(bundle, config, faithful, "choice-0").session;
     expect(stopped.state.currentPassageId).toBe(stopPassageId);
     expect(() => actNativePlayerWorld(bundle, config, stopped, command, stableFingerprint({ session: stopped, command }))).toThrow("native_preview_stop_reached");
+    const faithfulPublication = openNativePublication(bundle, config);
+    const resumed = faithfulPublication.restore(faithfulPublication.save(stopped));
+    expect(faithfulPublication.view(resumed).previewStopped).toBe(true);
+    expect(() => faithfulPublication.actWorld(resumed, command, stableFingerprint({ session: resumed, command }))).toThrow("native_preview_stop_reached");
   });
 
   it("rejects a resealed bundle with a missing World suppression or a forged ending", () => {

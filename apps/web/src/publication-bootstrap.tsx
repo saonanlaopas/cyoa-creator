@@ -2,7 +2,8 @@ import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   MemoryNativePlayerStorage,
-  createNativePlayerInstallation,
+  openNativePublication,
+  type NativePublicationInstallation,
   type NativeGameBundle,
   type NativePlayerConfig,
   type NativePlayerStorage,
@@ -26,19 +27,22 @@ async function source(): Promise<{ bundle: NativeGameBundle; config: NativePlaye
 }
 
 function PublishedPlayer() {
-  const [state, setState] = useState<{ storage: NativePlayerStorage; bundle: NativeGameBundle; persistent: boolean } | { error: string } | null>(null);
+  const [state, setState] = useState<{ storage: NativePlayerStorage; installation: NativePublicationInstallation; persistent: boolean } | { error: string } | null>(null);
   useEffect(() => { void (async () => {
     try {
-      const input = await source(); const installation = createNativePlayerInstallation(input.bundle, input.config, false);
-      let storage: NativePlayerStorage = new IndexedDbNativePlayerStorage(); let persistent = true;
-      try { await storage.install(installation); }
-      catch { storage = new MemoryNativePlayerStorage(); persistent = false; await storage.install(installation); }
-      setState({ storage, bundle: input.bundle, persistent });
+      const input = await source();
+      const installation = openNativePublication(input.bundle, input.config);
+      const indexedDb = new IndexedDbNativePlayerStorage();
+      let storage: NativePlayerStorage = indexedDb;
+      let persistent = true;
+      try { await indexedDb.checkAvailability(); }
+      catch { storage = new MemoryNativePlayerStorage(); persistent = false; }
+      setState({ storage, installation, persistent });
     } catch (error) { setState({ error: error instanceof Error ? error.message : "Publication failed to load" }); }
   })(); }, []);
   if (!state) return <main className="native-player-shell"><p role="status">Loading publication…</p></main>;
   if ("error" in state) return <main className="native-player-shell"><p className="error" role="alert">{state.error}</p></main>;
-  return <>{!state.persistent && <p className="warning" role="status">Browser storage is unavailable. This story remains playable, but saves last only while this page stays open.</p>}<NativePlayer route={{ gameId: state.bundle.gameId, bundleFingerprint: state.bundle.bundleFingerprint, debug: false }} storage={state.storage} /></>;
+  return <>{!state.persistent && <p className="warning" role="status">Browser storage is unavailable. This story remains playable, but saves last only while this page stays open.</p>}<NativePlayer route={{ gameId: state.installation.gameId, bundleFingerprint: state.installation.bundleFingerprint, debug: false }} storage={state.storage} publication={state.installation} /></>;
 }
 
 const root = document.getElementById("root");

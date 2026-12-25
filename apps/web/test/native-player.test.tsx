@@ -12,6 +12,7 @@ import {
   loadNativeGame,
   loadNativePlayerSave,
   nativeBundleFingerprint,
+  openNativePublication,
   type NativePlayerSave,
 } from "@story-to-cyoa/runtime";
 import { NativePlayer } from "../src/features/player/NativePlayer.js";
@@ -49,6 +50,40 @@ async function installedWorldPlayer(autosaveEnabled = true, waitUntil = false) {
 }
 
 describe("NativePlayer", () => {
+  it("replaces a publication while retaining the stored Creator installation and rejecting publication debug", async () => {
+    const fixture = await installedPlayer(4);
+    const storageRead = vi.spyOn(fixture.storage, "readInstallation");
+    const user = userEvent.setup();
+    const publication = openNativePublication(fixture.bundle, fixture.config);
+    const app = render(<NativePlayer route={fixture.route} storage={fixture.storage} publication={publication} />);
+    await user.click(await screen.findByRole("button", { name: "Continue 1" }));
+    await screen.findByText("Progress autosaved.");
+    await user.click(screen.getByRole("button", { name: "Save game" }));
+    expect(screen.getByRole("dialog", { name: "Save game" })).toBeTruthy();
+    const reopened = openNativePublication(fixture.bundle, fixture.config);
+    app.rerender(<NativePlayer route={fixture.route} storage={fixture.storage} publication={reopened} />);
+    await screen.findByText("Autosave restored.");
+    expect(screen.queryByRole("dialog", { name: "Save game" })).toBeNull();
+
+    const nextBundle = structuredClone(fixture.bundle);
+    nextBundle.passages[0]!.presentation.title = "Replacement opening";
+    nextBundle.bundleFingerprint = nativeBundleFingerprint(nextBundle);
+    const replacement = openNativePublication(nextBundle, fixture.config);
+    const route = { ...fixture.route, bundleFingerprint: replacement.bundleFingerprint };
+    app.rerender(<NativePlayer route={route} storage={fixture.storage} publication={replacement} />);
+    await screen.findByRole("heading", { name: "Replacement opening" });
+    expect(screen.queryByRole("heading", { name: "Passage 1" })).toBeNull();
+    expect(storageRead).not.toHaveBeenCalled();
+
+    app.rerender(<NativePlayer route={{ ...route, debug: true }} storage={fixture.storage} publication={replacement} />);
+    expect((await screen.findByRole("alert")).textContent).toContain("Debug play was not authorized");
+    expect(screen.queryByText("Authorized debug state")).toBeNull();
+    app.rerender(<NativePlayer route={fixture.route} storage={fixture.storage} />);
+    await screen.findByText("Autosave restored.");
+    expect(screen.getByRole("heading", { name: "Passage 1" })).toBeTruthy();
+    expect(storageRead).toHaveBeenCalledOnce();
+  });
+
   it.each(["enabled", "disabled", "failed"] as const)("retains the authored action outcome independently of %s autosave, committing time once", async (mode) => {
     const fixture = await installedWorldPlayer(mode !== "disabled");
     const write = vi.spyOn(fixture.storage, "writeAutosave");

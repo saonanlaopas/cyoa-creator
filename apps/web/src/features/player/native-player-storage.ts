@@ -21,6 +21,11 @@ interface StoredValue { key: string; gameId: string; value: unknown }
 export class IndexedDbNativePlayerStorage implements NativePlayerStorage {
   public constructor(private readonly factory: IDBFactory | undefined = globalThis.indexedDB) {}
 
+  async checkAvailability(): Promise<void> {
+    const database = await this.open();
+    database.close();
+  }
+
   async install(value: NativePlayerInstallation): Promise<void> {
     const checked = assertNativePlayerInstallation(value);
     await this.put(INSTALLATIONS, {
