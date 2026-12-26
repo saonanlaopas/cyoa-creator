@@ -1176,12 +1176,19 @@ test("native publication compiles exact accepted prose deterministically and blo
   const visibleResolve = page.locator(".native-player-state dl > div").filter({ hasText: "Resolve" });
   await expect(visibleResolve.locator("dd")).toHaveText("0");
   const gameplayApiRequests = browserRequests.filter((url) => /\/api\//.test(url)).length;
+  const waitForAutosave = async () => {
+    const controls = page.getByRole("region", { name: "Game controls", exact: true });
+    // The previous autosave message can still be visible during the current write.
+    await expect(controls.getByRole("button", { name: "Save game", exact: true, includeHidden: true })).toBeEnabled();
+    await expect(page.getByText("Progress autosaved.", { exact: true })).toBeVisible();
+  };
   await useGameMenu(page, "Save game");
   await page.getByLabel("Save name").fill("Opening checkpoint");
   await page.getByRole("button", { name: "Create save" }).click();
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { name: "Passage 1" })).toBeVisible();
   await expect(visibleResolve.locator("dd")).toHaveText("1");
+  await waitForAutosave();
   await page.reload();
   await expect(page.getByRole("heading", { name: "Passage 1" })).toBeVisible();
   await expect(page.getByRole("status")).toContainText("Autosave restored");
@@ -1222,6 +1229,7 @@ test("native publication compiles exact accepted prose deterministically and blo
   await expect(page.getByRole("heading", { name: "Passage 11" })).toBeVisible();
   await expect(page.getByText("This ending is complete.")).toBeVisible();
   await expect(page.getByRole("region", { name: "Choices" })).toHaveCount(0);
+  await waitForAutosave();
   await page.reload();
   await expect(page.getByRole("heading", { name: "Passage 11" })).toBeVisible();
   await useGameMenu(page, "Rewind");

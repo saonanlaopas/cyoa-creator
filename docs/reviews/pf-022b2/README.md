@@ -64,3 +64,7 @@ The release evidence ZIP includes raw browser traces, scripts and checksums for 
 ## Release validation
 
 Local lint, typecheck and build passed. The focused pass covered 29 unit tests and eight Chromium tests. The separate Base64 differential and accepted-runtime frozen save/replay comparisons passed. The normal release suite uses `pnpm test` and `pnpm test:e2e` with the same pinned tools. Exact-head workflow results are recorded with delivery.
+
+The first CI run passed all 1,782 unit tests and 66 of 67 browser tests. The remaining Creator player test failed to restore the final passage after reloading immediately. A controlled delay in opening IndexedDB reproduced the missing final passage. Reload restored Passage 10 without the wait and Passage 11 after waiting for the busy controls to re-enable and the autosave confirmation to appear. The browser test now waits at both autosave-dependent reloads. Its existing assertions and deadlines remain in place. The focused Chromium test passed with those waits and the original assertions. The synchronization commit makes no player or exporter change. [First CI run](https://github.com/saonanlaopas/cyoa-creator/actions/runs/51962457363)
+
+The local two-worker unit attempt recorded timing failures in the existing PF-005 passage-plan and V1 staged-asset SDK cases. Both passed in the full CI unit job. The evidence retains the partial local attempt and the isolated retries.
