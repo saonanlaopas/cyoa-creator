@@ -2,7 +2,7 @@ import { assertWorldActionAllowed, mandatoryEventStatus, revealProgressionEvents
 import { z } from "zod";
 import { IllustratedPresentationSchema } from "./illustrated-scenes.js";
 import { NativeProjectedWorldSchema, WorldStateSchema, initialWorldState, worldHubHasExit, worldStartPassageId } from "./world.js";
-import { canonical, serializedBytes, stableFingerprint } from "./canonical.js";
+import { canonical, parsedPublicationBytes, parsedPublicationFingerprint, serializedBytes, stableFingerprint } from "./canonical.js";
 import { compiledRuntimeFingerprint } from "./compile.js";
 import {
   evaluateRuntimeChoice,
@@ -312,7 +312,12 @@ function validateConditionPassageReferences(
 }
 
 export function validateNativeGameBundle(value: unknown, options: NativeBundleValidationOptions = {}): NativeGameBundle {
-  if (serializedBytes(value) > NATIVE_BUNDLE_LIMITS.maximumSerializedBytes) {
+  return validateBundle(value, options, { size: serializedBytes, fingerprint: stableFingerprint });
+}
+
+function validateBundle(value: unknown, options: NativeBundleValidationOptions,
+  encoding: { size: typeof serializedBytes; fingerprint: typeof stableFingerprint }): NativeGameBundle {
+  if (encoding.size(value) > NATIVE_BUNDLE_LIMITS.maximumSerializedBytes) {
     throw new NativeBundleValidationError([{
       code: "native.bundle.too-large",
       message: `Native game bundle exceeds ${NATIVE_BUNDLE_LIMITS.maximumSerializedBytes} serialized bytes`,
@@ -457,7 +462,7 @@ export function validateNativeGameBundle(value: unknown, options: NativeBundleVa
   if (totalProseBytes > NATIVE_BUNDLE_LIMITS.maximumTotalProseBytes) add({
     code: "native.bundle.prose-total-too-large", message: "Native game prose exceeds the total byte limit",
   });
-  if (bundle.debug && serializedBytes(bundle.debug) > NATIVE_BUNDLE_LIMITS.maximumDebugBytes) add({
+  if (bundle.debug && encoding.size(bundle.debug) > NATIVE_BUNDLE_LIMITS.maximumDebugBytes) add({
     code: "native.bundle.debug-too-large", message: "Native game debug provenance exceeds its byte limit",
   });
 
@@ -507,7 +512,7 @@ export function validateNativeGameBundle(value: unknown, options: NativeBundleVa
   if (compiledRuntimeFingerprint(runtime) !== bundle.runtimeFingerprint) add({
     code: "native.bundle.runtime-fingerprint-mismatch", message: "Native runtime fingerprint does not match its semantic payload",
   });
-  if (nativeBundleFingerprint(bundle) !== bundle.bundleFingerprint) add({
+  if (encoding.fingerprint(gameplayPayload(bundle)) !== bundle.bundleFingerprint) add({
     code: "native.bundle.fingerprint-mismatch", message: "Native bundle fingerprint does not match its semantic payload",
   });
   const expectedInitial = initializeRuntimeState(runtime);
@@ -523,7 +528,22 @@ export function validateNativeGameBundle(value: unknown, options: NativeBundleVa
 }
 
 export function loadNativeGame(value: unknown, options: NativeBundleValidationOptions = {}): LoadedNativeGame {
-  const bundle = validateNativeGameBundle(value, options);
+  return loadValidatedGame(validateNativeGameBundle(value, options));
+}
+
+export type NativePublicationJson = { payload: string } | { bundle: string; config: string };
+
+// Establish JSON provenance here. The ordinary raw bundle APIs always keep
+// their original serializer, including for callers passing arbitrary JS objects.
+export function loadNativeGameFromPublicationJson(json: NativePublicationJson): { game: LoadedNativeGame; config: unknown } {
+  const { bundle, config } = "payload" in json
+    ? JSON.parse(json.payload) as { bundle: unknown; config: unknown }
+    : { bundle: JSON.parse(json.bundle) as unknown, config: JSON.parse(json.config) as unknown };
+  const validated = validateBundle(bundle, {}, { size: parsedPublicationBytes, fingerprint: parsedPublicationFingerprint });
+  return { game: loadValidatedGame(validated), config };
+}
+
+function loadValidatedGame(bundle: NativeGameBundle): LoadedNativeGame {
   const runtime = runtimeFromBundle(bundle);
   initializeRuntimeState(runtime);
   return {

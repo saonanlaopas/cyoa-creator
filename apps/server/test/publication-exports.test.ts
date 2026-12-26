@@ -6,7 +6,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { strToU8, unzipSync, zipSync } from "fflate";
-import { createNativePlayerConfig, nativeBundleFingerprint, stableFingerprint } from "@story-to-cyoa/runtime";
+import { NATIVE_PUBLICATION_PAYLOAD_ID, createNativePlayerConfig, nativeBundleFingerprint, stableFingerprint } from "@story-to-cyoa/runtime";
 import { ArtifactRepository, openDatabase, PortableProjectRepository, ProjectRepository, WorkflowRepository } from "@story-to-cyoa/persistence";
 import {
   defaultCreativeDirection,
@@ -369,7 +369,14 @@ describe("Foundation 7C publication exports", () => {
       expect(Object.keys(files).sort()).toEqual(["assets/player.css", "assets/player.js", "game.json", "index.html", "manifest.json", "player-config.json"]);
       expect(new TextDecoder().decode(files["index.html"]!)).not.toContain("localhost");
       const standalone = await context.service.exportStandalone("ignored");
-      expect(standalone.html).not.toContain("globalThis.PWNED=true"); expect(standalone.html).toContain("__CYOA_PUBLICATION_B64__");
+      expect(standalone.html).not.toContain("globalThis.PWNED=true");
+      const embedded = standalone.html.match(new RegExp(`<script id="${NATIVE_PUBLICATION_PAYLOAD_ID}" type="application/octet-stream">([A-Za-z0-9+/=]+)</script>`));
+      expect(embedded?.[1]).toBeDefined();
+      const payload = JSON.parse(Buffer.from(embedded![1]!, "base64").toString("utf8"));
+      expect(payload.bundle).toEqual(JSON.parse(new TextDecoder().decode(files["game.json"]!)));
+      expect(payload.config).toEqual(JSON.parse(new TextDecoder().decode(files["player-config.json"]!)));
+      expect(payload.publication.publicationFingerprint).toBe(standalone.fingerprint);
+      expect(standalone.html).toContain("script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'");
       expect(standalone.html).not.toContain("/api/");
     } finally { context.database.close(); }
   }, 30_000);

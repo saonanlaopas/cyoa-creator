@@ -14,7 +14,7 @@ import {
   type PortableProjectRows,
   type PortableRow,
 } from "@story-to-cyoa/persistence";
-import { assertNativePlayerConfig, loadNativeGame, stableFingerprint, type NativeGameBundle, type NativePlayerConfig } from "@story-to-cyoa/runtime";
+import { NATIVE_PUBLICATION_PAYLOAD_ID, assertNativePlayerConfig, loadNativeGame, stableFingerprint, type NativeGameBundle, type NativePlayerConfig } from "@story-to-cyoa/runtime";
 import { sourceDigest, sourceCanonicalJson, unavailableSource, isUnavailableSource, UnavailableSourceSchema, SourceEvidenceMaterialSchema, AnalysisSourceSchema } from "@story-to-cyoa/domain";
 import { redactStudioArtifactContent, resealRedactedNativeHistory } from "./studio-archive-redaction.js";
 import type { NativeCompilationService } from "./native-compilation-service.js";
@@ -231,7 +231,8 @@ export class PublicationExportService {
     const payload = Buffer.from(canonical({ bundle: source.bundle, config: source.playerConfig, publication: { ...meaning, publicationFingerprint: fingerprint } }), "utf8").toString("base64");
     const inlineCss = new TextDecoder().decode(assets.css).replace(/<\/style/gi, "<\\/style");
     const inlineJs = new TextDecoder().decode(assets.js).replace(/<\/script/gi, "<\\/script");
-    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="cyoa-publication-fingerprint" content="${fingerprint}"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'"><title>${escapeHtml(title)}</title><style>${inlineCss}</style></head><body><div id="root"></div><script>globalThis.__CYOA_PUBLICATION_B64__=${JSON.stringify(payload)};</script><script>${inlineJs}</script></body></html>`;
+    // The Base64 alphabet cannot close this inert script element.
+    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="cyoa-publication-fingerprint" content="${fingerprint}"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'"><title>${escapeHtml(title)}</title><style>${inlineCss}</style></head><body><div id="root"></div><script id="${NATIVE_PUBLICATION_PAYLOAD_ID}" type="application/octet-stream">${payload}</script><script>${inlineJs}</script></body></html>`;
     if (strToU8(html).byteLength > PUBLICATION_EXPORT_LIMITS.standaloneHtmlBytes) throw new Error("standalone_html_export_too_large");
     return { html, fingerprint };
   }

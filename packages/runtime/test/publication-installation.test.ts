@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  NativeGameBundleSchema, assertNativePublicationInstallation, assertNativePlayerInstallation,
+  NATIVE_BUNDLE_LIMITS, NativeGameBundleSchema, assertNativePublicationInstallation, assertNativePlayerInstallation,
   chooseNativePlayerSession, createNativePlayerConfig, createNativePlayerInstallation,
   createNativePlayerSave, createNativePlayerSession, nativeBundleFingerprint,
-  openNativePublication,
+  openNativePublication, openNativePublicationJson,
 } from "../src/index.js";
 import { playerConfigInput, playerFixture } from "./native-player-fixture.js";
 
@@ -23,6 +23,60 @@ function publicationFixture() {
 }
 
 describe("validated publication installation", () => {
+  it.each(["standalone", "static"])("checks parsed %s input once and preserves save and confirmation identities", (carrier) => {
+    const { bundle, config } = publicationFixture();
+    const raw = openNativePublication(bundle, config);
+    const initial = raw.start();
+    const command = { kind: "wait-until", targetMinutes: 1450 } as const;
+    const confirmation = raw.preflightWorld(initial, command);
+    if (!confirmation.ready) throw new Error(confirmation.message);
+    const advanced = raw.actWorld(initial, command, confirmation.fingerprint).session;
+    const saved = raw.save(advanced);
+    const parse = vi.spyOn(NativeGameBundleSchema, "safeParse");
+    const json = carrier === "standalone" ? { payload: JSON.stringify({ bundle, config, debugAuthorized: true }) }
+      : { bundle: JSON.stringify(bundle), config: JSON.stringify(config) };
+    const publication = openNativePublicationJson(json);
+    expect(assertNativePublicationInstallation(publication)).toBe(publication);
+    expect(() => assertNativePublicationInstallation({ ...publication })).toThrow(/not validated/);
+    expect(publication.debugAuthorized).toBe(false);
+    expect(Object.isFrozen(publication.world!.assets[0])).toBe(true);
+    expect(publication.start()).toEqual(initial);
+    expect(publication.preflightWorld(initial, command)).toEqual(confirmation);
+    expect(publication.actWorld(initial, command, confirmation.fingerprint).session).toEqual(advanced);
+    expect(() => publication.actWorld(advanced, command, confirmation.fingerprint)).toThrow(/World state changed/);
+    expect(publication.save(advanced)).toEqual(saved);
+    expect(publication.restore(saved)).toEqual(advanced);
+    expect(publication.rewind(advanced)).toEqual(initial);
+    expect(parse).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects malformed JSON, modified artwork and altered configuration at the publication boundary", () => {
+    const { bundle, config } = publicationFixture();
+    expect(() => openNativePublicationJson({ payload: "{" })).toThrow(SyntaxError);
+    expect(() => openNativePublicationJson({ payload: "null" })).toThrow(TypeError);
+    expect(() => openNativePublicationJson({ bundle: JSON.stringify(bundle), config: "{" })).toThrow(SyntaxError);
+    expect(() => openNativePublicationJson({ payload: JSON.stringify({ bundle, config: { ...config, autosaveEnabled: false } }) }))
+      .toThrow(/configuration fingerprint/);
+    bundle.world!.assets[0]!.dataUrl = "data:image/png;base64,AAAB";
+    expect(() => openNativePublicationJson({ payload: JSON.stringify({ bundle, config }) })).toThrow(/fingerprint/);
+  });
+
+  it("enforces the exact serialized native bundle size before schema validation", () => {
+    const limit = NATIVE_BUNDLE_LIMITS.maximumSerializedBytes;
+    const prefix = '{"padding":"界';
+    const end = '"}';
+    const body = "a".repeat(limit - Buffer.byteLength(prefix + end) - 1);
+    const parse = vi.spyOn(NativeGameBundleSchema, "safeParse");
+    for (const extra of ["", "a"]) {
+      expect(() => openNativePublicationJson({ bundle: prefix + body + extra + end, config: "{}" }))
+        .toThrow(expect.objectContaining({ findings: expect.arrayContaining([expect.objectContaining({ code: "native.bundle.schema-invalid" })]) }));
+    }
+    expect(parse).toHaveBeenCalledTimes(2);
+    expect(() => openNativePublicationJson({ bundle: prefix + body + "aa" + end, config: "{}" }))
+      .toThrow(expect.objectContaining({ findings: [{ code: "native.bundle.too-large", message: `Native game bundle exceeds ${limit} serialized bytes` }] }));
+    expect(parse).toHaveBeenCalledTimes(2);
+  });
+
   it("owns immutable presentation and validates the bundle once across gameplay and saves", () => {
     const { bundle, config } = publicationFixture();
     const initial = createNativePlayerSession(bundle, config);

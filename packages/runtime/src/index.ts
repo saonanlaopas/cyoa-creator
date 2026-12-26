@@ -1,4 +1,4 @@
-export * from "./canonical.js";
+export { canonical, serializedBytes, stableFingerprint } from "./canonical.js";
 export * from "./types.js";
 export * from "./semantics.js";
 export * from "./compile.js";

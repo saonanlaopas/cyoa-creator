@@ -2,7 +2,7 @@ import { assertJournalState, inspectWorldJournal } from "./journal.js";
 import { assertEconomyState } from "./economy.js";
 import { assertPeopleState } from "./people.js";
 import { z } from "zod";
-import { canonical, serializedBytes, stableFingerprint } from "./canonical.js";
+import { canonical, parsedPublicationBytes, serializedBytes, stableFingerprint } from "./canonical.js";
 import {
   NATIVE_BUNDLE_LIMITS,
   NATIVE_GAME_BUNDLE_SCHEMA_ID,
@@ -15,10 +15,12 @@ import {
   currentNativePassage,
   listNativeGameChoices,
   loadNativeGame,
+  loadNativeGameFromPublicationJson,
   nativeGameTerminal,
   type LoadedNativeGame,
   type NativeGameBundle,
   type NativeGamePassage,
+  type NativePublicationJson,
   type NativeChoiceView,
   type NativeBundleValidationOptions,
 } from "./native-bundle.js";
@@ -40,6 +42,7 @@ export const NATIVE_PLAYER_INSTALLATION_SCHEMA_ID = "cyoa.native-player-installa
 export const NATIVE_PLAYER_INSTALLATION_SCHEMA_VERSION = 1 as const;
 export const NATIVE_PLAYER_MANUAL_SLOT_SCHEMA_ID = "cyoa.native-player-manual-slot" as const;
 export const NATIVE_PLAYER_MANUAL_SLOT_SCHEMA_VERSION = 1 as const;
+export const NATIVE_PUBLICATION_PAYLOAD_ID = "cyoa-publication-payload";
 
 export const NATIVE_PLAYER_LIMITS = Object.freeze({
   maximumManualSlots: 20,
@@ -716,8 +719,8 @@ function installationEnvelope(game: LoadedNativeGame, config: NativePlayerConfig
   };
 }
 
-function checkInstallationSize(value: unknown): void {
-  if (playerSerializedBytes(value, "installation_invalid")
+function checkInstallationSize(value: unknown, size = serializedBytes): void {
+  if (playerSerializedBytes(value, "installation_invalid", size)
     > NATIVE_BUNDLE_LIMITS.maximumSerializedBytes + NATIVE_PLAYER_LIMITS.maximumSaveBytes) {
     throw new NativePlayerError("installation_invalid", "Installed native game exceeds its byte limit");
   }
@@ -868,9 +871,17 @@ const publicationInstallations = new WeakSet<object>();
 // Validation parses owned copies. Freeze the render data before exposing it and
 // keep the loaded runtime and its lookup maps within this closure.
 export function openNativePublication(bundleValue: unknown, configValue: unknown) {
-  const context = loadPlayerContext(bundleValue, configValue);
+  return prepareNativePublication(loadPlayerContext(bundleValue, configValue), serializedBytes);
+}
+
+export function openNativePublicationJson(json: NativePublicationJson) {
+  const { game, config } = loadNativeGameFromPublicationJson(json);
+  return prepareNativePublication({ game, config: checkConfigForGame(assertNativePlayerConfig(config), game) }, parsedPublicationBytes);
+}
+
+function prepareNativePublication(context: PlayerContext, size: typeof serializedBytes) {
   const envelope = installationEnvelope(context.game, context.config, false);
-  checkInstallationSize(envelope);
+  checkInstallationSize(envelope, size);
   freezePublicationData(context.game.bundle);
   freezePublicationData(context.config);
   const publication = Object.freeze(installedPlayer(envelope, bindPlayer(() => context)));
@@ -1112,9 +1123,9 @@ function cloneUnknown<T>(value: T): T {
   return value === null || value === undefined ? value : structuredClone(value);
 }
 
-function playerSerializedBytes(value: unknown, code: NativePlayerErrorCode): number {
+function playerSerializedBytes(value: unknown, code: NativePlayerErrorCode, size = serializedBytes): number {
   try {
-    return serializedBytes(value);
+    return size(value);
   } catch (error) {
     throw new NativePlayerError(code, "Player data cannot be serialized safely", error);
   }

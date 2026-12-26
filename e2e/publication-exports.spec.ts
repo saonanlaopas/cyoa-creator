@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 import { test, expect } from "playwright/test";
 import { unzipSync } from "fflate";
 import { openDatabase, PortableProjectRepository } from "@story-to-cyoa/persistence";
-import { chooseNativePlayerSession, createNativePlayerConfig, createNativePlayerSession, nativeBundleFingerprint } from "@story-to-cyoa/runtime";
+import { NATIVE_PUBLICATION_PAYLOAD_ID, chooseNativePlayerSession, createNativePlayerConfig, createNativePlayerSession, nativeBundleFingerprint } from "@story-to-cyoa/runtime";
 import { playerConfigInput, playerFixture } from "../packages/runtime/test/native-player-fixture.js";
 import { PublicationExportService } from "../apps/server/src/services/publication-export-service.js";
 import type { NativeCompilationService } from "../apps/server/src/services/native-compilation-service.js";
@@ -56,6 +56,65 @@ test("standalone file publication keeps hostile prose inert and remains playable
     await page.goto(pathToFileURL(file).href); await expect(page.getByRole("heading", { name: "Passage 0" })).toBeVisible();
     expect(await page.evaluate(() => (globalThis as typeof globalThis & { PWNED?: boolean }).PWNED)).not.toBe(true);
     await page.getByRole("button", { name: "Continue 1" }).click(); await expect(page.getByRole("heading", { name: "Passage 1" })).toBeVisible();
+  } finally { fixture.database.close(); await rm(directory, { recursive: true, force: true }); }
+});
+
+test("standalone reads the legacy carrier and preserves saves with the indexed Base64 fallback", async ({ page }) => {
+  const fixture = exportsFixture(), directory = await mkdtemp(join(tmpdir(), "cyoa-publication-carrier-"));
+  try {
+    const file = join(directory, "story.html");
+    const { html } = await fixture.service.exportStandalone("ignored");
+    const embedded = new RegExp(`<script id="${NATIVE_PUBLICATION_PAYLOAD_ID}" type="application/octet-stream">([A-Za-z0-9+/=]+)</script>`);
+    const legacy = html.replace(embedded, '<script>globalThis.__CYOA_PUBLICATION_B64__="$1";</script>');
+    expect(legacy).not.toBe(html);
+    await writeFile(file, legacy);
+    const requests: string[] = [];
+    page.on("request", request => requests.push(request.url()));
+    await page.context().setOffline(true);
+    await page.goto(pathToFileURL(file).href);
+    await page.getByRole("button", { name: "Continue 1", exact: true }).click();
+    await expect(page.getByText("Progress autosaved.", { exact: true })).toBeVisible();
+
+    await page.addInitScript(() => Object.defineProperty(Uint8Array, "fromBase64", { value: undefined }));
+    await writeFile(file, html);
+    await page.reload();
+    await expect(page.getByText("Autosave restored.", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Passage 1" })).toBeVisible();
+    await page.getByRole("button", { name: "Continue 2", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Passage 2" })).toBeVisible();
+    expect(requests.filter(url => /^https?:/.test(url))).toEqual([]);
+  } finally { fixture.database.close(); await rm(directory, { recursive: true, force: true }); }
+});
+
+test("standalone rejects malformed Base64, UTF-8 and JSON before installing a game", async ({ page }) => {
+  const fixture = exportsFixture(), directory = await mkdtemp(join(tmpdir(), "cyoa-publication-malformed-"));
+  try {
+    const { html } = await fixture.service.exportStandalone("ignored");
+    const carrier = new RegExp(`(<script id="${NATIVE_PUBLICATION_PAYLOAD_ID}" type="application/octet-stream">)[A-Za-z0-9+/=]+(</script>)`);
+    await page.context().setOffline(true);
+    const cases = [
+      ["bad-alphabet", "@@@", /not correctly encoded/],
+      ["bad-padding", "a===", /not correctly encoded/],
+      ["bad-utf8", "/w==", /encoded data was not valid/],
+      ["bad-json", Buffer.from('{"bundle":').toString("base64"), /Unexpected end of JSON/],
+      ["bad-bundle", Buffer.from('{"bundle":{},"config":{}}').toString("base64"), /expected "cyoa.native-game-bundle"/],
+    ] as const;
+    for (const [name, payload, message] of cases) {
+      const file = join(directory, `${name}.html`);
+      await writeFile(file, html.replace(carrier, (_match, start: string, end: string) => start + payload + end));
+      await page.goto(pathToFileURL(file).href);
+      await expect(page.getByRole("alert")).toContainText(message);
+      await expect(page.getByRole("button", { name: "Continue 1", exact: true })).toHaveCount(0);
+    }
+
+    await page.addInitScript(() => {
+      Object.defineProperty(Uint8Array, "fromBase64", { value: () => { throw new RangeError("Injected allocation failure"); } });
+      window.atob = () => { throw new Error("Unexpected decoder retry"); };
+    });
+    const file = join(directory, "allocation-failure.html");
+    await writeFile(file, html);
+    await page.goto(pathToFileURL(file).href);
+    await expect(page.getByRole("alert")).toHaveText("Injected allocation failure");
   } finally { fixture.database.close(); await rm(directory, { recursive: true, force: true }); }
 });
 

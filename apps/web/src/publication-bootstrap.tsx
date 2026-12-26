@@ -2,36 +2,33 @@ import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   MemoryNativePlayerStorage,
-  openNativePublication,
+  NATIVE_PUBLICATION_PAYLOAD_ID,
+  openNativePublicationJson,
   type NativePublicationInstallation,
-  type NativeGameBundle,
-  type NativePlayerConfig,
   type NativePlayerStorage,
 } from "@story-to-cyoa/runtime";
 import { NativePlayer } from "./features/player/NativePlayer.js";
 import { IndexedDbNativePlayerStorage } from "./features/player/native-player-storage.js";
+import { decodePublicationPayload } from "./features/player/publication-payload.js";
 import "./app/app.css";
 
 declare global { var __CYOA_PUBLICATION_B64__: string | undefined }
 
-function decodePayload(value: string): { bundle: NativeGameBundle; config: NativePlayerConfig } {
-  const bytes = Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
-  return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as { bundle: NativeGameBundle; config: NativePlayerConfig };
-}
-
-async function source(): Promise<{ bundle: NativeGameBundle; config: NativePlayerConfig }> {
-  if (globalThis.__CYOA_PUBLICATION_B64__) return decodePayload(globalThis.__CYOA_PUBLICATION_B64__);
+async function loadPublication(): Promise<NativePublicationInstallation> {
+  const embedded = document.querySelector(`script#${NATIVE_PUBLICATION_PAYLOAD_ID}[type="application/octet-stream"]`);
+  if (embedded) return openNativePublicationJson({ payload: decodePublicationPayload(embedded.textContent ?? "") });
+  const legacy = globalThis.__CYOA_PUBLICATION_B64__;
+  if (legacy) return openNativePublicationJson({ payload: decodePublicationPayload(legacy) });
   const [bundle, config] = await Promise.all([fetch("./game.json"), fetch("./player-config.json")]);
   if (!bundle.ok || !config.ok) throw new Error("Publication assets could not be loaded");
-  return { bundle: await bundle.json() as NativeGameBundle, config: await config.json() as NativePlayerConfig };
+  return openNativePublicationJson({ bundle: await bundle.text(), config: await config.text() });
 }
 
 function PublishedPlayer() {
   const [state, setState] = useState<{ storage: NativePlayerStorage; installation: NativePublicationInstallation; persistent: boolean } | { error: string } | null>(null);
   useEffect(() => { void (async () => {
     try {
-      const input = await source();
-      const installation = openNativePublication(input.bundle, input.config);
+      const installation = await loadPublication();
       let storage: NativePlayerStorage;
       let persistent = true;
       try {

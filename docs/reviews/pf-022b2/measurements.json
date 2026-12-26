@@ -1,0 +1,1142 @@
+{
+  "base": "fa0a603a03e00f49c1a92601ba002c17dadbb4f9",
+  "browser": "151.0.7922.34",
+  "phaseBudgetMs": 55000,
+  "cases": [
+    {
+      "fixture": "small",
+      "surface": "standalone",
+      "control": [
+        {
+          "coldMs": 2710,
+          "phasesMs": {
+            "startup": 2710,
+            "decisions": 72,
+            "choice1": 192,
+            "choice2": 102,
+            "choice3": 86,
+            "manualSave": 252,
+            "reload": 1658,
+            "rewind": 185,
+            "manualLoad": 445
+          },
+          "startupPeakPssMiB": 383.4,
+          "reloadPeakPssMiB": 440.6
+        },
+        {
+          "coldMs": 2653,
+          "startupPeakPssMiB": 390.1,
+          "reloadPeakPssMiB": null
+        }
+      ],
+      "updatedMode": "release",
+      "updated": [
+        {
+          "coldMs": 846,
+          "phasesMs": {
+            "startup": 846,
+            "decisions": 73,
+            "choice1": 285,
+            "choice2": 85,
+            "choice3": 71,
+            "manualSave": 347,
+            "reload": 614,
+            "rewind": 266,
+            "manualLoad": 114
+          },
+          "startupPeakPssMiB": 234.4,
+          "reloadPeakPssMiB": 283.3
+        },
+        {
+          "coldMs": 989,
+          "startupPeakPssMiB": 214.8,
+          "reloadPeakPssMiB": null
+        }
+      ],
+      "matchedPersistedStates": [
+        "choice1",
+        "choice2",
+        "choice3",
+        "manualLoad",
+        "manualSave",
+        "reload",
+        "rewind"
+      ]
+    },
+    {
+      "fixture": "small",
+      "surface": "static",
+      "control": [
+        {
+          "coldMs": 2281,
+          "phasesMs": {
+            "startup": 2281,
+            "decisions": 59,
+            "choice1": 308,
+            "choice2": 89,
+            "choice3": 90,
+            "manualSave": 361,
+            "reload": 1556,
+            "rewind": 110,
+            "manualLoad": 137
+          },
+          "startupPeakPssMiB": 329.1,
+          "reloadPeakPssMiB": 381.0
+        },
+        {
+          "coldMs": 1596,
+          "startupPeakPssMiB": 314.3,
+          "reloadPeakPssMiB": null
+        }
+      ],
+      "updatedMode": "release",
+      "updated": [
+        {
+          "coldMs": 793,
+          "phasesMs": {
+            "startup": 793,
+            "decisions": 69,
+            "choice1": 356,
+            "choice2": 240,
+            "choice3": 163,
+            "manualSave": 205,
+            "reload": 595,
+            "rewind": 120,
+            "manualLoad": 143
+          },
+          "startupPeakPssMiB": 216.8,
+          "reloadPeakPssMiB": 273.1
+        },
+        {
+          "coldMs": 726,
+          "startupPeakPssMiB": 222.1,
+          "reloadPeakPssMiB": null
+        }
+      ],
+      "matchedPersistedStates": [
+        "choice1",
+        "choice2",
+        "choice3",
+        "manualLoad",
+        "manualSave",
+        "reload",
+        "rewind"
+      ]
+    },
+    {
+      "fixture": "medium",
+      "surface": "standalone",
+      "control": [
+        {
+          "coldMs": 13181,
+          "phasesMs": {
+            "startup": 13181,
+            "decisions": 73,
+            "choice1": 286,
+            "choice2": 519,
+            "choice3": 401,
+            "manualSave": 225,
+            "reload": 9446,
+            "rewind": 425,
+            "manualLoad": 127
+          },
+          "startupPeakPssMiB": 767.6,
+          "reloadPeakPssMiB": 836.5
+        },
+        {
+          "coldMs": 11942,
+          "startupPeakPssMiB": 774.1,
+          "reloadPeakPssMiB": null
+        }
+      ],
+      "updatedMode": "release",
+      "updated": [
+        {
+          "coldMs": 3397,
+          "phasesMs": {
+            "startup": 3397,
+            "decisions": 182,
+            "choice1": 363,
+            "choice2": 357,
+            "choice3": 340,
+            "manualSave": 165,
+            "reload": 3217,
+            "rewind": 284,
+            "manualLoad": 137
+          },
+          "startupPeakPssMiB": 321.9,
+          "reloadPeakPssMiB": 457.4
+        },
+        {
+          "coldMs": 3097,
+          "startupPeakPssMiB": 330.7,
+          "reloadPeakPssMiB": null
+        }
+      ],
+      "matchedPersistedStates": [
+        "choice1",
+        "choice2",
+        "choice3",
+        "manualLoad",
+        "manualSave",
+        "reload",
+        "rewind"
+      ]
+    },
+    {
+      "fixture": "medium",
+      "surface": "static",
+      "control": [
+        {
+          "coldMs": 6610,
+          "phasesMs": {
+            "startup": 6610,
+            "decisions": 151,
+            "choice1": 185,
+            "choice2": 478,
+            "choice3": 367,
+            "manualSave": 381,
+            "reload": 5864,
+            "rewind": 280,
+            "manualLoad": 214
+          },
+          "startupPeakPssMiB": 641.8,
+          "reloadPeakPssMiB": 687.6
+        },
+        {
+          "coldMs": 7602,
+          "startupPeakPssMiB": 705.2,
+          "reloadPeakPssMiB": null
+        }
+      ],
+      "updatedMode": "release",
+      "updated": [
+        {
+          "coldMs": 3123,
+          "phasesMs": {
+            "startup": 3123,
+            "decisions": 58,
+            "choice1": 207,
+            "choice2": 426,
+            "choice3": 445,
+            "manualSave": 313,
+            "reload": 2609,
+            "rewind": 446,
+            "manualLoad": 159
+          },
+          "startupPeakPssMiB": 285.4,
+          "reloadPeakPssMiB": 404.9
+        },
+        {
+          "coldMs": 3180,
+          "startupPeakPssMiB": 275.8,
+          "reloadPeakPssMiB": null
+        }
+      ],
+      "matchedPersistedStates": [
+        "choice1",
+        "choice2",
+        "choice3",
+        "manualLoad",
+        "manualSave",
+        "reload",
+        "rewind"
+      ]
+    },
+    {
+      "fixture": "heavy",
+      "surface": "standalone",
+      "control": [
+        {
+          "coldMs": 32231,
+          "phasesMs": {
+            "startup": 32231,
+            "decisions": 59,
+            "choice1": 862,
+            "choice2": 623,
+            "choice3": 525,
+            "manualSave": 339,
+            "reload": 30050,
+            "rewind": 564,
+            "manualLoad": 144
+          },
+          "startupPeakPssMiB": 1721.4,
+          "reloadPeakPssMiB": 1856.0,
+          "coldSpans": {
+            "transport.source": {
+              "calls": 1,
+              "firstMs": 6561.8,
+              "totalMs": 9039.7
+            },
+            "standalone.decode": {
+              "calls": 1,
+              "firstMs": 6561.9,
+              "totalMs": 9038.9
+            },
+            "base64.atob": {
+              "calls": 1,
+              "firstMs": 6561.9,
+              "totalMs": 298.4
+            },
+            "base64.copy": {
+              "calls": 1,
+              "firstMs": 6861.2,
+              "totalMs": 8577.6
+            },
+            "publication.open": {
+              "calls": 1,
+              "firstMs": 15601.7,
+              "totalMs": 15850.4
+            },
+            "bundle.validate": {
+              "calls": 1,
+              "firstMs": 15602.7,
+              "totalMs": 12140.9
+            },
+            "bundle.byteLimit": {
+              "calls": 1,
+              "firstMs": 15602.7,
+              "totalMs": 834
+            },
+            "bundle.schema": {
+              "calls": 1,
+              "firstMs": 16439.9,
+              "totalMs": 799.5
+            },
+            "bundle.fingerprint": {
+              "calls": 1,
+              "firstMs": 17260.3,
+              "totalMs": 10480.6
+            },
+            "install.envelopeSize": {
+              "calls": 1,
+              "firstMs": 27748.2,
+              "totalMs": 3702.5
+            },
+            "idb.checkAvailability": {
+              "calls": 1,
+              "firstMs": 31452.5,
+              "totalMs": 43.9
+            },
+            "session.validate": {
+              "calls": 6,
+              "firstMs": 31619.9,
+              "totalMs": 5.9
+            },
+            "history.validate": {
+              "calls": 6,
+              "firstMs": 31620.5,
+              "totalMs": 0
+            },
+            "render.artReadyTwoFrames": {
+              "calls": 1,
+              "firstMs": 32016.8,
+              "totalMs": 70.4
+            }
+          }
+        },
+        {
+          "coldMs": 37778,
+          "startupPeakPssMiB": 1714.7,
+          "reloadPeakPssMiB": null
+        },
+        {
+          "coldMs": 31020,
+          "startupPeakPssMiB": 1383.4,
+          "reloadPeakPssMiB": null
+        }
+      ],
+      "updatedMode": "release",
+      "updated": [
+        {
+          "coldMs": 5824,
+          "phasesMs": {
+            "startup": 5824,
+            "decisions": 67,
+            "choice1": 304,
+            "choice2": 496,
+            "choice3": 468,
+            "manualSave": 174,
+            "reload": 10717,
+            "rewind": 293,
+            "manualLoad": 278
+          },
+          "startupPeakPssMiB": 551.7,
+          "reloadPeakPssMiB": 741.2,
+          "coldSpans": {
+            "transport.ingest": {
+              "calls": 1,
+              "firstMs": 1842,
+              "totalMs": 3570.8
+            },
+            "standalone.decode": {
+              "calls": 1,
+              "firstMs": 1861.3,
+              "totalMs": 175
+            },
+            "base64.decode": {
+              "calls": 1,
+              "firstMs": 1861.3,
+              "totalMs": 114.8
+            },
+            "publication.open": {
+              "calls": 1,
+              "firstMs": 2036.6,
+              "totalMs": 3375.9
+            },
+            "bundle.validate": {
+              "calls": 1,
+              "firstMs": 2236.1,
+              "totalMs": 2998.2
+            },
+            "bundle.byteLimit": {
+              "calls": 1,
+              "firstMs": 2236.1,
+              "totalMs": 212.1
+            },
+            "bundle.schema": {
+              "calls": 1,
+              "firstMs": 2450.5,
+              "totalMs": 735.9
+            },
+            "bundle.fingerprint": {
+              "calls": 1,
+              "firstMs": 3242.4,
+              "totalMs": 1990.8
+            },
+            "install.envelopeSize": {
+              "calls": 1,
+              "firstMs": 5235.3,
+              "totalMs": 175.3
+            },
+            "idb.checkAvailability": {
+              "calls": 1,
+              "firstMs": 5413,
+              "totalMs": 29.1
+            },
+            "session.validate": {
+              "calls": 6,
+              "firstMs": 5470.8,
+              "totalMs": 5.2
+            },
+            "history.validate": {
+              "calls": 6,
+              "firstMs": 5471.9,
+              "totalMs": 0.2
+            },
+            "render.artReadyTwoFrames": {
+              "calls": 1,
+              "firstMs": 5772.4,
+              "totalMs": 42.4
+            }
+          }
+        },
+        {
+          "coldMs": 7843,
+          "startupPeakPssMiB": 536.0,
+          "reloadPeakPssMiB": null
+        },
+        {
+          "coldMs": 5935,
+          "startupPeakPssMiB": 553.8,
+          "reloadPeakPssMiB": null
+        }
+      ],
+      "matchedPersistedStates": [
+        "choice1",
+        "choice2",
+        "choice3",
+        "manualLoad",
+        "manualSave",
+        "reload",
+        "rewind"
+      ]
+    },
+    {
+      "fixture": "heavy",
+      "surface": "static",
+      "control": [
+        {
+          "coldMs": 18844,
+          "phasesMs": {
+            "startup": 18844,
+            "decisions": 95,
+            "choice1": 826,
+            "choice2": 498,
+            "choice3": 401,
+            "manualSave": 227,
+            "reload": 16530,
+            "rewind": 799,
+            "manualLoad": 630
+          },
+          "startupPeakPssMiB": 1008.2,
+          "reloadPeakPssMiB": 1169.7,
+          "coldSpans": {
+            "transport.source": {
+              "calls": 1,
+              "firstMs": 248.6,
+              "totalMs": 1146.5
+            },
+            "publication.open": {
+              "calls": 1,
+              "firstMs": 1395.5,
+              "totalMs": 16744.6
+            },
+            "bundle.validate": {
+              "calls": 1,
+              "firstMs": 1396.3,
+              "totalMs": 14851
+            },
+            "bundle.byteLimit": {
+              "calls": 1,
+              "firstMs": 1396.3,
+              "totalMs": 2570.7
+            },
+            "bundle.schema": {
+              "calls": 1,
+              "firstMs": 3968.1,
+              "totalMs": 668.4
+            },
+            "bundle.fingerprint": {
+              "calls": 1,
+              "firstMs": 4683.4,
+              "totalMs": 11561.2
+            },
+            "install.envelopeSize": {
+              "calls": 1,
+              "firstMs": 16248.9,
+              "totalMs": 1877.4
+            },
+            "idb.checkAvailability": {
+              "calls": 1,
+              "firstMs": 18140.5,
+              "totalMs": 97.4
+            },
+            "session.validate": {
+              "calls": 6,
+              "firstMs": 18388.1,
+              "totalMs": 3.3
+            },
+            "history.validate": {
+              "calls": 6,
+              "firstMs": 18388.6,
+              "totalMs": 0
+            },
+            "render.artReadyTwoFrames": {
+              "calls": 1,
+              "firstMs": 18818.1,
+              "totalMs": 21.2
+            }
+          }
+        },
+        {
+          "coldMs": 25324,
+          "startupPeakPssMiB": 1125.0,
+          "reloadPeakPssMiB": null
+        },
+        {
+          "coldMs": 19440,
+          "startupPeakPssMiB": 1154.8,
+          "reloadPeakPssMiB": null
+        }
+      ],
+      "updatedMode": "release",
+      "updated": [
+        {
+          "coldMs": 3979,
+          "phasesMs": {
+            "startup": 3979,
+            "decisions": 251,
+            "choice1": 222,
+            "choice2": 626,
+            "choice3": 346,
+            "manualSave": 309,
+            "reload": 5323,
+            "rewind": 300,
+            "manualLoad": 272
+          },
+          "startupPeakPssMiB": 339.2,
+          "reloadPeakPssMiB": 519.4,
+          "coldSpans": {
+            "transport.ingest": {
+              "calls": 1,
+              "firstMs": 223.7,
+              "totalMs": 3215
+            },
+            "publication.open": {
+              "calls": 1,
+              "firstMs": 1299.9,
+              "totalMs": 2138.7
+            },
+            "bundle.validate": {
+              "calls": 1,
+              "firstMs": 1375.9,
+              "totalMs": 1830.7
+            },
+            "bundle.byteLimit": {
+              "calls": 1,
+              "firstMs": 1376,
+              "totalMs": 382.4
+            },
+            "bundle.schema": {
+              "calls": 1,
+              "firstMs": 1760.7,
+              "totalMs": 691.1
+            },
+            "bundle.fingerprint": {
+              "calls": 1,
+              "firstMs": 2461.3,
+              "totalMs": 744.2
+            },
+            "install.envelopeSize": {
+              "calls": 1,
+              "firstMs": 3207.8,
+              "totalMs": 227.3
+            },
+            "idb.checkAvailability": {
+              "calls": 1,
+              "firstMs": 3439.1,
+              "totalMs": 12.5
+            },
+            "session.validate": {
+              "calls": 6,
+              "firstMs": 3477,
+              "totalMs": 5.7
+            },
+            "history.validate": {
+              "calls": 6,
+              "firstMs": 3477.8,
+              "totalMs": 0.1
+            },
+            "render.artReadyTwoFrames": {
+              "calls": 1,
+              "firstMs": 3959.5,
+              "totalMs": 5.5
+            }
+          }
+        },
+        {
+          "coldMs": 7587,
+          "startupPeakPssMiB": 345.8,
+          "reloadPeakPssMiB": null
+        },
+        {
+          "coldMs": 6900,
+          "startupPeakPssMiB": 392.0,
+          "reloadPeakPssMiB": null
+        }
+      ],
+      "matchedPersistedStates": [
+        "choice1",
+        "choice2",
+        "choice3",
+        "manualLoad",
+        "manualSave",
+        "reload",
+        "rewind"
+      ]
+    },
+    {
+      "fixture": "heavy",
+      "surface": "standalone",
+      "control": [
+        {
+          "coldMs": 32231,
+          "phasesMs": {
+            "startup": 32231,
+            "decisions": 59,
+            "choice1": 862,
+            "choice2": 623,
+            "choice3": 525,
+            "manualSave": 339,
+            "reload": 30050,
+            "rewind": 564,
+            "manualLoad": 144
+          },
+          "startupPeakPssMiB": 1721.4,
+          "reloadPeakPssMiB": 1856.0,
+          "coldSpans": {
+            "transport.source": {
+              "calls": 1,
+              "firstMs": 6561.8,
+              "totalMs": 9039.7
+            },
+            "standalone.decode": {
+              "calls": 1,
+              "firstMs": 6561.9,
+              "totalMs": 9038.9
+            },
+            "base64.atob": {
+              "calls": 1,
+              "firstMs": 6561.9,
+              "totalMs": 298.4
+            },
+            "base64.copy": {
+              "calls": 1,
+              "firstMs": 6861.2,
+              "totalMs": 8577.6
+            },
+            "publication.open": {
+              "calls": 1,
+              "firstMs": 15601.7,
+              "totalMs": 15850.4
+            },
+            "bundle.validate": {
+              "calls": 1,
+              "firstMs": 15602.7,
+              "totalMs": 12140.9
+            },
+            "bundle.byteLimit": {
+              "calls": 1,
+              "firstMs": 15602.7,
+              "totalMs": 834
+            },
+            "bundle.schema": {
+              "calls": 1,
+              "firstMs": 16439.9,
+              "totalMs": 799.5
+            },
+            "bundle.fingerprint": {
+              "calls": 1,
+              "firstMs": 17260.3,
+              "totalMs": 10480.6
+            },
+            "install.envelopeSize": {
+              "calls": 1,
+              "firstMs": 27748.2,
+              "totalMs": 3702.5
+            },
+            "idb.checkAvailability": {
+              "calls": 1,
+              "firstMs": 31452.5,
+              "totalMs": 43.9
+            },
+            "session.validate": {
+              "calls": 6,
+              "firstMs": 31619.9,
+              "totalMs": 5.9
+            },
+            "history.validate": {
+              "calls": 6,
+              "firstMs": 31620.5,
+              "totalMs": 0
+            },
+            "render.artReadyTwoFrames": {
+              "calls": 1,
+              "firstMs": 32016.8,
+              "totalMs": 70.4
+            }
+          }
+        },
+        {
+          "coldMs": 37778,
+          "startupPeakPssMiB": 1714.7,
+          "reloadPeakPssMiB": null
+        },
+        {
+          "coldMs": 31020,
+          "startupPeakPssMiB": 1383.4,
+          "reloadPeakPssMiB": null
+        }
+      ],
+      "updatedMode": "release-legacy",
+      "updated": [
+        {
+          "coldMs": 10252,
+          "phasesMs": {
+            "startup": 10252,
+            "decisions": 74,
+            "choice1": 403,
+            "choice2": 435,
+            "choice3": 503,
+            "manualSave": 453,
+            "reload": 8851,
+            "rewind": 377,
+            "manualLoad": 281
+          },
+          "startupPeakPssMiB": 562.5,
+          "reloadPeakPssMiB": 815.4,
+          "coldSpans": {
+            "transport.ingest": {
+              "calls": 1,
+              "firstMs": 7380.7,
+              "totalMs": 2555.2
+            },
+            "standalone.decode": {
+              "calls": 1,
+              "firstMs": 7380.9,
+              "totalMs": 294.1
+            },
+            "base64.decode": {
+              "calls": 1,
+              "firstMs": 7381.1,
+              "totalMs": 223.5
+            },
+            "publication.open": {
+              "calls": 1,
+              "firstMs": 7675.3,
+              "totalMs": 2260.2
+            },
+            "bundle.validate": {
+              "calls": 1,
+              "firstMs": 7769.3,
+              "totalMs": 1884.3
+            },
+            "bundle.byteLimit": {
+              "calls": 1,
+              "firstMs": 7769.4,
+              "totalMs": 204
+            },
+            "bundle.schema": {
+              "calls": 1,
+              "firstMs": 7976,
+              "totalMs": 783.6
+            },
+            "bundle.fingerprint": {
+              "calls": 1,
+              "firstMs": 8768.5,
+              "totalMs": 881.8
+            },
+            "install.envelopeSize": {
+              "calls": 1,
+              "firstMs": 9654.9,
+              "totalMs": 277.9
+            },
+            "idb.checkAvailability": {
+              "calls": 1,
+              "firstMs": 9936.8,
+              "totalMs": 18
+            },
+            "session.validate": {
+              "calls": 6,
+              "firstMs": 9979.9,
+              "totalMs": 3.1
+            },
+            "history.validate": {
+              "calls": 6,
+              "firstMs": 9980.5,
+              "totalMs": 0.1
+            },
+            "render.artReadyTwoFrames": {
+              "calls": 1,
+              "firstMs": 10204,
+              "totalMs": 27.5
+            }
+          }
+        },
+        {
+          "coldMs": 9615,
+          "startupPeakPssMiB": 628.4,
+          "reloadPeakPssMiB": null
+        },
+        {
+          "coldMs": 11368,
+          "startupPeakPssMiB": 629.2,
+          "reloadPeakPssMiB": null
+        }
+      ],
+      "matchedPersistedStates": [
+        "choice1",
+        "choice2",
+        "choice3",
+        "manualLoad",
+        "manualSave",
+        "reload",
+        "rewind"
+      ]
+    },
+    {
+      "fixture": "heavy",
+      "surface": "standalone",
+      "control": [
+        {
+          "coldMs": 32231,
+          "phasesMs": {
+            "startup": 32231,
+            "decisions": 59,
+            "choice1": 862,
+            "choice2": 623,
+            "choice3": 525,
+            "manualSave": 339,
+            "reload": 30050,
+            "rewind": 564,
+            "manualLoad": 144
+          },
+          "startupPeakPssMiB": 1721.4,
+          "reloadPeakPssMiB": 1856.0,
+          "coldSpans": {
+            "transport.source": {
+              "calls": 1,
+              "firstMs": 6561.8,
+              "totalMs": 9039.7
+            },
+            "standalone.decode": {
+              "calls": 1,
+              "firstMs": 6561.9,
+              "totalMs": 9038.9
+            },
+            "base64.atob": {
+              "calls": 1,
+              "firstMs": 6561.9,
+              "totalMs": 298.4
+            },
+            "base64.copy": {
+              "calls": 1,
+              "firstMs": 6861.2,
+              "totalMs": 8577.6
+            },
+            "publication.open": {
+              "calls": 1,
+              "firstMs": 15601.7,
+              "totalMs": 15850.4
+            },
+            "bundle.validate": {
+              "calls": 1,
+              "firstMs": 15602.7,
+              "totalMs": 12140.9
+            },
+            "bundle.byteLimit": {
+              "calls": 1,
+              "firstMs": 15602.7,
+              "totalMs": 834
+            },
+            "bundle.schema": {
+              "calls": 1,
+              "firstMs": 16439.9,
+              "totalMs": 799.5
+            },
+            "bundle.fingerprint": {
+              "calls": 1,
+              "firstMs": 17260.3,
+              "totalMs": 10480.6
+            },
+            "install.envelopeSize": {
+              "calls": 1,
+              "firstMs": 27748.2,
+              "totalMs": 3702.5
+            },
+            "idb.checkAvailability": {
+              "calls": 1,
+              "firstMs": 31452.5,
+              "totalMs": 43.9
+            },
+            "session.validate": {
+              "calls": 6,
+              "firstMs": 31619.9,
+              "totalMs": 5.9
+            },
+            "history.validate": {
+              "calls": 6,
+              "firstMs": 31620.5,
+              "totalMs": 0
+            },
+            "render.artReadyTwoFrames": {
+              "calls": 1,
+              "firstMs": 32016.8,
+              "totalMs": 70.4
+            }
+          }
+        },
+        {
+          "coldMs": 37778,
+          "startupPeakPssMiB": 1714.7,
+          "reloadPeakPssMiB": null
+        },
+        {
+          "coldMs": 31020,
+          "startupPeakPssMiB": 1383.4,
+          "reloadPeakPssMiB": null
+        }
+      ],
+      "updatedMode": "release-fallback",
+      "updated": [
+        {
+          "coldMs": 7753,
+          "phasesMs": {
+            "startup": 7753,
+            "decisions": 61,
+            "choice1": 408,
+            "choice2": 581,
+            "choice3": 520,
+            "manualSave": 330,
+            "reload": 8823,
+            "rewind": 354,
+            "manualLoad": 267
+          },
+          "startupPeakPssMiB": 542.9,
+          "reloadPeakPssMiB": 766.2,
+          "coldSpans": {
+            "transport.ingest": {
+              "calls": 1,
+              "firstMs": 1980.3,
+              "totalMs": 5475
+            },
+            "standalone.decode": {
+              "calls": 1,
+              "firstMs": 2013.4,
+              "totalMs": 741.3
+            },
+            "base64.decode": {
+              "calls": 1,
+              "firstMs": 2013.5,
+              "totalMs": 598
+            },
+            "publication.open": {
+              "calls": 1,
+              "firstMs": 2755.3,
+              "totalMs": 4699.8
+            },
+            "bundle.validate": {
+              "calls": 1,
+              "firstMs": 2822.6,
+              "totalMs": 4441.4
+            },
+            "bundle.byteLimit": {
+              "calls": 1,
+              "firstMs": 2822.6,
+              "totalMs": 202.2
+            },
+            "bundle.schema": {
+              "calls": 1,
+              "firstMs": 3028,
+              "totalMs": 795.9
+            },
+            "bundle.fingerprint": {
+              "calls": 1,
+              "firstMs": 3831.6,
+              "totalMs": 3431.4
+            },
+            "install.envelopeSize": {
+              "calls": 1,
+              "firstMs": 7267,
+              "totalMs": 186.8
+            },
+            "idb.checkAvailability": {
+              "calls": 1,
+              "firstMs": 7456,
+              "totalMs": 21.3
+            },
+            "session.validate": {
+              "calls": 6,
+              "firstMs": 7515.6,
+              "totalMs": 4.6
+            },
+            "history.validate": {
+              "calls": 6,
+              "firstMs": 7516.4,
+              "totalMs": 0.3
+            },
+            "render.artReadyTwoFrames": {
+              "calls": 1,
+              "firstMs": 7698.9,
+              "totalMs": 44.8
+            }
+          }
+        },
+        {
+          "coldMs": 5952,
+          "startupPeakPssMiB": 533.0,
+          "reloadPeakPssMiB": null
+        },
+        {
+          "coldMs": 5687,
+          "startupPeakPssMiB": 480.5,
+          "reloadPeakPssMiB": null
+        }
+      ],
+      "matchedPersistedStates": [
+        "choice1",
+        "choice2",
+        "choice3",
+        "manualLoad",
+        "manualSave",
+        "reload",
+        "rewind"
+      ]
+    }
+  ],
+  "externalRequests": 0,
+  "newInstallationWrites": 0,
+  "frozenIdentities": [
+    {
+      "size": "small",
+      "bundleFingerprint": "a5e40c85b84de8a9d64c55dd89611e68",
+      "configFingerprint": "c35dbfa16b4370f1d3574e30a915cb96",
+      "originalSaveFingerprint": "a932ce09e5cb05226fea8d5e1256ea8d",
+      "matchedReplayRestoreRewindAndWait": true
+    },
+    {
+      "size": "medium",
+      "bundleFingerprint": "29183adaeffb259e0663ce1666a20b17",
+      "configFingerprint": "38fc7bc067c4e98f5306d189fbad43b6",
+      "originalSaveFingerprint": "19fc6d123700a2905fe84e4a02a596f1",
+      "matchedReplayRestoreRewindAndWait": true
+    },
+    {
+      "size": "heavy",
+      "bundleFingerprint": "b11ee1a727db0442b8e6bf83d6b56f6f",
+      "configFingerprint": "841c3db2c097c41d95125f9674ab4b06",
+      "originalSaveFingerprint": "da72b8b8464d838980f3163f704a7576",
+      "matchedReplayRestoreRewindAndWait": true
+    }
+  ],
+  "standaloneCarrierParity": [
+    {
+      "size": "small",
+      "payloadBytes": 5866240,
+      "base64Sha256": "eb507ab91cb75cfd3efdb5d0a0baf328588f5fa0e2dfeac096c6d498d9edaf6c",
+      "sameCsp": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'"
+    },
+    {
+      "size": "medium",
+      "payloadBytes": 30674572,
+      "base64Sha256": "c9573da2693b128e53cd09be886269dd7339eab18b4260f642f38139532ebbab",
+      "sameCsp": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'"
+    },
+    {
+      "size": "heavy",
+      "payloadBytes": 83095476,
+      "base64Sha256": "5d5ebda2904f99a937ca02f4a28da8600ff24a9b8692a5d332f89556f040d47c",
+      "sameCsp": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'"
+    }
+  ],
+  "decoderComparisons": {
+    "codec": {
+      "samples": 8216,
+      "rawNativeDifferences": 0,
+      "forcedFallback": true
+    },
+    "errors": [
+      {
+        "name": "non-Base64",
+        "control": "Failed to execute 'atob' on 'Window': The string to be decoded is not correctly encoded.",
+        "release": "Failed to execute 'atob' on 'Window': The string to be decoded is not correctly encoded.",
+        "fallback": "Failed to execute 'atob' on 'Window': The string to be decoded is not correctly encoded."
+      },
+      {
+        "name": "misplaced padding",
+        "control": "Failed to execute 'atob' on 'Window': The string to be decoded is not correctly encoded.",
+        "release": "Failed to execute 'atob' on 'Window': The string to be decoded is not correctly encoded.",
+        "fallback": "Failed to execute 'atob' on 'Window': The string to be decoded is not correctly encoded."
+      },
+      {
+        "name": "malformed UTF-8",
+        "control": "Failed to execute 'decode' on 'TextDecoder': The encoded data was not valid.",
+        "release": "Failed to execute 'decode' on 'TextDecoder': The encoded data was not valid.",
+        "fallback": "Failed to execute 'decode' on 'TextDecoder': The encoded data was not valid."
+      },
+      {
+        "name": "truncated JSON",
+        "control": "Unexpected end of JSON input",
+        "release": "Unexpected end of JSON input",
+        "fallback": "Unexpected end of JSON input"
+      },
+      {
+        "name": "unsupported bundle schema",
+        "control": "Invalid literal value, expected \"cyoa.native-game-bundle\"",
+        "release": "Invalid literal value, expected \"cyoa.native-game-bundle\"",
+        "fallback": "Invalid literal value, expected \"cyoa.native-game-bundle\""
+      }
+    ]
+  }
+}
