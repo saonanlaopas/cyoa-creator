@@ -118,7 +118,7 @@ export const compileNativeBuild = async (projectId: string, inputArtifactVersion
     body: JSON.stringify(inputArtifactVersionId ? { inputArtifactVersionId } : {}),
   }));
 
-export type PublicationExportFormat = "portable" | "markdown" | "static" | "standalone" | "twee";
+export type PublicationExportFormat = "portable" | "markdown" | "static" | "compact" | "standalone" | "twee";
 export const publicationExportUrl = (projectId: string, format: PublicationExportFormat, inputArtifactVersionId?: string, mode?: "full-fidelity" | "privacy-redacted") => {
   const query = new URLSearchParams();
   if (inputArtifactVersionId) query.set("inputArtifactVersionId", inputArtifactVersionId);

@@ -3,7 +3,7 @@ import { useGameMenu, openPlayerWait, continuePlayerResult, showPlayerWorldView 
 import { randomUUID, createHash } from "node:crypto";
 import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
@@ -43,6 +43,16 @@ test("W6 authors, reviews and publishes the complete visual game, restores and d
       }
       await page.setViewportSize({ width: 1280, height: 900 }); await page.getByRole("button", { name: /^Publication/ }).click();
       await page.getByRole("button", { name: "Compile native bundle", exact: true }).click(); await expect(page.getByRole("status").filter({ hasText: "Native bundle compiled and runtime-loaded" })).toBeVisible();
+      let compact: Record<string, Uint8Array> | undefined;
+      if (mode === "chapter-led") {
+        const download = page.waitForEvent("download");
+        await page.getByRole("link", { name: "Export Compact ZIP", exact: true }).click();
+        const archive = await download;
+        expect(archive.suggestedFilename()).toBe("cyoa-native-compact.zip");
+        const path = join(output, "chapter-led-compact.zip");
+        await archive.saveAs(path);
+        compact = unzipSync(await readFile(path));
+      }
       await page.getByRole("button", { name: "Play current build", exact: true }).click(); await expect(page.getByRole("heading", { name: "A Cup Before the Storm", exact: true })).toBeVisible();
       await page.screenshot({ path: info.outputPath(`w6-${mode}-creator-preview.png`), fullPage: true });
       const artifact = await exportDemo(host, projectId, output, mode); manifest.artifacts.push(...artifact.artifacts);
@@ -54,6 +64,16 @@ test("W6 authors, reviews and publishes the complete visual game, restores and d
       expect(pictures.map((p) => sha(Buffer.from(p.dataUrl.split(",")[1], "base64"))).sort()).toEqual(demo.assetEvidence.map((a) => a.approvedSha256).sort());
       expect(bundle.illustratedPresentation.scenes).toHaveLength(9);
       variants.push({ mode, surface: "standalone", files, bundle, config, html: join(output, `${mode}.html`) }, { mode, surface: "static", files, bundle, config });
+      if (compact) {
+        const embedded = JSON.parse(Buffer.from(compact["manifest.json"]!).toString());
+        expect(embedded).toMatchObject({ bundleFingerprint: bundle.bundleFingerprint, playerConfigFingerprint: config.configFingerprint });
+        expect(Object.keys(embedded.artwork).sort()).toEqual([...new Set(pictures.map((p) => sha(Buffer.from(p.dataUrl.split(",")[1], "base64"))))].sort());
+        const compactRoot = join(output, "Compact chapter · Étain");
+        for (const [name, bytes] of Object.entries(compact)) {
+          const path = join(compactRoot, name); await mkdir(dirname(path), { recursive: true }); await writeFile(path, bytes);
+        }
+        variants.push({ mode, surface: "compact", files: compact, bundle, config, html: join(compactRoot, "index.html") });
+      }
     }
     // Restore an actual verified source backup in a separate database and compile via the restored MCP boundary.
     restored = await demoHost(directory, projectId, "restored.sqlite");
@@ -77,10 +97,10 @@ test("W6 authors, reviews and publishes the complete visual game, restores and d
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve)); const addr = server.address(); const origin = `http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : 0}`;
     try {
       for (const variant of variants) for (const [width, height] of variant.mode === "restored" || variant.mode === "duplicate" ? [[390, 844]] : [[1280, 900], [390, 844]]) {
-        const context = await browser.newContext({ viewport: { width, height } }), player = await context.newPage(), requests: string[] = [], pageErrors: string[] = [];
+        const context = await browser.newContext({ viewport: { width, height }, offline: variant.surface === "compact" }), player = await context.newPage(), requests: string[] = [], pageErrors: string[] = [];
         player.setDefaultTimeout(15000); player.on("request", (r) => requests.push(r.url())); player.on("pageerror", (e) => pageErrors.push(e.message));
         try {
-          await player.goto(variant.surface === "standalone" ? pathToFileURL(variant.html!).href : `${origin}/${variant.mode}/index.html`);
+          await player.goto(variant.html ? pathToFileURL(variant.html).href : `${origin}/${variant.mode}/index.html`);
           const expected = playDemo(variant.bundle, variant.config), views = player.getByRole("region", { name: "World views", exact: true }), nav = player.getByRole("navigation", { name: "World views", exact: true });
           const show = (name: string) => showPlayerWorldView(player, name);
           const confirm = async (button: Locator) => { await button.click(); await player.getByRole("button", { name: "Confirm action", exact: true }).click(); await expect(player.getByRole("button", { name: "Confirm action", exact: true })).toHaveCount(0); await continuePlayerResult(player); };
@@ -137,6 +157,7 @@ test("W6 authors, reviews and publishes the complete visual game, restores and d
             manifest.alternateEndings ??= []; manifest.alternateEndings.push({ mode: variant.mode, surface: variant.surface, width, sharedEndingId: "ending-2", sharedLocation: "station", earlyEndingId: "ending-3", earlyObjectives: [] });
           }
           expect(pageErrors).toEqual([]); expect(requests.filter((u) => /\/api\/|openrouter|provider/i.test(u) || /^https?:/.test(u) && !u.startsWith(origin))).toEqual([]);
+          if (variant.surface === "compact") expect(requests.filter(url => /^(https?|wss?):/.test(url))).toEqual([]);
           manifest.plays.push({ mode: variant.mode, surface: variant.surface, width, stateFile, finalStateSha256: sha(Buffer.from(JSON.stringify(state))), requests, pageErrors });
         } finally { await context.close(); }
       }

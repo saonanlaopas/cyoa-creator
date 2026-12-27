@@ -1,3 +1,4 @@
+import { renderCompactPublication } from "./compact-publication-export.js";
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { build } from "esbuild";
@@ -211,6 +212,12 @@ export class PublicationExportService {
     }, { level: 9 });
     if (bytes.byteLength > PUBLICATION_EXPORT_LIMITS.staticArchiveBytes) throw new Error("native_static_export_too_large");
     return { fingerprint, bytes };
+  }
+
+  async exportCompact(projectId: string, inputArtifactVersionId?: string): Promise<{ bytes: Uint8Array; fingerprint: string }> {
+    const source = this.requireNativeCompilation().compile(projectId, inputArtifactVersionId);
+    const meaning = publicationMeaning("native-compact", source, this.projectTitle(projectId, source.bundle));
+    return renderCompactPublication(source.bundle, source.playerConfig, meaning, stableFingerprint(meaning), await playerAssets("compact"));
   }
 
   async exportStandalone(projectId: string, inputArtifactVersionId?: string): Promise<{ html: string; fingerprint: string }> {
@@ -429,13 +436,18 @@ function inspectZip(bytes: Uint8Array): void {
   if (!entries || entries > PORTABLE_PROJECT_LIMITS.entries) throw new Error("portable_project_entry_limit");
 }
 
-let cachedAssets: Promise<{ js: Uint8Array; css: Uint8Array }> | undefined;
-function playerAssets(): Promise<{ js: Uint8Array; css: Uint8Array }> {
-  return cachedAssets ??= build({ entryPoints: [resolve(process.cwd(), "apps/web/src/publication-bootstrap.tsx")], bundle: true, write: false, outdir: "publication-assets", minify: true, sourcemap: false, platform: "browser", format: "iife", jsx: "automatic", conditions: ["development", "browser"], loader: { ".tsx": "tsx" } }).then((result) => {
+const cachedAssets = new Map<string, Promise<{ js: Uint8Array; css: Uint8Array }>>();
+function playerAssets(format: "native" | "compact" = "native"): Promise<{ js: Uint8Array; css: Uint8Array }> {
+  const cached = cachedAssets.get(format);
+  if (cached) return cached;
+  const entry = format === "compact" ? "compact-publication-bootstrap.ts" : "publication-bootstrap.tsx";
+  const assets = build({ entryPoints: [resolve(process.cwd(), "apps/web/src", entry)], bundle: true, write: false, outdir: "publication-assets", minify: true, sourcemap: false, platform: "browser", format: "iife", jsx: "automatic", conditions: ["development", "browser"], loader: { ".tsx": "tsx" } }).then((result) => {
     const js = result.outputFiles.find((item) => item.path.endsWith(".js"))?.contents;
     const css = result.outputFiles.find((item) => item.path.endsWith(".css"))?.contents ?? new Uint8Array();
     if (!js) throw new Error("Static player asset build produced no JavaScript"); return { js, css };
   });
+  cachedAssets.set(format, assets);
+  return assets;
 }
 const publicationMeaning = (format: string, source: { bundle: NativeGameBundle; playerConfig: NativePlayerConfig; input?: { id?: string }; playerConfigVersionId?: string | null }, title: string) => ({
   format, exportContractVersion: 1, gameId: source.bundle.gameId, title,

@@ -1,0 +1,85 @@
+{
+  "base": "3e4bde2f9061044ebd3861c206129e68e1b1d0ac",
+  "chromium": "151.0.7922.34",
+  "playwright": "1.62.0",
+  "fixtures": [
+    {
+      "size": "small",
+      "gameId": "game-benchmark-small",
+      "bundleFingerprint": "a5e40c85b84de8a9d64c55dd89611e68",
+      "configFingerprint": "c35dbfa16b4370f1d3574e30a915cb96",
+      "artwork": 4,
+      "compressedArtwork": 4,
+      "staticMs": 2189,
+      "compactMs": 2421,
+      "staticZipBytes": 2753947,
+      "compactZipBytes": 1725069,
+      "staticExtractedBytes": 4878568,
+      "compactExtractedBytes": 2549499,
+      "zipReductionPercent": 37.36,
+      "compactColdMs": [
+        1624,
+        1248
+      ],
+      "sampledPeakStartupPssKiB": 251173
+    },
+    {
+      "size": "medium",
+      "gameId": "game-benchmark-medium",
+      "bundleFingerprint": "29183adaeffb259e0663ce1666a20b17",
+      "configFingerprint": "38fc7bc067c4e98f5306d189fbad43b6",
+      "artwork": 12,
+      "compressedArtwork": 12,
+      "staticMs": 3295,
+      "compactMs": 5819,
+      "staticZipBytes": 14357933,
+      "compactZipBytes": 10853866,
+      "staticExtractedBytes": 23484817,
+      "compactExtractedBytes": 14372052,
+      "zipReductionPercent": 24.41,
+      "compactColdMs": [
+        4892,
+        4742
+      ],
+      "sampledPeakStartupPssKiB": 412626
+    },
+    {
+      "size": "heavy",
+      "gameId": "game-benchmark-heavy",
+      "bundleFingerprint": "b11ee1a727db0442b8e6bf83d6b56f6f",
+      "configFingerprint": "841c3db2c097c41d95125f9674ab4b06",
+      "artwork": 24,
+      "compressedArtwork": 24,
+      "staticMs": 11163,
+      "compactMs": 22430,
+      "staticZipBytes": 39275349,
+      "compactZipBytes": 30884087,
+      "staticExtractedBytes": 62800496,
+      "compactExtractedBytes": 40306070,
+      "zipReductionPercent": 21.37,
+      "compactColdMs": [
+        7320,
+        5858,
+        6440
+      ],
+      "sampledPeakStartupPssKiB": 539737
+    }
+  ],
+  "forcedIndexedBase64ColdMs": [
+    1796,
+    1357
+  ],
+  "creatorStoppedBeforePlay": true,
+  "compactDemoStates": [
+    {
+      "width": 1280,
+      "stateSha256": "ea2ee196e74103d3aab05923d94db6f5498ca40ca1bb6b9b113693729aa5ca98",
+      "httpOrWsRequests": 0
+    },
+    {
+      "width": 390,
+      "stateSha256": "ea2ee196e74103d3aab05923d94db6f5498ca40ca1bb6b9b113693729aa5ca98",
+      "httpOrWsRequests": 0
+    }
+  ]
+}

@@ -38,7 +38,7 @@ export const ConnectedGameInputs = {
   export_preview: z.object({ ...project, buildVersionId: id }).strict(),
   simulate_game: z.object({ ...bound, choiceIds: z.array(id).max(100), expectedEndingId: id.optional() }).strict(),
   read_simulation: z.object({ ...project, versionId: id, offset: z.number().int().min(0).max(10000).default(0) }).strict(),
-  export_game: z.object({ ...project, buildVersionId: id, format: z.enum(["standalone", "static", "markdown"]), allowHistorical: z.boolean().default(false) }).strict(),
+  export_game: z.object({ ...project, buildVersionId: id, format: z.enum(["standalone", "static", "compact", "markdown"]), allowHistorical: z.boolean().default(false) }).strict(),
 };
 export type ConnectedGameTool = keyof typeof ConnectedGameInputs;
 export const connectedGameMutations = new Set<ConnectedGameTool>(["apply_world", "apply_scene", "apply_scene_default", "apply_scene_batch", "initialize_game_plan", "approve_game_plan", "submit_draft", "accept_drafts", "compile_game", "compile_preview", "simulate_game"]);

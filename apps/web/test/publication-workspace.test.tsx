@@ -90,6 +90,7 @@ describe("PublicationWorkspace", () => {
     const user = userEvent.setup(); render(<PublicationWorkspace projectId="project-native" />);
     expect(await screen.findByRole("link", { name: "Export portable" })).toHaveProperty("href", expect.stringContaining("/exports/portable"));
     expect(screen.getByRole("link", { name: "Export static" })).toHaveProperty("href", expect.stringContaining("/exports/static"));
+    expect(screen.getByRole("link", { name: "Export Compact ZIP" })).toHaveProperty("href", expect.stringContaining("/exports/compact"));
     expect(screen.getByRole("link", { name: "Export standalone" })).toHaveProperty("href", expect.stringContaining("/exports/standalone"));
     expect(screen.getByRole("link", { name: "Export Twee 3 + SugarCube" })).toHaveProperty("href", expect.stringContaining("/exports/twee"));
     await user.click(screen.getByRole("button", { name: "Check SugarCube compatibility" }));

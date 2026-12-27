@@ -16,6 +16,7 @@ import {
   listNativeGameChoices,
   loadNativeGame,
   loadNativeGameFromPublicationJson,
+  loadCompactNativeGame,
   nativeGameTerminal,
   type LoadedNativeGame,
   type NativeGameBundle,
@@ -876,6 +877,11 @@ export function openNativePublication(bundleValue: unknown, configValue: unknown
 
 export function openNativePublicationJson(json: NativePublicationJson) {
   const { game, config } = loadNativeGameFromPublicationJson(json);
+  return prepareNativePublication({ game, config: checkConfigForGame(assertNativePlayerConfig(config), game) }, parsedPublicationBytes);
+}
+
+export async function openCompactNativePublication(...args: Parameters<typeof loadCompactNativeGame>) {
+  const { game, config } = await loadCompactNativeGame(...args);
   return prepareNativePublication({ game, config: checkConfigForGame(assertNativePlayerConfig(config), game) }, parsedPublicationBytes);
 }
 

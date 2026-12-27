@@ -20,3 +20,6 @@ export * from "./people.js";
 
 export * from "./journal-schema.js";
 export * from "./journal.js";
+
+export { COMPACT_PUBLICATION_LIMITS, COMPACT_PUBLICATION_SCHEMA_ID, CompactPublicationPayloadSchema, PNG_DATA_URL,
+  base64Length, pngDimensions, type CompactArtworkEntry, type CompactPublicationPayload } from "./compact-publication.js";

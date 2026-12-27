@@ -1,12 +1,13 @@
 import { useGameMenu } from "./helpers/player-interaction.js";
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { test, expect } from "playwright/test";
 import { unzipSync } from "fflate";
-import { openDatabase, PortableProjectRepository } from "@story-to-cyoa/persistence";
+import { encodeAssetPng, openDatabase, PortableProjectRepository } from "@story-to-cyoa/persistence";
 import { NATIVE_PUBLICATION_PAYLOAD_ID, chooseNativePlayerSession, createNativePlayerConfig, createNativePlayerSession, nativeBundleFingerprint } from "@story-to-cyoa/runtime";
 import { playerConfigInput, playerFixture } from "../packages/runtime/test/native-player-fixture.js";
 import { PublicationExportService } from "../apps/server/src/services/publication-export-service.js";
@@ -56,6 +57,72 @@ test("standalone file publication keeps hostile prose inert and remains playable
     await page.goto(pathToFileURL(file).href); await expect(page.getByRole("heading", { name: "Passage 0" })).toBeVisible();
     expect(await page.evaluate(() => (globalThis as typeof globalThis & { PWNED?: boolean }).PWNED)).not.toBe(true);
     await page.getByRole("button", { name: "Continue 1" }).click(); await expect(page.getByRole("heading", { name: "Passage 1" })).toBeVisible();
+  } finally { fixture.database.close(); await rm(directory, { recursive: true, force: true }); }
+});
+
+test("extracted Compact ZIP verifies artwork, metadata and required files before opening storage", async ({ page }) => {
+  const fixture = exportsFixture(true), directory = await mkdtemp(join(tmpdir(), "cyoa-compact-integrity-"));
+  try {
+    const image = encodeAssetPng(16, 8, Buffer.alloc(16 * 8 * 4, 123));
+    fixture.bundle.illustratedPresentation = { schemaId: "cyoa.illustrated-presentation", schemaVersion: 1,
+      assets: [{ id: "background", dataUrl: `data:image/png;base64,${image.base64}`, altText: "Fixture backdrop", credit: "", license: "" }],
+      scenes: [{ passageId: "passage-0", background: "background", portraits: [], dialogue: [] }] };
+    fixture.bundle.bundleFingerprint = nativeBundleFingerprint(fixture.bundle);
+    const files = unzipSync((await fixture.service.exportCompact("ignored")).bytes);
+    const index = Buffer.from(files["index.html"]!).toString();
+    const game = /(<script id="cyoa-compact-game" type="application\/json" data-sha256=")([a-f0-9]{64})(">)([^<]+)(<\/script>)/;
+    const artwork = /(<script id="cyoa-compact-artwork" type="application\/json">)([^<]+)(<\/script>)/;
+    const format = (payload: unknown) => JSON.stringify(payload).replaceAll("<", "\\u003c");
+    const withGame = (edit: (payload: any) => void) => index.replace(game, (_match, head, _hash, middle, value, end) => {
+      const payload = JSON.parse(value); edit(payload);
+      const text = format(payload);
+      return head + createHash("sha256").update(text).digest("hex") + middle + text + end;
+    });
+    const withArt = (edit: (payload: Record<string, string>) => void) => index.replace(artwork, (_match, head, value, end) => {
+      const payload = JSON.parse(value); edit(payload); return head + format(payload) + end;
+    });
+    const install = async (name: string, html: string, missing?: string) => {
+      const root = join(directory, name);
+      for (const [path, bytes] of Object.entries(files)) if (path !== missing) {
+        const target = join(root, path); await mkdir(dirname(target), { recursive: true });
+        await writeFile(target, path === "index.html" ? html : bytes);
+      }
+      return pathToFileURL(join(root, "index.html")).href;
+    };
+    await page.context().setOffline(true);
+    const requests: string[] = []; page.on("request", request => requests.push(request.url()));
+    await page.goto(await install("original", index));
+    await expect(page.getByRole("heading", { name: "Passage 0" })).toBeVisible();
+    expect(await page.evaluate(() => (globalThis as typeof globalThis & { PWNED?: boolean }).PWNED)).not.toBe(true);
+    await expect(page.getByRole("img", { name: "Fixture backdrop" })).toHaveAttribute("src", `data:image/png;base64,${image.base64}`);
+
+    await page.addInitScript(() => {
+      Object.defineProperty(globalThis, "indexedDB", { get: () => {
+        sessionStorage.setItem("compact-storage-touched", "yes"); throw new Error("Unexpected storage access");
+      } });
+    });
+    const failures = [
+      { name: "missing-artwork", html: withArt(items => { delete items[image.sha256]; }), message: /artwork catalog|artwork is missing/ },
+      { name: "damaged-artwork", html: withArt(items => { const data = items[image.sha256]!; items[image.sha256] = (data[0] === "A" ? "B" : "A") + data.slice(1); }), message: /artwork is damaged/ },
+      { name: "wrong-dimensions", html: withGame(payload => { payload.artwork[image.sha256].width++; }), message: /dimensions do not match/ },
+      { name: "changed-content", html: index.replace(game, (_match, head, _hash, middle, value, end) => head + "0".repeat(64) + middle + value + end), message: /Game data is damaged/ },
+      { name: "changed-bundle", html: withGame(payload => { const bundle = JSON.parse(payload.bundle); bundle.passages[0].proseMarkdown += " Changed."; payload.bundle = JSON.stringify(bundle); }), message: /bundle fingerprint/ },
+      { name: "changed-config", html: withGame(payload => { const config = JSON.parse(payload.config); config.autosaveEnabled = !config.autosaveEnabled; payload.config = JSON.stringify(config); }), message: /configuration fingerprint/ },
+      { name: "missing-style", html: index, missing: "assets/player.css", message: /stylesheet could not be loaded/ },
+      { name: "missing-bootstrap", html: index, missing: "assets/player.js", message: /player is missing/ },
+    ];
+    for (const { name, html, missing, message } of failures) {
+      await page.goto(await install(name, html, missing));
+      await expect(page.getByRole("alert")).toContainText(message);
+      await expect(page.getByRole("alert")).toContainText(/Re-extract/);
+      await expect(page.getByRole("button", { name: "Continue 1", exact: true })).toHaveCount(0);
+      expect(await page.evaluate(() => sessionStorage.getItem("compact-storage-touched"))).toBeNull();
+    }
+    await page.goto(await install("denied storage", index));
+    await expect(page.getByText(/saves last only while this page stays open/)).toBeVisible();
+    await page.getByRole("button", { name: "Continue 1", exact: true }).click();
+    await expect(page.getByText("Progress autosaved.", { exact: true })).toBeVisible();
+    expect(requests.filter(url => /^(https?|wss?):/.test(url))).toEqual([]);
   } finally { fixture.database.close(); await rm(directory, { recursive: true, force: true }); }
 });
 

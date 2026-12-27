@@ -6,7 +6,7 @@ import type { PublicationExportService } from "../services/publication-export-se
 import { PORTABLE_PROJECT_LIMITS } from "../services/publication-export-service.js";
 
 interface ProjectParams { projectId: string }
-interface FormatParams extends ProjectParams { format: "portable" | "markdown" | "static" | "standalone" | "twee" }
+interface FormatParams extends ProjectParams { format: "portable" | "markdown" | "static" | "compact" | "standalone" | "twee" }
 interface Query { inputArtifactVersionId?: string; mode?: "full-fidelity" | "privacy-redacted" }
 
 export function resolvePortableUploadLimit(configured?: number): number {
@@ -32,6 +32,7 @@ export function registerPublicationExportRoutes(
         const result = service.exportStudioPortable(projectId, mode); return send(reply, result.bytes, "application/zip", `cyoa-${mode}-project.zip`, result.manifest.projectFingerprint); }
       if (format === "markdown") { const result = service.exportMarkdown(projectId, input); return send(reply, strToU8(result.text), "text/markdown; charset=utf-8", "cyoa-manuscript.md", result.fingerprint); }
       if (format === "static") { const result = await service.exportStatic(projectId, input); return send(reply, result.bytes, "application/zip", "cyoa-native-static.zip", result.fingerprint); }
+      if (format === "compact") { const result = await service.exportCompact(projectId, input); return send(reply, result.bytes, "application/zip", "cyoa-native-compact.zip", result.fingerprint); }
       if (format === "standalone") { const result = await service.exportStandalone(projectId, input); return send(reply, strToU8(result.html), "text/html; charset=utf-8", "cyoa-standalone.html", result.fingerprint); }
       if (format === "twee") {
         const result = await service.exportTwee(projectId, input); const date = new Date("1980-01-01T00:00:00.000Z");

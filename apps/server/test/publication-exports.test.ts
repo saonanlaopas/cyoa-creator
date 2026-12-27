@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { inflateSync } from "node:zlib";
 import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,8 +7,8 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { strToU8, unzipSync, zipSync } from "fflate";
-import { NATIVE_PUBLICATION_PAYLOAD_ID, createNativePlayerConfig, nativeBundleFingerprint, stableFingerprint } from "@story-to-cyoa/runtime";
-import { ArtifactRepository, openDatabase, PortableProjectRepository, ProjectRepository, WorkflowRepository } from "@story-to-cyoa/persistence";
+import { CompactPublicationPayloadSchema, NATIVE_PUBLICATION_PAYLOAD_ID, createNativePlayerConfig, nativeBundleFingerprint, openCompactNativePublication, openNativePublication, stableFingerprint } from "@story-to-cyoa/runtime";
+import { ArtifactRepository, encodeAssetPng, openDatabase, PortableProjectRepository, ProjectRepository, WorkflowRepository } from "@story-to-cyoa/persistence";
 import {
   defaultCreativeDirection,
   defaultLongFormRoutePlan,
@@ -17,6 +18,7 @@ import {
 } from "@story-to-cyoa/pipeline";
 import { playerConfigInput, playerFixture } from "../../../packages/runtime/test/native-player-fixture.js";
 import { PublicationExportService } from "../src/services/publication-export-service.js";
+import { verifyCompactArchive } from "../src/services/compact-publication-export.js";
 import type { NativeCompilationService } from "../src/services/native-compilation-service.js";
 
 function service(database = openDatabase(), passageCount = 4, hostile = false) {
@@ -30,6 +32,65 @@ function service(database = openDatabase(), passageCount = 4, hostile = false) {
 }
 
 describe("Foundation 7C publication exports", () => {
+  it("packages referenced PNG bytes once across roles and restores the exact native identity", async () => {
+    const context = service();
+    try {
+      const { bundle } = context;
+      const pixels = Buffer.alloc(16 * 8 * 4, 123);
+      const image = encodeAssetPng(16, 8, pixels);
+      const asset = (id: string) => ({ id, altText: id, credit: `Credit for ${id}`, license: "Fixture",
+        dataUrl: `data:image/png;base64,${image.base64}` });
+      bundle.illustratedPresentation = { schemaId: "cyoa.illustrated-presentation", schemaVersion: 1,
+        assets: [asset("backdrop"), asset("portrait")], scenes: [{ passageId: "passage-0", background: "backdrop",
+          portraits: [{ character: "Watcher", expression: "Neutral", position: "left", image: "portrait" }], dialogue: [] }] };
+      bundle.world = { schemaId: "cyoa.native-world", schemaVersion: 1, initialMinutes: 1430, startLocationId: "station",
+        waitMinutes: [5], waitUntil: true, connections: [], actions: [], assets: [asset("map")],
+        locations: [{ id: "station", name: "Station", parentId: null, passageId: "passage-0", mapImage: "map", marker: null, hours: null }] };
+      bundle.initialState.world = { schemaVersion: 1, locationId: "station", minutes: 1430 };
+      bundle.bundleFingerprint = nativeBundleFingerprint(bundle);
+      const packageA = await context.service.exportCompact("ignored", "historical-input");
+      const packageB = await context.service.exportCompact("ignored", "historical-input");
+      expect(Buffer.from(packageA.bytes).equals(packageB.bytes)).toBe(true);
+      const archive = unzipSync(packageA.bytes);
+      expect(Object.keys(archive).sort()).toEqual(["assets/player.css", "assets/player.js", "index.html", "manifest.json"]);
+      const manifest = JSON.parse(Buffer.from(archive["manifest.json"]!).toString());
+      expect(manifest).toMatchObject({ format: "native-compact", publicationFingerprint: packageA.fingerprint,
+        bundleFingerprint: bundle.bundleFingerprint });
+      expect(Object.keys(manifest.artwork)).toEqual([image.sha256]);
+      const html = Buffer.from(archive["index.html"]!).toString();
+      const game = html.match(/id="cyoa-compact-game" type="application\/json" data-sha256="([a-f0-9]{64})">([^<]+)<\/script>/)!;
+      expect(createHash("sha256").update(game[2]!).digest("hex")).toBe(game[1]);
+      const payload = CompactPublicationPayloadSchema.parse(JSON.parse(game[2]!));
+      const encoded = JSON.parse(html.match(/id="cyoa-compact-artwork" type="application\/json">([^<]+)<\/script>/)![1]!);
+      let recoveries = 0;
+      const installed = await openCompactNativePublication(payload, async (sha, descriptor) => {
+        recoveries++;
+        const stored = Buffer.from(encoded[sha], "base64");
+        expect(createHash("sha256").update(stored).digest("hex")).toBe(descriptor.storedSha256);
+        const raw = descriptor.encoding === "deflate" ? inflateSync(stored) : stored;
+        expect(raw.equals(Buffer.from(image.base64, "base64"))).toBe(true);
+        return raw.toString("base64");
+      });
+      expect(recoveries).toBe(1);
+      expect(installed.world?.assets).toEqual(bundle.world.assets);
+      expect(installed.illustratedPresentation?.assets).toEqual(bundle.illustratedPresentation.assets);
+      const original = openNativePublication(bundle, JSON.parse(payload.config));
+      expect(installed.restore(original.save(original.start()))).toEqual(installed.start());
+
+      const oneAsset = JSON.parse(payload.bundle).world.assets[0];
+      const oversized = { ...payload, bundle: JSON.stringify({ world: { assets: Array.from({ length: 7 }, () => oneAsset) } }),
+        artwork: { [image.sha256]: { ...payload.artwork[image.sha256]!, bytes: 8_000_000 } } };
+      await expect(openCompactNativePublication(oversized, async () => { throw new Error("Unexpected allocation"); })).rejects.toThrow(/bundle byte limit/);
+
+      const expected = Object.fromEntries(Object.entries(archive).map(([name, value]) => [name, { bytes: value.byteLength,
+        sha256: createHash("sha256").update(value).digest("hex") }])) as Parameters<typeof verifyCompactArchive>[1];
+      const damaged = archive["assets/player.js"]!.slice(); damaged[0] = damaged[0]! ^ 1;
+      expect(() => verifyCompactArchive(zipSync({ ...archive, "assets/player.js": damaged }), expected)).toThrow(/read-back verification/);
+      const { "assets/player.css": _missing, ...rest } = archive;
+      expect(() => verifyCompactArchive(zipSync(rest), expected)).toThrow(/player.css/);
+    } finally { context.database.close(); }
+  });
+
   it("imports the frozen Unicode portable-project/v1 fixture without format guessing", () => {
     const path = fileURLToPath(new URL("./fixtures/portable-project-v1.cyoa.zip", import.meta.url));
     const bytes = new Uint8Array(readFileSync(path));

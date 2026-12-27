@@ -281,13 +281,13 @@ export function PublicationWorkspace({ projectId, playerStorage }: {
       <h2>Exports</h2>
       <p>Each publication captures the exact approved native bundle and current immutable player policy. Markdown is readable only; the portable project archive is the re-importable authoring format.</p>
       <div className="artifact-actions">
-        {(["portable", "markdown", "static", "standalone", "twee"] as const).map((format) => <a
+        {(["portable", "markdown", "compact", "static", "standalone", "twee"] as const).map((format) => <a
           key={format} className="button" aria-disabled={!readiness.ready && format !== "portable"}
           href={readiness.ready || format === "portable" ? publicationExportUrl(projectId, format, undefined, archiveMode) : undefined}
           download
-        >Export {format === "twee" ? "Twee 3 + SugarCube" : format}</a>)}
+        >Export {format === "twee" ? "Twee 3 + SugarCube" : format === "compact" ? "Compact ZIP" : format}</a>)}
       </div>
-      <p><small>Static ZIPs run from any ordinary subdirectory. Standalone HTML is playable from <code>file://</code>; if IndexedDB is unavailable, play continues with session-only saves. SugarCube saves are separate from native-player saves.</small></p>
+      <p><small>Extract a Compact ZIP completely and open <code>index.html</code> to play offline. Static ZIP is for web hosting. Standalone HTML opens directly as a single file. If IndexedDB is unavailable, progress lasts for the current page. SugarCube saves are separate from native-player saves.</small></p>
     </section>
 
     <section className="brief-section portable-import" aria-label="Portable project import">
@@ -326,6 +326,8 @@ export function PublicationWorkspace({ projectId, playerStorage }: {
           <span className="artifact-actions">
             <button disabled={busy} onClick={() => void launch(false, build.content.compilationInputArtifactVersionId)}>Play</button>
             <button disabled={busy} onClick={() => void launch(true, build.content.compilationInputArtifactVersionId)}>Debug</button>
+            <a className="button" href={publicationExportUrl(projectId, "compact", build.content.compilationInputArtifactVersionId)}
+              aria-label={`Export Compact ZIP for build v${build.version}`} download>Compact ZIP</a>
           </span>
         </header>
         <dl className="simulation-metadata">

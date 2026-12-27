@@ -1,3 +1,4 @@
+import { reconstructCompactPublication, type CompactPublicationPayload, type CompactArtworkEntry } from "./compact-publication.js";
 import { assertWorldActionAllowed, mandatoryEventStatus, revealProgressionEvents } from "./progression.js";
 import { z } from "zod";
 import { IllustratedPresentationSchema } from "./illustrated-scenes.js";
@@ -539,8 +540,16 @@ export function loadNativeGameFromPublicationJson(json: NativePublicationJson): 
   const { bundle, config } = "payload" in json
     ? JSON.parse(json.payload) as { bundle: unknown; config: unknown }
     : { bundle: JSON.parse(json.bundle) as unknown, config: JSON.parse(json.config) as unknown };
-  const validated = validateBundle(bundle, {}, { size: parsedPublicationBytes, fingerprint: parsedPublicationFingerprint });
-  return { game: loadValidatedGame(validated), config };
+  return { game: loadParsedPublicationBundle(bundle), config };
+}
+
+export async function loadCompactNativeGame(payload: CompactPublicationPayload, recover: (sha256: string, entry: CompactArtworkEntry) => Promise<string>) {
+  const { bundle, config } = await reconstructCompactPublication(payload, NATIVE_BUNDLE_LIMITS.maximumSerializedBytes, recover);
+  return { game: loadParsedPublicationBundle(bundle), config };
+}
+
+function loadParsedPublicationBundle(bundle: unknown) {
+  return loadValidatedGame(validateBundle(bundle, {}, { size: parsedPublicationBytes, fingerprint: parsedPublicationFingerprint }));
 }
 
 function loadValidatedGame(bundle: NativeGameBundle): LoadedNativeGame {

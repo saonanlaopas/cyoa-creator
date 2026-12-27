@@ -1,4 +1,4 @@
-function decodeBase64(value: string): Uint8Array<ArrayBuffer> {
+export function decodeBase64(value: string): Uint8Array<ArrayBuffer> {
   const bytes = Uint8Array as Uint8ArrayConstructor & {
     fromBase64?: (input: string) => Uint8Array<ArrayBuffer>;
   };

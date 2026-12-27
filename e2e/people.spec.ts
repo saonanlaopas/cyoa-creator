@@ -3,16 +3,16 @@ import { playerRail, useGameMenu, openPlayerWait, continuePlayerResult, showPlay
 import { expect, test, type Page } from "playwright/test";
 import { spawn } from "node:child_process";
 import { randomBytes, randomUUID, createHash } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createServer } from "node:http";
 import { unzipSync } from "fflate";
 import { completeConnectedTextGame } from "./helpers/connected-text-game.js";
 import { authoredWorld, townMap } from "./helpers/world.js";
 import { withAuthoredPeople } from "./helpers/people.js";
-import { imageMetadata } from "./helpers/image-assets.js";
+import { fixtureImage, imageMetadata } from "./helpers/image-assets.js";
 
 test("W3 authors weekly schedules, resolves mandatory priorities and plays presence overrides offline", async ({ page, browser, playwright }, info) => {
   test.setTimeout(240000);
@@ -105,7 +105,7 @@ test("W3 authors weekly schedules, resolves mandatory priorities and plays prese
         const bundle = JSON.parse(Buffer.from(Object.entries(files).find(([path]) => path.endsWith("game.json"))![1]).toString());
         expect(bundle.world.people.schemaId).toBe("cyoa.native-people"); expect(bundle.world.assets).toHaveLength(1);
         expect(JSON.stringify(bundle.world)).not.toMatch(/versionId|operationId|sourceName|sourceSha256|provenance/);
-        return { file, files, bundle };
+        return { file, files, bundle, build };
       };
       const chapters = await exportWorld("chapter-led"), config = createNativePlayerConfig({ gameId: chapters.bundle.gameId }, chapters.bundle), initial = createNativePlayerSession(chapters.bundle, config);
       const waited = actNativePlayerWorld(chapters.bundle, config, initial, { kind: "wait", minutes: 60 }).session;
@@ -116,12 +116,38 @@ test("W3 authors weekly schedules, resolves mandatory priorities and plays prese
       expect(JSON.stringify(presence)).not.toMatch(/schedules|overrides|1530|station|cafe/); expect(JSON.stringify(waited)).toBe(copy);
       expect(chapters.bundle.world.waitUntil).toBe(true);
       const free = structuredClone(world); delete free.waitUntil; free.progression!.chapters = []; free.progression!.initialChapterId = null; free.progression!.transitions = [];
+      const replacementBytes = fixtureImage(320, 240, true);
+      const replacementHash = createHash("sha256").update(replacementBytes).digest("hex");
+      await writeFile(join(directory, "district-replacement.png"), replacementBytes);
+      const replacement = await call("import_staged_asset", { projectId, operationId: randomUUID(), approved: true,
+        assetId: approved.assetId, expectedVersionId: approved.versionId, filename: "district-replacement.png",
+        sourceSha256: replacementHash, metadata: { ...imageMetadata, title: "Updated district map" } });
+      const replacementReview = await call("review_asset", { projectId, assetId: replacement.assetId, versionId: replacement.versionId });
+      const newer = await call("approve_asset", { projectId, operationId: randomUUID(), approved: true,
+        assetId: replacement.assetId, versionId: replacement.versionId, fingerprint: replacementReview.fingerprint });
+      free.locations.find(location => location.id === "town")!.mapImage = { assetId: newer.assetId, versionId: newer.versionId };
       free.progression!.events = free.progression!.events.filter((e) => e.id !== "crossing");
       free.people!.events = free.people!.events.filter((r) => r.eventId !== "crossing");
       free.people!.overrides = free.people!.overrides.filter((o) => o.id === "invitation").map((o) => ({ ...o, prerequisites: o.prerequisites.filter((c) => c.kind !== "chapter") }));
       const freeReview = await call("review_world", { projectId, world: free }); await call("apply_world", { projectId, world: free, fingerprint: freeReview.fingerprint, operationId: randomUUID(), approved: true });
       const chapterFree = await exportWorld("chapter-free");
       expect(chapterFree.bundle.world).not.toHaveProperty("waitUntil");
+      const oldExport = { projectId, buildVersionId: chapters.build.buildVersionId, format: "compact" };
+      await expect(call("export_game", oldExport)).rejects.toThrow(/historical/);
+      const compact = await call("export_game", { ...oldExport, allowHistorical: true });
+      expect(compact).toMatchObject({ historical: true, bundleFingerprint: chapters.bundle.bundleFingerprint, format: "compact" });
+      const compactResponse = await request.get(compact.downloadPath); await expect(compactResponse).toBeOK();
+      const compactFiles = unzipSync(await compactResponse.body());
+      const compactManifest = JSON.parse(Buffer.from(compactFiles["manifest.json"]!).toString());
+      expect(compactManifest.compilationInputArtifactVersionId).toBe(compact.inputVersionId);
+      const originalHash = createHash("sha256").update(Buffer.from(chapters.bundle.world.assets[0].dataUrl.split(",")[1], "base64")).digest("hex");
+      const currentHash = createHash("sha256").update(Buffer.from(chapterFree.bundle.world.assets[0].dataUrl.split(",")[1], "base64")).digest("hex");
+      expect(currentHash).not.toBe(originalHash);
+      expect(Object.keys(compactManifest.artwork)).toEqual([originalHash]);
+      const compactRoot = join(directory, "Étain · archived world");
+      for (const [path, bytes] of Object.entries(compactFiles)) {
+        const target = join(compactRoot, path); await mkdir(dirname(target), { recursive: true }); await writeFile(target, bytes);
+      }
       const backup = await request.post(`/api/projects/${projectId}/recovery/backups`); await expect(backup).toBeOK(); expect(backup.headers()["x-cyoa-backup-verification"]).toBe("verified");
       await new Promise<void>((resolve) => { child.once("exit", () => resolve()); child.kill("SIGTERM"); });
       const play = async (player: Page, surface: string, freeMode: boolean) => {
@@ -225,6 +251,14 @@ test("W3 authors weekly schedules, resolves mandatory priorities and plays prese
         try { await staticPage.goto(`http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : 0}/nested/index.html`); await play(staticPage, "static", mode === "free"); expect(staticRequests.filter(url => !url.startsWith(`http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : 0}/nested/`))).toEqual([]); }
         finally { await staticContext.close(); await new Promise<void>((resolve) => server.close(() => resolve())); }
       }
+      const compactContext = await browser.newContext({ timezoneId: "Asia/Jakarta", offline: true, hasTouch: true });
+      try {
+        const player = await compactContext.newPage(), requests: string[] = [];
+        player.on("request", request => requests.push(request.url()));
+        await player.goto(pathToFileURL(join(compactRoot, "index.html")).href);
+        await play(player, "compact-historical", false);
+        expect(requests.filter(url => /^(https?|wss?):/.test(url))).toEqual([]);
+      } finally { await compactContext.close(); }
     } finally { await request.dispose(); }
   } finally {
     if (child.exitCode === null) await new Promise<void>((resolve) => { child.once("exit", () => resolve()); child.kill("SIGTERM"); });
