@@ -297,9 +297,14 @@ describe("V1 restricted staging and portability", () => {
     const portable = new PortableProjectRepository(target), exports = new PublicationExportService(portable, undefined); exports.importPortable(archive.bytes);
     const restored = new AssetLibraryService(target), detail = restored.read(f.projectId, first.assetId);
     expect(detail).toEqual(f.service.read(f.projectId, first.assetId));
+    const approvedQuery = { projectId: f.projectId, approvedOnly: true, search: imageMetadata.title };
+    expect(await restored.call("list_assets", approvedQuery)).toEqual(await f.service.call("list_assets", approvedQuery));
     const copy = new ProjectRepository(target).duplicate(f.projectId, "Copied assets", validatePortableAuthoringProject, prepareStudioHistoryDuplicate);
     const copied = restored.read(copy.id, first.assetId); expect(copied.approved?.image.sha256).toBe(detail.approved?.image.sha256);
     expect(copied.selected.id).not.toBe(detail.selected.id);
+    expect(await restored.call("list_assets", { ...approvedQuery, projectId: copy.id })).toMatchObject({
+      total: 1, items: [{ assetId: first.assetId, versionId: copied.approved!.id }],
+    });
     new ProjectRepository(target).remove(f.projectId);
     expect(restored.file(copy.id, copied.selected.image.sha256).base64).toBe(f.service.file(f.projectId, detail.selected.image.sha256).base64);
     validatePortableAuthoringProject(target, copy.id); expect(exports.exportStudioPortable(copy.id, mode).bytes.length).toBeGreaterThan(0);
@@ -325,6 +330,8 @@ describe("V1 restricted staging and portability", () => {
     await new RecoveryService(target, targetPortable, new PublicationExportService(targetPortable, undefined)).restoreBackup(backup.bytes);
     const restored = new AssetLibraryService(target); expect(restored.read(f.projectId, candidate.assetId)).toEqual(f.service.read(f.projectId, candidate.assetId));
     expect(await restored.call("approve_asset", approval.input)).toEqual(approval.result);
+    const query = { projectId: f.projectId, approvedOnly: true };
+    expect(await restored.call("list_assets", query)).toEqual(await f.service.call("list_assets", query));
   });
   it("uses real SDK transport, denies unauthorized projects, and recovers staged import/approval retries after restart", async () => {
     const root = mkdtempSync(join(tmpdir(), "cyoa-assets-sdk-")), databasePath = join(root, "library.sqlite"), projectId = randomUUID(), token = "asset-test-auth-credential-00000000000000";

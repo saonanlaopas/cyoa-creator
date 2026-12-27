@@ -4,7 +4,7 @@ import type { IllustratedPresentation } from "@story-to-cyoa/runtime";
 import { loadPassagePlan, type PassagePlanState } from "../../api/passage-plan.js";
 import { assetPath, assetRequest, type AssetDetail } from "../../api/asset-library.js";
 import { IllustratedScene } from "../player/IllustratedScene.js";
-import { ArtworkPicker } from "./ArtworkPicker.js";
+import { ArtworkPicker, artworkResolution } from "./ArtworkPicker.js";
 import { SceneBatchWorkspace } from "./SceneBatchWorkspace.js";
 
 type Review = { fingerprint: string; previous: Scene | null; scene: Scene };
@@ -12,7 +12,7 @@ export function IllustratedScenesWorkspace({ projectId }: { projectId: string })
   const [batch, setBatch] = useState(false);
   const [passages, setPassages] = useState<PassagePlanState["passages"]>([]), [selected, setSelected] = useState("");
   const [scene, setScene] = useState<Scene | null>(null), [review, setReview] = useState<Review | null>(null), [consent, setConsent] = useState(false);
-  const [images, setImages] = useState<Record<string, AssetDetail["selected"]>>({});
+  const [images, setImages] = useState<Record<string, AssetDetail["selected"] | null>>({});
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null), [notice, setNotice] = useState("");
   const dirty = useRef(false);
   const sequence = useRef(0), operation = useRef<{ key: string; id: string } | null>(null);
@@ -24,7 +24,9 @@ export function IllustratedScenesWorkspace({ projectId }: { projectId: string })
     return () => { active = false; sequence.current++; };
   }, [projectId]);
   const load = async () => {
-    const n = ++sequence.current; setReview(null); setConsent(false); setScene(null); setError(null); setBusy(true);
+    const n = ++sequence.current;
+    setImages(old => Object.fromEntries(Object.entries(old).filter(([, value]) => value !== null)));
+    setReview(null); setConsent(false); setScene(null); setError(null); setBusy(true);
     try { const result = await call<{ scene: Scene; passageVersionId: string; stale: boolean }>("read_scene", { passageId: selected });
       if (n !== sequence.current) return;
       dirty.current = false;
@@ -39,16 +41,19 @@ export function IllustratedScenesWorkspace({ projectId }: { projectId: string })
     const refs = new Map(scenes.flatMap(value => [value.background, ...value.portraits.map(p => p.image)]
       .flatMap(ref => ref ? [[ref.versionId, ref] as const] : [])));
     const controller = new AbortController();
-    void Promise.all([...refs.values()].filter(ref => !images[ref.versionId]).map(async ref => {
-      const detail = await assetRequest<AssetDetail>(`${assetPath(projectId)}/${ref.assetId}?versionId=${encodeURIComponent(ref.versionId)}`, { signal: controller.signal });
-      return [ref.versionId, detail.selected] as const;
-    })).then(entries => { if (entries.length && !controller.signal.aborted) setImages(old => ({ ...old, ...Object.fromEntries(entries) })); })
-      .catch(error => { if (!controller.signal.aborted) setError(String(error)); });
+    void Promise.all([...refs.values()].filter(ref => images[ref.versionId] === undefined).map(async ref => {
+      try {
+        const detail = await assetRequest<AssetDetail>(`${assetPath(projectId)}/${ref.assetId}?versionId=${encodeURIComponent(ref.versionId)}`, { signal: controller.signal });
+        return [ref.versionId, detail.selected] as const;
+      } catch {
+        return [ref.versionId, null] as const;
+      }
+    })).then(entries => { if (entries.length && !controller.signal.aborted) setImages(old => ({ ...old, ...Object.fromEntries(entries) })); });
     return () => controller.abort();
   }, [projectId, scene, review, images]);
   const edit = (value: Scene) => { dirty.current = true; setScene(value); setReview(null); setConsent(false); operation.current = null; setNotice(""); };
   const presentation: IllustratedPresentation = { schemaId: "cyoa.illustrated-presentation", schemaVersion: 1,
-    assets: Object.values(images).map((a) => ({ id: a.id, dataUrl: a.image.url, ...a.content.metadata })),
+    assets: Object.values(images).filter((a): a is AssetDetail["selected"] => a !== null).map((a) => ({ id: a.id, dataUrl: a.image.url, ...a.content.metadata })),
     scenes: scene?.layout === "illustrated" ? [{ passageId: scene.passageId, background: scene.background?.versionId ?? null,
       portraits: scene.portraits.map((p) => ({ ...p, image: p.image.versionId })), dialogue: scene.dialogue }] : [],
   };
@@ -79,7 +84,7 @@ export function IllustratedScenesWorkspace({ projectId }: { projectId: string })
       <legend>{passages.find((p) => p.entityId === selected)?.content.title}</legend>
       <label>Layout<select value={scene.layout} onChange={(e) => edit({ ...scene, layout: e.target.value as Scene["layout"], ...(e.target.value === "text" ? { background: null, portraits: [], dialogue: [] } : {}) })}><option value="text">Text</option><option value="illustrated">Illustrated</option></select></label>
       {scene.layout === "illustrated" && <>
-        <ArtworkPicker projectId={projectId} label="Background / full-scene illustration" image={scene.background} resolved={scene.background ? images[scene.background.versionId] ?? null : null}
+        <ArtworkPicker projectId={projectId} label="Background / full-scene illustration" image={scene.background} resolved={scene.background ? artworkResolution(images, scene.background) : "loading"}
           onSelect={({ assetId, versionId }) => edit({ ...scene, background: { assetId, versionId } })}
           onClear={() => edit({ ...scene, background: null })} />
         <h3>Portraits</h3>
@@ -88,7 +93,7 @@ export function IllustratedScenesWorkspace({ projectId }: { projectId: string })
           <label>Expression {i + 1}<input maxLength={100} value={p.expression} onChange={(e) => edit({ ...scene, portraits: scene.portraits.map((v, j) => i === j ? { ...v, expression: e.target.value } : v) })} /></label>
           <button title={`Remove portrait ${i + 1}`} onClick={() => edit({ ...scene, portraits: scene.portraits.filter((_, j) => i !== j) })}>&times;</button>
           <label>Position {i + 1}<select value={p.position} onChange={(e) => edit({ ...scene, portraits: scene.portraits.map((v, j) => i === j ? { ...v, position: e.target.value as typeof p.position } : v) })}>{["left", "center", "right"].map((position) => <option key={position}>{position}</option>)}</select></label>
-          <ArtworkPicker projectId={projectId} label={`Portrait image ${i + 1}`} image={p.image} resolved={images[p.image.versionId] ?? null}
+          <ArtworkPicker projectId={projectId} label={`Portrait image ${i + 1}`} image={p.image} resolved={artworkResolution(images, p.image)}
             onSelect={({ assetId, versionId }) => edit({ ...scene, portraits: scene.portraits.map((v, j) => i === j ? { ...v, image: { assetId, versionId } } : v) })} />
         </div>)}
         {scene.portraits.length < 3 && <ArtworkPicker projectId={projectId} label="Add portrait" onSelect={({ assetId, versionId }) => {
@@ -118,7 +123,7 @@ export function IllustratedScenesWorkspace({ projectId }: { projectId: string })
   </section>;
 }
 
-function SceneSummary({ scene, images }: { scene: Scene; images: Record<string, AssetDetail["selected"]> }) {
+function SceneSummary({ scene, images }: { scene: Scene; images: Record<string, AssetDetail["selected"] | null> }) {
   return <div><dl>
     <dt>Layout</dt><dd>{scene.layout}</dd>
     <dt>Background / full-scene illustration</dt><dd>{scene.background ? images[scene.background.versionId]?.content.metadata.title ?? scene.background.versionId : "None"}</dd>

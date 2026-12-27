@@ -62,15 +62,15 @@ test("V1 imports through MCP, uploads/reviews/replaces in Creator and restores/d
         lostResponse = true; const response = await route.fetch(); expect(response.ok()).toBe(true); await route.abort("failed");
       });
       await page.getByRole("button", { name: "Save metadata candidate", exact: true }).click();
-      await expect(page.getByRole("status")).toContainText(/fetch|network/i);
+      await expect(page.getByRole("status", { name: "Asset activity" })).toContainText(/fetch|network/i);
       await page.getByRole("button", { name: "Save metadata candidate", exact: true }).click();
-      await expect(page.getByRole("status")).toContainText("Candidate saved");
+      await expect(page.getByRole("status", { name: "Asset activity" })).toContainText("Candidate saved");
       await page.unroute("**/assets/*/revise");
       await page.getByRole("button", { name: "Review candidate", exact: true }).click();
       await expect(page.getByText("Background / State: day-one", { exact: true }).last()).toBeVisible();
       await page.getByLabel("I reviewed this exact image and metadata.").check();
       await page.getByRole("button", { name: "Approve candidate", exact: true }).click();
-      await expect(page.getByRole("status")).toHaveText("Exact image candidate approved.");
+      await expect(page.getByRole("status", { name: "Asset activity" })).toHaveText("Exact image candidate approved.");
       const approved = await first.call("read_asset", { projectId, assetId: candidate.assetId });
       expect(approved.approved.content.metadata.tags).toEqual(["harbor", "coast"]); const originalHash = approved.approved.image.sha256;
       expect(approved.approved.content.metadata.designation).toEqual({ role: "background", stateKey: "day-one" });
@@ -86,7 +86,7 @@ test("V1 imports through MCP, uploads/reviews/replaces in Creator and restores/d
       await page.getByLabel("Title", { exact: true }).fill("Harbor sunset");
       await page.getByRole("textbox", { name: "Description", exact: true }).fill("A golden harbor sky, red signal tower and blue water.");
       await page.getByRole("button", { name: "Upload replacement candidate", exact: true }).click();
-      await expect(page.getByRole("status")).toContainText("Candidate saved");
+      await expect(page.getByRole("status", { name: "Asset activity" })).toContainText("Candidate saved");
       await expect(page.getByText("Candidate image / v4", { exact: true })).toBeVisible();
       await expect(page.getByText("Approved image / v3", { exact: true })).toBeVisible();
       await page.getByRole("heading", { name: "Harbor sunset", exact: true }).scrollIntoViewIfNeeded();
@@ -110,7 +110,7 @@ test("V1 imports through MCP, uploads/reviews/replaces in Creator and restores/d
       expect(createHash("sha256").update(await oldFile.body()).digest("hex")).toBe(originalHash);
       await page.getByRole("button", { name: "Refresh assets", exact: true }).click();
       await page.getByRole("button", { name: "Inspect usage", exact: true }).click();
-      await expect(page.getByRole("status")).toContainText("0 scene/map assignments; 7 immutable library versions");
+      await expect(page.getByRole("status", { name: "Asset activity" })).toContainText("0 scene/map assignments; 7 immutable library versions");
       await page.getByLabel("Replacement image", { exact: true }).setInputFiles({ name: "invalid.svg", mimeType: "image/svg+xml", buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>') });
       await expect(page.getByRole("region", { name: "Image import capacity" })).toContainText("image_static_png_jpeg_webp_required");
       await expect(page.getByRole("button", { name: "Upload replacement candidate", exact: true })).toBeDisabled();

@@ -50,7 +50,8 @@ export function ArtworkPagination({ catalogue, disabled }: { catalogue: ReturnTy
 }
 
 export function ArtworkCatalogueStatus({ catalogue }: { catalogue: ReturnType<typeof useArtworkCatalogue> }) {
-  if (catalogue.error) return <p role="alert">{catalogue.error} <button type="button" onClick={catalogue.refresh}>Restart asset search</button></p>;
+  if (catalogue.error) return <p role="alert">{catalogue.error.startsWith("image_catalogue_cursor_stale")
+    ? "The artwork catalogue changed. Start again from the first page." : catalogue.error} <button type="button" onClick={catalogue.refresh}>Restart asset search</button></p>;
   if (!catalogue.page) return <p role="status">Loading assets…</p>;
   if (!catalogue.page.items.length) return <p>No assets found.</p>;
   return null;
@@ -91,7 +92,14 @@ export function ArtworkBindingSelect({ base, kind, label, value, onChange }: { b
   </div>;
 }
 
-export function ExactArtworkLabel({ projectId, image, resolved }: { projectId: string; image: ArtworkReference; resolved?: AssetVersion | null }) {
+type ArtworkResolution = AssetVersion | "loading" | "unavailable";
+
+export function artworkResolution(images: Record<string, AssetVersion | null>, image: ArtworkReference): ArtworkResolution {
+  const version = images[image.versionId];
+  return version === null ? "unavailable" : version ?? "loading";
+}
+
+export function ExactArtworkLabel({ projectId, image, resolved }: { projectId: string; image: ArtworkReference; resolved?: ArtworkResolution }) {
   const [detail, setDetail] = useState<{ request: string; version?: AssetVersion }>();
   const request = `${assetPath(projectId)}/${image.assetId}?versionId=${encodeURIComponent(image.versionId)}`;
   const load = resolved === undefined;
@@ -103,12 +111,25 @@ export function ExactArtworkLabel({ projectId, image, resolved }: { projectId: s
       .catch(() => { if (!controller.signal.aborted) setDetail({ request }); });
     return () => controller.abort();
   }, [load, request]);
-  const version = resolved ?? (detail?.request === request ? detail.version : undefined);
+  const current = detail?.request === request ? detail.version ?? "unavailable" : "loading";
+  const status = resolved ?? current;
+  const version = typeof status === "object" ? status : undefined;
   return <span className="artwork-exact">
     {version?.thumbnail && <img src={version.thumbnail.url} loading="lazy" width="56" height="44" alt={version.content.metadata.altText} />}
-    <span>{version ? version.content.metadata.title : detail?.request === request ? "Pinned artwork unavailable" : "Loading pinned artwork…"}
+    <span>{version ? version.content.metadata.title : status === "unavailable" ? "Pinned artwork unavailable" : "Loading pinned artwork…"}
       <small>{version ? `v${version.version} · ` : ""}{image.versionId}</small></span>
   </span>;
+}
+
+function describeArtwork(asset: AssetSummary) {
+  const d = asset.metadata.designation;
+  return [
+    d ? artworkRoles[d.role] : "Unclassified",
+    d && "expressionKey" in d ? d.expressionKey : undefined,
+    d && "stateKey" in d ? d.stateKey : undefined,
+    asset.version ? `v${asset.version}` : undefined,
+    asset.versionId.slice(0, 8),
+  ].filter(Boolean).join(" · ");
 }
 
 function ArtworkChoices({ projectId, onSelect, defaultEligible }: { projectId: string;
@@ -134,7 +155,7 @@ function ArtworkChoices({ projectId, onSelect, defaultEligible }: { projectId: s
     <ul className="artwork-choices">{visible.map(asset => <li key={asset.versionId}>
       <button type="button" onClick={() => onSelect(asset)}>
         <img src={asset.thumbnailUrl} alt="" width="56" height="44" loading="lazy" />
-        <span>{asset.metadata.title}<small>{asset.metadata.designation ? artworkRoles[asset.metadata.designation.role] : "Unclassified"}</small></span>
+        <span>{asset.metadata.title}<small>{describeArtwork(asset)}</small></span>
       </button>
     </li>)}</ul>
     <ArtworkPagination catalogue={catalogue} />
@@ -144,7 +165,7 @@ function ArtworkChoices({ projectId, onSelect, defaultEligible }: { projectId: s
 export const validArtworkVariant = (value: string) => /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,59}$/.test(value) ? value : undefined;
 
 export function ArtworkPicker({ projectId, label, image, resolved, onSelect, onClear, defaultEligible }: {
-  projectId: string; label: string; image?: ArtworkReference | null; resolved?: AssetVersion | null; onSelect: (asset: AssetSummary) => void;
+  projectId: string; label: string; image?: ArtworkReference | null; resolved?: ArtworkResolution; onSelect: (asset: AssetSummary) => void;
   onClear?: () => void; defaultEligible?: boolean;
 }) {
   const [open, setOpen] = useState(false);

@@ -12,6 +12,12 @@ An upload creates an unapproved candidate and rechecks capacity before writing. 
 
 **History** inspects prior metadata and full image bytes, with bounded pagination. Historical views cannot overwrite newer work. **Return to current version** and **Refresh assets** recover after external edits or stale-version conflicts. **Inspect usage** reports library version references separately from scene and World map assignments. It does not infer usage from prose.
 
+### Selecting artwork
+
+In Illustrated scenes, Scene defaults or World, open the artwork picker and search approved artwork. Use the role and binding filters to narrow the results. Defaults show designated backgrounds and portraits with the required current bindings. A batch searches among saved defaults and shows the exact pins in its review.
+
+Pick an image to edit the proposed assignment. Review it and explicitly Apply to write it to the project. Cancel or press Escape to close the picker. An existing pin shows its saved title, thumbnail and exact version, including when later approvals are available for the same logical asset.
+
 ### Designations
 
 Add an optional designation to an upload or metadata revision. Existing images can stay unclassified. Use searchable tags alongside designations for free-form grouping.
@@ -22,7 +28,7 @@ Add an optional designation to an upload or metadata revision. Existing images c
 | `portrait` | Story Bible `characterId`, authored `expressionKey` |
 | `reference-sheet` | Story Bible `characterId`, World `locationId` |
 
-For example, `metadata.designation: { "role": "portrait", "characterId": "character-protagonist", "expressionKey": "concerned" }`. Keys are case-sensitive, start with an ASCII letter or digit, and may contain letters, digits, underscores or hyphens (60 characters maximum). Variant keys are labels, not live state conditions. Use **Approved versions only** and the role or binding filters in Creator to search retained approvals rather than pending metadata.
+For example, `metadata.designation: { "role": "portrait", "characterId": "character-protagonist", "expressionKey": "concerned" }`. Keys are case-sensitive, start with an ASCII letter or digit, and may contain letters, digits, underscores or hyphens (60 characters maximum). Variant keys are labels, not live state conditions. Use **Approved versions only** with role, status, character, location, expression or state filters. Search matches titles, descriptions and tags, with Unicode case folding for letters. Next and Previous browse one bounded page at a time.
 
 Review and approve a designated candidate as usual. If a bound character or location is later removed, reads flag the missing target. Revise the asset and clear that binding, choose another canonical record, or select **Unclassified**; then review and approve the new candidate. MCP clients clear the designation by omitting `metadata.designation` from the complete replacement metadata, or clear one binding by omitting its field. Stale candidates may still be rejected after review. Historical approvals, backups, and exact scene/map references remain intact. A designation never assigns artwork or establishes a default. To set one explicitly, use [Defaults and reviewed batches](illustrated-scenes.md#defaults-and-reviewed-batches).
 
@@ -41,10 +47,10 @@ These are the Asset Library tools. For current project capabilities, use authent
 
 | Tool | Boundary |
 | --- | --- |
-| `list_assets` | Title/description/tag search; 25 compact summaries per page. The `capacity` summary is project-wide, independent of filtering. Optional `role`, `characterId`, `locationId`, `expressionKey`, `stateKey` and `approvedOnly` filters; full metadata in `read_asset`. Filters compare the listed version; approved-only lists the latest approved version per asset, even if another version is pending. |
+| `list_assets` | Title/description/tag search with 25 compact summaries per page. Follow `nextCursor` with the same project, search and filters. Combine `status`, `role`, `characterId`, `locationId`, `expressionKey` and `stateKey`. With `approvedOnly: true`, filters apply to the latest approval for each asset. `defaultEligible: true` requires the designation and live bindings used by scene defaults. Capacity remains project-wide. |
 | `list_asset_bindings` | Current canonical IDs/names; `kind: "character"` or `"location"`, optional search, 50 per page. |
-| `read_asset` | Exact image/metadata/provenance and retained approval; 20 history records per page. For assignment, use `review_scene` then `apply_scene`. |
-| `asset_usage` | Exact library references, 25 per page, and actual assignment count |
+| `read_asset` | Exact version metadata, provenance and image URLs, with 20 history records per page. Pass the recorded `versionId` when inspecting a pin. For assignment, use `review_scene` then `apply_scene`. |
+| `asset_usage` | Exact library references and current scene, map and default assignments with their pinned version IDs. Pages contain up to 25 from each collection. Pass `versionId` to find assignments that use one historical version. |
 | `list_staged_assets` | Regular image basenames, byte counts and SHA-256 only; no arbitrary paths |
 | `inspect_staged_asset_capacity` | Read-only check of one exact `filename` and `sourceSha256`. Returns normalized image and thumbnail bytes, deduplicated additional bytes, project usage, limit, remaining bytes and shortfall. A check does not reserve space or authorize import. |
 | `import_staged_asset` | Exact staged basename/digest to unapproved candidate; explicit consent and operation UUID |
@@ -52,6 +58,8 @@ These are the Asset Library tools. For current project capabilities, use authent
 | `review_asset` | Exact current candidate, retained approval, warnings/usage and locally calculated fingerprint |
 | `approve_asset` | Explicit consent to exact candidate and review fingerprint |
 | `reject_asset` | Explicit rejection of exact candidate and review fingerprint; prior approval retained |
+
+To browse beyond the legacy offset range, pass the opaque `nextCursor` returned by `list_assets` as `cursor`; omit `offset` on continuation. Results are ordered by listed-version creation time (newest first) and then version ID. A committed catalogue or binding change in that project invalidates existing cursors. A stale cursor returns `image_catalogue_cursor_stale`; restart without a cursor. Cursors with modified contents, or from another project or filter set, return `image_catalogue_cursor_invalid`. Authenticated clients can continue across a server restart when the catalogue revision is the same.
 
 Discover a staged file, then import it using its exact `sourceSha256`:
 
@@ -83,7 +91,7 @@ Reuse identical arguments and the same operation UUID after a lost response. Com
 
 Image data is normalized through Sharp to oriented sRGB RGBA pixels and encoded as canonical PNG through PNGJS. Source EXIF and unknown PNG metadata chunks are not retained. Provenance retains the source basename, original SHA-256, detected MIME type and import kind, with zero provider calls. The stored content SHA-256 identifies normalized bytes, not the original uploaded encoding.
 
-Images and thumbnails are content-addressed immutable `cyoa.image-file` v1 objects in SQLite's existing artifact storage. Base64 encoding keeps material inside the existing strictly validated portable-row format. A project stores identical bytes once; metadata/approval versions reference hashes without duplicating those bytes. No filesystem sidecar, machine path, new table or SQLite migration is required.
+Images and thumbnails are content-addressed immutable `cyoa.image-file` v1 objects in SQLite's existing artifact storage. Base64 encoding keeps material inside the existing strictly validated portable-row format. A project stores identical bytes once; metadata/approval versions reference hashes without duplicating those bytes. SQLite schema 23 builds a compact discovery index from these authoritative records. SQLite triggers maintain it in the same transaction as canonical changes. Portable archives contain canonical data. The receiving database rebuilds its own index as it restores or duplicates that data.
 
 `cyoa.image-asset` v1 records retain candidate/approved/rejected history, exact previous versions and reviewed-candidate bindings. Generic artifact restore cannot promote an old image approval. Direct persistence writes, archive import and duplication validate the lifecycle chain, project ownership, file references, dimensions and canonical bytes. PNG integrity validation checks hashes, CRCs and bounded dimensions before decoding; imported material cannot merely claim a new hash for invalid bytes.
 

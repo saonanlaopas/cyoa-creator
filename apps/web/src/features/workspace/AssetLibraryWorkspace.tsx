@@ -87,7 +87,7 @@ export function AssetLibraryWorkspace({ projectId }: { projectId: string }) {
       sequence.current++; setDetail(null); setSelectedId(null); setUploadingNew(true); setMetadata(emptyMetadata); setTagsText(""); setFile(null); setReview(null); setConsent(false); setMessage("");
       if (fileInput.current) fileInput.current.value = "";
     }} disabled={busy}>New asset</button></div></header>
-    {message && <p role="status">{message}</p>}
+    {message && <p role="status" aria-label="Asset activity">{message}</p>}
     <div className="asset-library-layout">
       <section className="asset-catalogue" aria-label="Asset catalogue">
         <label>Search assets<input type="search" maxLength={200} disabled={busy} value={search} onChange={e => setSearch(e.target.value)} /></label>

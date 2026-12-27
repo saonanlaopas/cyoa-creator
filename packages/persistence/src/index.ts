@@ -35,6 +35,7 @@ export * from "./source-material.js";
 export * from "./image-asset-validation.js";
 export * from "./scene-defaults-validation.js";
 export * from "./image-asset-repository.js";
+export { artworkReadSnapshot } from "./artwork-catalogue.js";
 export { rebuildArtworkIndex } from "./artwork-index.js";
 export { remapStudioValue } from "./studio-duplication.js";
 export { redactFoundationBootstrapRows, unavailableConversationEvidence } from "./foundation-bootstrap-portability.js";

@@ -59,9 +59,11 @@ const tables = [
   "artwork_versions", "artwork_files", "artwork_bindings", "artwork_assignments", "artwork_catalogue_state", "artwork_cursor_key",
 ];
 const triggers = ["artwork_index_insert", "artwork_index_update", "artwork_index_delete"];
+const indexes = ["artwork_versions_history", "artwork_approved_history", "artwork_versions_order", "artwork_versions_role",
+  "artwork_versions_character", "artwork_versions_location", "artwork_binding_owner", "artwork_binding_lookup", "artwork_assignment_lookup"];
 
 export function artworkIndexInstalled(database: StoryDatabase): boolean {
-  const objects = [...tables, ...triggers, "artwork_assignment_source"];
+  const objects = [...tables, ...triggers, ...indexes, "artwork_assignment_source"];
   const found = database.prepare(`SELECT COUNT(*) count FROM sqlite_schema WHERE name IN (${objects.map(() => "?").join(",")})`)
     .get(...objects) as { count: number };
   return found.count === objects.length && Boolean(database.prepare("SELECT 1 FROM artwork_cursor_key WHERE id=1").get());
@@ -161,7 +163,7 @@ export function rebuildArtworkIndex(database: StoryDatabase): void {
     rebuildArtworkIndexInTransaction(database);
     database.exec("COMMIT");
   } catch (error) {
-    database.exec("ROLLBACK");
+    try { database.exec("ROLLBACK"); } catch { /* Preserve the rebuilding error. */ }
     throw error;
   }
 }

@@ -18,7 +18,7 @@ export function registerArtworkSearch(database: StoryDatabase) {
 
 type Cursor = { scope: string; revision: string; date: string; id: string; offset: number };
 type CatalogueRow = {
-  id: string; created_at: string; asset_id: string; status: ImageAsset["status"]; title: string;
+  id: string; version: number; created_at: string; asset_id: string; status: ImageAsset["status"]; title: string;
   designation: string | null; thumbnail_hash: string; approved_id: string | null;
 };
 
@@ -44,6 +44,13 @@ function decodeCursor(key: string, value: string, scope: string, revision: strin
   if (cursor.scope !== scope) throw new Error("image_catalogue_cursor_invalid");
   if (cursor.revision !== revision) throw new Error("image_catalogue_cursor_stale: restart from the first page");
   return cursor;
+}
+
+// A savepoint can be used by both read-only calls and reads inside an existing write transaction.
+export function artworkReadSnapshot<T>(database: StoryDatabase, read: () => T): T {
+  database.exec("SAVEPOINT artwork_read");
+  try { return read(); }
+  finally { database.exec("RELEASE SAVEPOINT artwork_read"); }
 }
 
 export function listArtwork(database: StoryDatabase, projectId: string, search: string, legacyOffset: number,
@@ -72,13 +79,12 @@ export function listArtwork(database: StoryDatabase, projectId: string, search: 
     ${active.map(({ column }) => `AND a.${column}=?`).join(" ")}`;
   const args = [projectId, ...(query ? [query] : []), ...active.map(({ value }) => value)];
   // Keep the revision, count and rows from one SQLite snapshot, including with another writer.
-  database.exec("SAVEPOINT artwork_catalogue_read");
-  try {
+  return artworkReadSnapshot(database, () => {
     const revision = (database.prepare("SELECT revision FROM artwork_catalogue_state WHERE project_id=?").get(projectId) as { revision: string } | undefined)?.revision ?? "";
     const key = signingKey(database);
     const after = cursor ? decodeCursor(key, cursor, scope, revision) : undefined;
     const { total } = database.prepare(`SELECT COUNT(*) total FROM artwork_versions a WHERE ${where}`).get(...args) as { total: number };
-    const rows = database.prepare(`SELECT a.id,a.created_at,a.asset_id,a.status,a.title,a.designation,a.thumbnail_hash,
+    const rows = database.prepare(`SELECT a.id,a.version,a.created_at,a.asset_id,a.status,a.title,a.designation,a.thumbnail_hash,
         ${approved ? "a.id" : `(SELECT v.id FROM artwork_versions v WHERE v.project_id=a.project_id AND v.asset_id=a.asset_id
           AND v.status='approved' ORDER BY v.version DESC LIMIT 1)`} approved_id
       FROM artwork_versions a WHERE ${where}
@@ -86,7 +92,7 @@ export function listArtwork(database: StoryDatabase, projectId: string, search: 
       ORDER BY a.created_at DESC,a.id LIMIT ? ${after ? "" : "OFFSET ?"}`)
       .all(...args, ...(after ? [after.date, after.date, after.id, pageSize + 1] : [pageSize + 1, legacyOffset])) as CatalogueRow[];
     const items = rows.slice(0, pageSize).map(row => ({
-      assetId: row.asset_id, versionId: row.id, status: row.status, title: row.title,
+      assetId: row.asset_id, versionId: row.id, version: row.version, status: row.status, title: row.title,
       designation: row.designation ? JSON.parse(row.designation) as ImageDesignation : undefined,
       thumbnailHash: row.thumbnail_hash, approvedVersionId: row.approved_id,
     }));
@@ -95,7 +101,5 @@ export function listArtwork(database: StoryDatabase, projectId: string, search: 
     const nextCursor = last && rows.length > pageSize
       ? encodeCursor(key, { scope, revision, date: last.created_at, id: last.id, offset: offset + pageSize }) : null;
     return { total, offset, items, nextCursor };
-  } finally {
-    database.exec("RELEASE SAVEPOINT artwork_catalogue_read");
-  }
+  });
 }

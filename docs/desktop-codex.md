@@ -52,7 +52,7 @@ For the desktop GUI, fully quit the app first, then use the same Node launcher w
 
 Exact GUI setup varies by installed client/OS and is not verified in Cloud. The local CLI command above is the reproducible reference setup. If the GUI cannot resolve the variable, stop at that connection failure and report it; do not bypass bearer authentication. See [official Codex MCP configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli) for project trust, bearer environment settings and client restart.
 
-`codex mcp get cyoa_creator` from the trusted workspace can check loaded configuration. This does **not** prove the conversation can call tools. Check the client's MCP status/tool list (`/mcp` where supported), then perform the native calls below. A freshly edited config file does not inject tools into an existing Cloud conversation.
+`codex mcp get cyoa_creator` from the trusted workspace can check loaded configuration. This does **not** prove the conversation can call tools. Check the client's MCP status/tool list (`/mcp` where supported), then perform the native calls below. A freshly edited config file does not inject tools into an existing Cloud conversation. For artwork discovery, use `list_assets` with the same filters and each returned `nextCursor`. Use `read_asset` with a pinned `versionId` when inspecting a scene or map. The existing [tool allowlist](examples/codex-local-mcp.toml) includes both tools.
 
 ## Desktop connection smoke test (pending)
 

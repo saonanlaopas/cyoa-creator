@@ -97,7 +97,7 @@ function seed(databasePath: string) {
       for (let version = 1; version <= 4; version++) {
         // Many ties in ordering and labels, including titles in more than one script.
         const createdAt = date(Math.floor(i / 4), version);
-        const status = version % 2 ? "candidate" : version === 4 && i % 6 === 1 && i !== artCount - 1 ? "rejected" : "approved";
+        const status = version % 2 || version === 4 && i % 6 === 2 ? "candidate" : version === 4 && i % 6 === 1 ? "rejected" : "approved";
         const versionId = i === 0 && version === 2 ? historical.versionId : i === artCount - 1 && version === 4 ? late.versionId : randomUUID();
         const { file, thumbnail } = files[(i + (version >= 3 ? 1 : 0)) % files.length]!;
         let content: ImageAsset;
@@ -154,20 +154,14 @@ async function pinArtwork(service: Service) {
 
 async function browserChecks(service: Service) {
   const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    const navigate = async (stage: string) => {
-      await page.goto(service.url);
-      await page.evaluate(({ projectId, stage }) => {
-        localStorage.setItem("story-to-cyoa.long-form-project-id", projectId);
-        localStorage.setItem("story-to-cyoa.long-form-stage", stage);
-      }, { projectId, stage });
-      const started = performance.now();
-      await page.goto(`${service.url}/#long-form`);
-      await page.reload();
-      return started;
-    };
-    const start = await navigate("assets");
+    await page.addInitScript(id => {
+      localStorage.setItem("story-to-cyoa.long-form-project-id", id);
+      localStorage.setItem("story-to-cyoa.long-form-stage", "assets");
+    }, projectId);
+    const start = performance.now();
+    await page.goto(`${service.url}/#long-form`);
     const catalogue = page.getByRole("region", { name: "Asset catalogue", exact: true });
     await catalogue.getByRole("button", { name: "Next assets" }).waitFor();
     await catalogue.getByRole("button", { name: /approved image retained/ }).first().waitFor();
@@ -200,7 +194,7 @@ async function browserChecks(service: Service) {
     assert.equal(await catalogue.getByRole("button", { name: /Identical study/ }).count(), 0);
     await capture(page, "desktop-catalogue", 1280, 900, "Asset catalogue");
 
-    await navigate("world");
+    await page.getByRole("button", { name: "Locations and time", exact: true }).click();
     const map = page.getByRole("group", { name: "Map artwork 1", exact: true });
     await map.getByText("Original harbor artwork", { exact: false }).waitFor();
     await map.getByRole("button", { name: "Map artwork 1" }).click();
@@ -225,7 +219,21 @@ async function browserChecks(service: Service) {
     await page.getByText("World applied. Existing builds are unchanged.").waitFor();
     assert.deepEqual((await service.call("read_world", { projectId })).world.locations[0].mapImage, late);
     assert.deepEqual((await service.call("read_scene", { projectId, passageId })).scene.background, historical);
+    await page.getByRole("button", { name: "Illustrated scenes", exact: true }).click();
+    const scene = page.getByRole("region", { name: "Illustrated scenes" });
+    await scene.getByRole("combobox", { name: "Passage", exact: true }).selectOption(passageId);
+    const background = scene.getByRole("group", { name: "Background / full-scene illustration", exact: true });
+    await background.getByText("Original harbor artwork", { exact: false }).waitFor();
+    await background.getByRole("button", { name: "Background / full-scene illustration", exact: true }).click();
+    await background.getByRole("searchbox", { name: "Search approved artwork" }).fill("Replacement harbor artwork");
+    await background.getByRole("button", { name: /Replacement harbor artwork/ }).waitFor();
+    await background.getByRole("button", { name: "Cancel artwork selection" }).click();
+    await background.getByText(historical.versionId, { exact: false }).waitFor();
+    assert.deepEqual((await service.call("read_scene", { projectId, passageId })).scene.background, historical);
     return { initialBrowserMs, searchBrowserMs, browser: browser.version() };
+  } catch (error) {
+    await page.screenshot({ path: join(output, "browser-failure.png") }).catch(() => {});
+    throw error;
   } finally {
     await browser.close();
   }
@@ -234,7 +242,7 @@ async function browserChecks(service: Service) {
 async function capture(page: Page, name: string, width: number, height: number, label: string) {
   await page.setViewportSize({ width, height });
   const region = page.getByLabel(label, { exact: true });
-  await region.scrollIntoViewIfNeeded();
+  await region.evaluate(element => window.scrollBy(0, element.getBoundingClientRect().top - 96));
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.screenshot({ path: join(output, name + ".png") });
 }
@@ -333,18 +341,25 @@ async function run() {
     database.close();
     await assert.rejects(after.call("list_assets", { ...filter, cursor: mcpFirstCursor }), /cursor_stale/);
     assert.equal((await assetPage(after, sharedQuery)).total, artCount);
+    await after.close();
+    const interruptedIndex = new DatabaseSync(indexedPath);
+    interruptedIndex.exec("DROP TRIGGER artwork_index_insert");
+    interruptedIndex.close();
+    after = await connect(buildApp, indexedPath);
+    assert.equal((await assetPage(after, sharedQuery)).total, artCount);
+    assert.equal((await after.call("read_asset", { projectId, ...historical })).selected.id, historical.versionId);
 
-    const browser = await browserChecks(after);
     const report = {
       fixture: { logicalAssets: artCount, lifecycleVersions: artCount * 4, canonicalAndThumbnailFiles: canonicalFiles * 2, retainedBytes,
         baselineDatabaseBytes: statSync(originalPath).size, indexedDatabaseBytes: statSync(indexedPath).size },
       machine: { node: process.version, cpus: cpus().length, cpuModel: cpus()[0]?.model, memoryBytes: totalmem() },
       serviceMs: { baseline, indexed, migrationMs },
       memoryBytes: { startRss: memoryBefore.rss, afterBaselineRss: baselineRss, afterIndexedRss: indexedRss },
-      browser,
     };
     writeFileSync(join(output, "measurements.json"), JSON.stringify(report, null, 2));
-    console.log(JSON.stringify({ ...report, serviceMs: {
+    const browser = await browserChecks(after);
+    writeFileSync(join(output, "measurements.json"), JSON.stringify({ ...report, browser }, null, 2));
+    console.log(JSON.stringify({ ...report, browser, serviceMs: {
       baseline: Object.fromEntries(Object.entries(baseline).map(([name, { p95 }]) => [name, p95])),
       indexed: Object.fromEntries(Object.entries(indexed).map(([name, { p95 }]) => [name, p95])), migrationMs,
     } }, null, 2));

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { PNG } from "pngjs";
 import { IMAGE_ASSET_LIMITS, ImageAssetSchema, ImageFileSchema, sourceCanonicalJson, type ImageDesignation, type ImageFile, type RetainedArtworkCapacity } from "@story-to-cyoa/domain";
-import { foldArtworkSearch, registerArtworkSearch } from "./artwork-catalogue.js";
+import { artworkReadSnapshot, foldArtworkSearch, registerArtworkSearch } from "./artwork-catalogue.js";
 import type { StoryDatabase } from "./database.js";
 
 export const imageSha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
@@ -21,9 +21,11 @@ export function imageBindingPage(database: StoryDatabase, projectId: string, kin
   const query = foldArtworkSearch(search);
   const where = currentBindings + (query ? " AND (instr(artwork_fold(binding_id),?)>0 OR instr(artwork_fold(name),?)>0)" : "");
   const args = [projectId, kind, projectId, kind === "character" ? "bible" : "world-definition", ...(query ? [query, query] : [])];
-  const { total } = database.prepare(`SELECT COUNT(*) total ${where}`).get(...args) as { total: number };
-  const items = database.prepare(`SELECT binding_id id,name ${where} ORDER BY name COLLATE NOCASE,binding_id LIMIT 50 OFFSET ?`).all(...args, offset) as Binding[];
-  return { kind, total, offset, items };
+  return artworkReadSnapshot(database, () => {
+    const { total } = database.prepare(`SELECT COUNT(*) total ${where}`).get(...args) as { total: number };
+    const items = database.prepare(`SELECT binding_id id,name ${where} ORDER BY name COLLATE NOCASE,binding_id LIMIT 50 OFFSET ?`).all(...args, offset) as Binding[];
+    return { kind, total, offset, items };
+  });
 }
 export function imageBindingStatus(designation: ImageDesignation, options: Record<"character" | "location", ReadonlyMap<string, string>>) {
   const characterId = "characterId" in designation ? designation.characterId : undefined;
