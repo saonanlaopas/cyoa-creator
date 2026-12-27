@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { SCENE_BATCH_LIMIT, sceneDefaultKey, type IllustratedScene, type SceneBatchSelection, type SceneDefaultSlot } from "@story-to-cyoa/domain";
 import type { PassagePlanState } from "../../api/passage-plan.js";
-import { assetPath, assetRequest, type AssetList } from "../../api/asset-library.js";
+import { assetRequest, type AssetSummary } from "../../api/asset-library.js";
+import { ArtworkPicker, ExactArtworkLabel } from "./ArtworkPicker.js";
 import "./scene-batch.css";
 
 type Image = NonNullable<IllustratedScene["background"]>;
@@ -10,11 +11,21 @@ type Change = { slot: SceneDefaultSlot; image: Image | null };
 type ReviewedScene = Omit<IllustratedScene, "dialogue"> & { dialogueLineCount: number };
 type BatchRow = { passageId: string; before: ReviewedScene | null; after: ReviewedScene | null; reasons: string[]; unresolved: string[]; changed: boolean };
 const positions = ["left", "center", "right"] as const;
+function defaultSlot(asset: AssetSummary): SceneDefaultSlot | null {
+  const designation = asset.metadata.designation;
+  if (asset.bindingStale) return null;
+  if (designation?.role === "background" && designation.locationId) return { kind: "background", locationId: designation.locationId };
+  if (designation?.role === "portrait" && designation.characterId && designation.expressionKey) {
+    return { kind: "portrait", characterId: designation.characterId, expressionKey: designation.expressionKey };
+  }
+  return null;
+}
 
 export function SceneBatchWorkspace({ projectId, passages, onApply }: { projectId: string; passages: PassagePlanState["passages"]; onApply: () => void }) {
-  const [entries, setEntries] = useState<Entry[]>([]), [assets, setAssets] = useState<AssetList["items"]>([]);
-  const [assetVersion, setAssetVersion] = useState(""), [passageId, setPassageId] = useState("");
+  const [entries, setEntries] = useState<Entry[]>([]);
+  const [choice, setChoice] = useState<{ slot: SceneDefaultSlot; image: Image } | null>(null), [passageId, setPassageId] = useState("");
   const [selection, setSelection] = useState<SceneBatchSelection>([]);
+  const [defaultSearch, setDefaultSearch] = useState("");
   const [defaultReview, setDefaultReview] = useState<{ change: Change; previous: Entry | null; fingerprint: string } | null>(null);
   const [batchReview, setBatchReview] = useState<{ fingerprint: string; ready: boolean; passages: BatchRow[] } | null>(null);
   const [consent, setConsent] = useState(false), [busy, setBusy] = useState(false), [message, setMessage] = useState("");
@@ -23,11 +34,8 @@ export function SceneBatchWorkspace({ projectId, passages, onApply }: { projectI
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input),
   });
   const refresh = async () => {
-    const base = assetPath(projectId);
-    const get = (offset: number) => assetRequest<AssetList>(`${base}?approvedOnly=true&offset=${offset}`);
-    const [{ entries }, first] = await Promise.all([call<{ entries: Entry[] }>("read_scene_defaults"), get(0)]);
-    const rest = await Promise.all(Array.from({ length: Math.max(0, Math.ceil(first.total / 25) - 1) }, (_, i) => get((i + 1) * 25)));
-    setEntries(entries); setAssets([first, ...rest].flatMap(page => page.items));
+    const { entries } = await call<{ entries: Entry[] }>("read_scene_defaults");
+    setEntries(entries);
   };
   const invalidate = () => { setBatchReview(null); setDefaultReview(null); setConsent(false); };
   const run = async (action: () => Promise<void>) => {
@@ -39,13 +47,8 @@ export function SceneBatchWorkspace({ projectId, passages, onApply }: { projectI
     const name = entry.targetName ?? (entry.slot.kind === "background" ? entry.slot.locationId : entry.slot.characterId);
     return `${name}${entry.slot.kind === "portrait" ? ` / ${entry.slot.expressionKey}` : ""}${entry.stale ? " (missing binding)" : ""}`;
   };
-  const candidates = assets.flatMap((asset) => {
-    const d = asset.metadata.designation;
-    const slot: SceneDefaultSlot | null = d?.role === "background" && d.locationId ? { kind: "background", locationId: d.locationId }
-      : d?.role === "portrait" && d.characterId && d.expressionKey ? { kind: "portrait", characterId: d.characterId, expressionKey: d.expressionKey } : null;
-    return slot && !asset.bindingStale ? [{ asset, slot }] : [];
-  });
-  const choice = candidates.find(({ asset }) => asset.versionId === assetVersion);
+  const matchesDefault = (entry: Entry) => `${label(entry)} ${sceneDefaultKey(entry.slot)}`.normalize("NFC").toLowerCase()
+    .includes(defaultSearch.normalize("NFC").toLowerCase());
   const inspect = (change: Change) => void run(async () => {
     invalidate(); setDefaultReview(await call("review_scene_default", { change }));
   });
@@ -55,7 +58,7 @@ export function SceneBatchWorkspace({ projectId, passages, onApply }: { projectI
   });
   const update = (next: SceneBatchSelection) => { setSelection(next); invalidate(); };
   const edit = (value: SceneBatchSelection[number]) => update(selection.map(item => item.passageId === value.passageId ? value : item));
-  const assetLabel = (image: Image) => `${assets.find(asset => asset.versionId === image.versionId)?.metadata.title ?? image.assetId} · ${image.versionId}`;
+  const assetLabel = (image: Image) => <ExactArtworkLabel projectId={projectId} image={image} />;
   const title = (id: string) => passages.find(p => p.entityId === id)?.content.title ?? id;
   function summarize(scene: ReviewedScene | null) {
     if (!scene) return <p>No scene</p>;
@@ -71,11 +74,14 @@ export function SceneBatchWorkspace({ projectId, passages, onApply }: { projectI
     <fieldset disabled={busy} className="scene-editor-form">
       <legend>Scene defaults</legend>
       <button type="button" onClick={() => void run(async () => { invalidate(); await refresh(); })}>Refresh defaults and approved assets</button>
-      <label>Approved image for default<select value={assetVersion} onChange={e => { setAssetVersion(e.target.value); invalidate(); }}>
-        <option value="">Select an image</option>
-        {candidates.map(({ asset, slot }) => <option key={asset.versionId} value={asset.versionId}>{asset.metadata.title} / {slot.kind === "background" ? slot.locationId : `${slot.characterId} / ${slot.expressionKey}`}</option>)}
-      </select></label>
-      <button disabled={!choice} onClick={() => choice && inspect({ slot: choice.slot, image: { assetId: choice.asset.assetId, versionId: choice.asset.versionId } })}>Review setting default</button>
+      <ArtworkPicker projectId={projectId} label="Approved image for default" image={choice?.image}
+        defaultEligible
+        onSelect={asset => {
+          const slot = defaultSlot(asset);
+          if (slot) { setChoice({ slot, image: { assetId: asset.assetId, versionId: asset.versionId } }); invalidate(); }
+        }}
+        onClear={() => { setChoice(null); invalidate(); }} />
+      <button disabled={!choice} onClick={() => choice && inspect(choice)}>Review setting default</button>
       <ul>{entries.map(entry => <li key={sceneDefaultKey(entry.slot)}>
         <span>{entry.slot.kind}: {label(entry)} · {assetLabel(entry.image)}</span>{" "}
         <button onClick={() => inspect({ slot: entry.slot, image: null })}>Review clearing {label(entry)}</button>
@@ -100,12 +106,13 @@ export function SceneBatchWorkspace({ projectId, passages, onApply }: { projectI
       <button disabled={!passageId || selection.length >= SCENE_BATCH_LIMIT} onClick={() => {
         update([...selection, { passageId, portraits: [] }]); setPassageId("");
       }}>Add passage to batch</button>
+      {selection.length > 0 && <label>Search batch defaults<input type="search" value={defaultSearch} maxLength={200} onChange={e => setDefaultSearch(e.target.value)} /></label>}
       {selection.map(item => <fieldset key={item.passageId} className="scene-editor-form">
         <legend>{title(item.passageId)}</legend>
         <button onClick={() => update(selection.filter(value => value !== item))}>Remove {title(item.passageId)} from batch</button>
         <label>Background location<select value={item.background?.locationId ?? ""} onChange={e => edit({ ...item, background: e.target.value ? { locationId: e.target.value } : undefined })}>
           <option value="">No background change</option>
-          {entries.filter(entry => entry.slot.kind === "background").map(entry => entry.slot.kind === "background" && <option key={entry.slot.locationId} value={entry.slot.locationId}>{label(entry)}</option>)}
+          {entries.filter(entry => entry.slot.kind === "background" && (entry.slot.locationId === item.background?.locationId || matchesDefault(entry))).map(entry => entry.slot.kind === "background" && <option key={entry.slot.locationId} value={entry.slot.locationId}>{label(entry)}</option>)}
         </select></label>
         {item.background && <label className="scene-check"><input type="checkbox" checked={Boolean(item.background.replace)} onChange={e => edit({ ...item, background: { ...item.background!, replace: e.target.checked } })} />Replace existing background</label>}
         {positions.map(position => {
@@ -118,7 +125,7 @@ export function SceneBatchWorkspace({ projectId, passages, onApply }: { projectI
                 edit({ ...item, portraits: slot?.kind === "portrait" ? [...remaining, { characterId: slot.characterId, expressionKey: slot.expressionKey, position }] : remaining });
               }}>
               <option value="">No portrait change</option>
-              {entries.filter(entry => entry.slot.kind === "portrait").map(entry => <option key={sceneDefaultKey(entry.slot)} value={sceneDefaultKey(entry.slot)}>{label(entry)}</option>)}
+              {entries.filter(entry => entry.slot.kind === "portrait" && (entry.slot.characterId === portrait?.characterId && entry.slot.expressionKey === portrait.expressionKey || matchesDefault(entry))).map(entry => <option key={sceneDefaultKey(entry.slot)} value={sceneDefaultKey(entry.slot)}>{label(entry)}</option>)}
             </select></label>
             {portrait && <label className="scene-check"><input type="checkbox" checked={Boolean(portrait.replace)} onChange={e => edit({ ...item, portraits: [...remaining, { ...portrait, replace: e.target.checked }] })} />Replace existing {position} portrait</label>}
           </div>;

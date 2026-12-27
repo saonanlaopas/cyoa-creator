@@ -1,20 +1,29 @@
 import { createHash } from "node:crypto";
 import { PNG } from "pngjs";
 import { IMAGE_ASSET_LIMITS, ImageAssetSchema, ImageFileSchema, sourceCanonicalJson, type ImageDesignation, type ImageFile, type RetainedArtworkCapacity } from "@story-to-cyoa/domain";
+import { foldArtworkSearch, registerArtworkSearch } from "./artwork-catalogue.js";
 import type { StoryDatabase } from "./database.js";
 
 export const imageSha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 export const imageFileKey = (hash: string) => `image-file:${hash}`;
 export const imageAssetKey = (id: string) => `image-asset:${id}`;
+const currentBindings = `FROM artwork_bindings
+  WHERE project_id=? AND kind=? AND owner_id=(SELECT id FROM artifact_versions
+    WHERE project_id=? AND artifact_id=? ORDER BY version DESC LIMIT 1)`;
+type Binding = { id: string; name: string };
+
 export function imageBindingOptions(database: StoryDatabase, projectId: string, kind: "character" | "location") {
-  // These are the current canonical authoring records, not runtime people or scene labels.
-  const character = kind === "character";
-  const entries = database.prepare(`SELECT json_extract(item.value,'$.id') id, json_extract(item.value,'$.name') name
-    FROM artifact_versions a,json_each(a.content_json,?) item
-    WHERE a.project_id=? AND a.artifact_id=? AND a.artifact_type=a.artifact_id
-    AND a.version=(SELECT MAX(b.version) FROM artifact_versions b WHERE b.project_id=a.project_id AND b.artifact_id=a.artifact_id)
-    ORDER BY name COLLATE NOCASE,id`).all(character ? "$.characters" : "$.locations", projectId, character ? "bible" : "world-definition") as Array<{ id: string; name: string }>;
-  return entries;
+  return database.prepare(`SELECT binding_id id,name ${currentBindings} ORDER BY name COLLATE NOCASE,binding_id`)
+    .all(projectId, kind, projectId, kind === "character" ? "bible" : "world-definition") as Binding[];
+}
+export function imageBindingPage(database: StoryDatabase, projectId: string, kind: "character" | "location", search: string, offset: number) {
+  registerArtworkSearch(database);
+  const query = foldArtworkSearch(search);
+  const where = currentBindings + (query ? " AND (instr(artwork_fold(binding_id),?)>0 OR instr(artwork_fold(name),?)>0)" : "");
+  const args = [projectId, kind, projectId, kind === "character" ? "bible" : "world-definition", ...(query ? [query, query] : [])];
+  const { total } = database.prepare(`SELECT COUNT(*) total ${where}`).get(...args) as { total: number };
+  const items = database.prepare(`SELECT binding_id id,name ${where} ORDER BY name COLLATE NOCASE,binding_id LIMIT 50 OFFSET ?`).all(...args, offset) as Binding[];
+  return { kind, total, offset, items };
 }
 export function imageBindingStatus(designation: ImageDesignation, options: Record<"character" | "location", ReadonlyMap<string, string>>) {
   const characterId = "characterId" in designation ? designation.characterId : undefined;
@@ -37,9 +46,8 @@ export function assertImageDesignationWrite(database: StoryDatabase, projectId: 
   }
 }
 export function imageFileMetadata(database: StoryDatabase, projectId: string, hash: string) {
-  const file = database.prepare(`SELECT json_extract(content_json,'$.sha256') sha256,json_extract(content_json,'$.width') width,
-    json_extract(content_json,'$.height') height,json_extract(content_json,'$.bytes') bytes FROM artifact_versions
-    WHERE project_id=? AND artifact_id=? AND artifact_type='image-file' AND version=1`).get(projectId, imageFileKey(hash)) as Pick<ImageFile, "sha256" | "width" | "height" | "bytes"> | undefined;
+  const file = database.prepare("SELECT sha256,width,height,bytes FROM artwork_files WHERE project_id=? AND artifact_id=?")
+    .get(projectId, imageFileKey(hash)) as Pick<ImageFile, "sha256" | "width" | "height" | "bytes"> | undefined;
   if (!file || file.sha256 !== hash) throw new Error("image_asset_file_missing");
   return file;
 }
@@ -64,8 +72,8 @@ export function validateImageFile(value: unknown): ImageFile {
 }
 type AssetRow = { id: string; project_id: string; artifact_id: string; artifact_type: string; version: number; schema_version: number; content_json: string };
 export function retainedArtworkCapacity(database: StoryDatabase, projectId: string): RetainedArtworkCapacity {
-  const { retainedBytes } = database.prepare(`SELECT COALESCE(SUM(json_extract(content_json,'$.bytes')),0) retainedBytes
-    FROM artifact_versions WHERE project_id=? AND artifact_type='image-file'`).get(projectId) as { retainedBytes: number };
+  const { retainedBytes } = database.prepare(`SELECT COALESCE(SUM(bytes),0) retainedBytes
+    FROM artwork_files WHERE project_id=?`).get(projectId) as { retainedBytes: number };
   const limitBytes = IMAGE_ASSET_LIMITS.projectFileBytes;
   return { retainedBytes, limitBytes, remainingBytes: Math.max(0, limitBytes - retainedBytes) };
 }
@@ -78,13 +86,13 @@ export function assertImageProjectBudget(database: StoryDatabase, projectId: str
     assertRetainedArtworkFits(retainedArtworkCapacity(database, projectId), append ? ImageFileSchema.parse(append.content).bytes : 0);
   }
   const budget = database.prepare(`SELECT COUNT(*) versions, COUNT(CASE WHEN version=1 THEN 1 END) assets,
-    COUNT(CASE WHEN json_extract(content_json,'$.status') IN ('approved','rejected')
-      AND version=(SELECT MAX(v.version) FROM artifact_versions v WHERE v.project_id=a.project_id AND v.artifact_id=a.artifact_id) THEN 1 END) reviewedHeads
-    FROM artifact_versions a WHERE project_id=? AND artifact_type='image-asset'`).get(projectId) as { versions: number; assets: number; reviewedHeads: number };
+    COUNT(CASE WHEN status IN ('approved','rejected') AND NOT EXISTS
+      (SELECT 1 FROM artwork_versions v WHERE v.project_id=a.project_id AND v.asset_id=a.asset_id AND v.version>a.version) THEN 1 END) reviewedHeads
+    FROM artwork_versions a WHERE project_id=?`).get(projectId) as { versions: number; assets: number; reviewedHeads: number };
   if (append?.artifactType === "image-asset") {
     const asset = ImageAssetSchema.parse(append.content);
-    const prior = database.prepare("SELECT json_extract(content_json,'$.status') status FROM artifact_versions WHERE project_id=? AND artifact_id=? AND version=?")
-      .get(projectId, append.artifactId, append.version - 1) as { status: string } | undefined;
+    const prior = database.prepare("SELECT status FROM artwork_versions WHERE project_id=? AND asset_id=? AND version=?")
+      .get(projectId, asset.assetId, append.version - 1) as { status: string } | undefined;
     budget.versions++; if (append.version === 1) budget.assets++;
     budget.reviewedHeads += Number(asset.status !== "candidate") - Number(prior !== undefined && prior.status !== "candidate");
   }

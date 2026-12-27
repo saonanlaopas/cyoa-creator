@@ -1,27 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { ArtworkImportCapacity, ImageAssetMetadata, ImageAssetRole, ImageCatalogueFilters } from "@story-to-cyoa/domain";
-import { assetPath, assetRequest, type AssetBinding, type AssetDetail, type AssetList, type AssetReview, type AssetVersion } from "../../api/asset-library.js";
+import { assetPath, assetRequest, type AssetDetail, type AssetReview, type AssetVersion } from "../../api/asset-library.js";
+import { ArtworkBindingSelect, ArtworkCatalogueStatus, ArtworkPagination, artworkRoleOptions as roleOptions,
+  artworkRoles as roles, useArtworkCatalogue, validArtworkVariant } from "./ArtworkPicker.js";
 import "./asset-library.css";
 
 const emptyMetadata: ImageAssetMetadata = { title: "", description: "", altText: "", tags: [], credit: "", license: "" };
-const roles: Record<ImageAssetRole, string> = { background: "Background", portrait: "Portrait", "full-scene-illustration": "Full-scene illustration", map: "Map", "reference-sheet": "Reference sheet" };
-const roleOptions = Object.entries(roles).map(([role, name]) => <option key={role} value={role}>{name}</option>);
-const optionKinds = ["character", "location"] as const;
 const variantKeyPattern = "[a-zA-Z0-9][a-zA-Z0-9_\\-]{0,59}";
 const byteCount = (value: number) => value.toLocaleString("en-US");
-async function loadBindings(base: string, kind: typeof optionKinds[number]) {
-  const page = (offset: number) => assetRequest<{ total: number; items: AssetBinding[] }>(`${base}/bindings?kind=${kind}&offset=${offset}`);
-  const first = await page(0);
-  const rest = await Promise.all(Array.from({ length: Math.max(0, Math.ceil(first.total / 50) - 1) }, (_, i) => page((i + 1) * 50)));
-  return [first, ...rest].flatMap(item => item.items);
-}
-function BindingSelect({ label, value, items, onChange }: { label: string; value?: string; items: AssetBinding[]; onChange: (value: string | undefined) => void }) {
-  return <label>{label}<select value={value ?? ""} onChange={e => onChange(e.target.value || undefined)}>
-    <option value="">None</option>
-    {value && !items.some(item => item.id === value) && <option value={value}>{value}</option>}
-    {items.map(item => <option key={item.id} value={item.id}>{item.name} ({item.id})</option>)}
-  </select></label>;
-}
 function metadataValue(key: keyof ImageAssetMetadata, version: AssetVersion) {
   if (key !== "designation") return String(version.content.metadata[key] ?? "") || "Unspecified";
   const designation = version.content.metadata.designation;
@@ -34,11 +20,10 @@ function metadataValue(key: keyof ImageAssetMetadata, version: AssetVersion) {
   ].filter(Boolean).join(" / ");
 }
 export function AssetLibraryWorkspace({ projectId }: { projectId: string }) {
-  const base = assetPath(projectId), [list, setList] = useState<AssetList>({ total: 0, offset: 0, items: [] });
-  const [search, setSearch] = useState(""), [offset, setOffset] = useState(0), [selectedId, setSelectedId] = useState<string | null>(null);
+  const base = assetPath(projectId);
+  const [search, setSearch] = useState(""), [selectedId, setSelectedId] = useState<string | null>(null);
   const [filters, setFilters] = useState<ImageCatalogueFilters>({});
   const [showFilters, setShowFilters] = useState(false);
-  const [bindings, setBindings] = useState<Record<typeof optionKinds[number], AssetBinding[]>>({ character: [], location: [] });
   const [detail, setDetail] = useState<AssetDetail | null>(null), [metadata, setMetadata] = useState<ImageAssetMetadata>(emptyMetadata);
   const [tagsText, setTagsText] = useState("");
   const [file, setFile] = useState<File | null>(null), [review, setReview] = useState<AssetReview | null>(null), [consent, setConsent] = useState(false);
@@ -47,22 +32,9 @@ export function AssetLibraryWorkspace({ projectId }: { projectId: string }) {
   const [busy, setBusy] = useState(false), [message, setMessage] = useState(""), [uploadingNew, setUploadingNew] = useState(false);
   const sequence = useRef(0), fileInput = useRef<HTMLInputElement>(null);
   const pending = useRef<{ key: string; file?: File; id: string } | null>(null);
-  const query = new URLSearchParams({ search, offset: String(offset) });
-  for (const [key, value] of Object.entries(filters)) if (value) query.set(key, String(value));
-  const listUrl = `${base}?${query}`;
-  const filter = (patch: Partial<ImageCatalogueFilters>) => { setFilters(prev => ({ ...prev, ...patch })); setOffset(0); };
-  const loadList = () => assetRequest<AssetList>(listUrl).then(setList);
-  useEffect(() => { let active = true; void assetRequest<AssetList>(listUrl)
-    .then((value) => { if (active) setList(value); }).catch((e: Error) => { if (active) setMessage(e.message); }); return () => { active = false; }; }, [listUrl]);
-  const needsBindings = showFilters || Boolean(metadata.designation);
-  useEffect(() => {
-    if (!needsBindings) return;
-    let active = true;
-    void Promise.all(optionKinds.map(kind => loadBindings(base, kind))).then(([character, location]) => {
-      if (active) setBindings({ character: character!, location: location! });
-    }).catch((e: Error) => { if (active) setMessage(e.message); });
-    return () => { active = false; };
-  }, [base, needsBindings]);
+  const catalogue = useArtworkCatalogue(projectId, search, filters);
+  const list = catalogue.page;
+  const filter = (patch: Partial<ImageCatalogueFilters>) => setFilters(prev => ({ ...prev, ...patch }));
   useEffect(() => () => { sequence.current++; }, []);
   useEffect(() => {
     if (!file) return;
@@ -96,7 +68,7 @@ export function AssetLibraryWorkspace({ projectId }: { projectId: string }) {
     else options = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input) };
     const result = await assetRequest<{ assetId: string; versionId: string; status: string }>(path, options); pending.current = null; setFile(null); setReview(null); setConsent(false);
     if (fileInput.current) fileInput.current.value = "";
-    await open(result.assetId); await loadList(); return result;
+    await open(result.assetId); catalogue.refresh(); return result;
   };
   const save = async (event: FormEvent) => {
     event.preventDefault();
@@ -110,7 +82,7 @@ export function AssetLibraryWorkspace({ projectId }: { projectId: string }) {
   };
   return <section className="artifact-pane asset-library" aria-label="Asset library">
     <header className="asset-library-header"><h1>Asset Library</h1><div className="asset-actions"><button aria-label="Refresh assets" title="Refresh assets" disabled={busy} onClick={async () => {
-      try { await loadList(); if (selectedId) await open(selectedId); } catch (e) { setMessage((e as Error).message); }
+      try { catalogue.refresh(); if (selectedId) await open(selectedId); } catch (e) { setMessage((e as Error).message); }
     }}>&#8635;</button><button onClick={() => {
       sequence.current++; setDetail(null); setSelectedId(null); setUploadingNew(true); setMetadata(emptyMetadata); setTagsText(""); setFile(null); setReview(null); setConsent(false); setMessage("");
       if (fileInput.current) fileInput.current.value = "";
@@ -118,26 +90,29 @@ export function AssetLibraryWorkspace({ projectId }: { projectId: string }) {
     {message && <p role="status">{message}</p>}
     <div className="asset-library-layout">
       <section className="asset-catalogue" aria-label="Asset catalogue">
-        <label>Search assets<input type="search" disabled={busy} value={search} onChange={(e) => { setSearch(e.target.value); setOffset(0); }} /></label>
+        <label>Search assets<input type="search" maxLength={200} disabled={busy} value={search} onChange={e => setSearch(e.target.value)} /></label>
         <label className="checkbox-line"><input type="checkbox" checked={Boolean(filters.approvedOnly)} onChange={e => filter({ approvedOnly: e.target.checked })} />Approved versions only</label>
         <label>Filter by role<select value={filters.role ?? ""} onChange={e => filter({ role: (e.target.value || undefined) as ImageAssetRole | undefined })}><option value="">All roles</option>{roleOptions}</select></label>
+        <label>Filter by status<select value={filters.status ?? ""} onChange={e => filter({ status: (e.target.value || undefined) as ImageCatalogueFilters["status"] })}>
+          <option value="">All statuses</option><option value="candidate">Candidate</option><option value="approved">Approved</option><option value="rejected">Rejected</option>
+        </select></label>
         <button type="button" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>Binding filters</button>
         {showFilters && <>
-          <BindingSelect label="Filter by character" items={bindings.character} value={filters.characterId} onChange={characterId => filter({ characterId })} />
-          <BindingSelect label="Filter by location" items={bindings.location} value={filters.locationId} onChange={locationId => filter({ locationId })} />
+          <ArtworkBindingSelect base={base} kind="character" label="Filter by character" value={filters.characterId} onChange={characterId => filter({ characterId })} />
+          <ArtworkBindingSelect base={base} kind="location" label="Filter by location" value={filters.locationId} onChange={locationId => filter({ locationId })} />
+          <label>Filter by expression key<input maxLength={60} onChange={e => filter({ expressionKey: validArtworkVariant(e.target.value) })} /></label>
+          <label>Filter by state key<input maxLength={60} onChange={e => filter({ stateKey: validArtworkVariant(e.target.value) })} /></label>
           <button type="button" onClick={() => filter({ characterId: undefined, locationId: undefined })}>Clear binding filters</button>
         </>}
-        <p>{list.total} assets</p>
-        {list.capacity && <section aria-label="Retained artwork capacity">
+        {list && <p>{list.total} assets</p>}
+        {list?.capacity && <section aria-label="Retained artwork capacity">
           <p>{byteCount(list.capacity.retainedBytes)} of {byteCount(list.capacity.limitBytes)} retained bytes · {byteCount(list.capacity.remainingBytes)} bytes remaining</p>
         </section>}
-        <ul>{list.items.map((item) => <li key={item.assetId}><button className={selectedId === item.assetId ? "asset-selected" : ""} onClick={() => void open(item.assetId, filters.approvedOnly ? item.versionId : undefined)} disabled={busy}>
+        <ul>{list?.items.map((item) => <li key={item.assetId}><button className={selectedId === item.assetId ? "asset-selected" : ""} onClick={() => void open(item.assetId, item.versionId)} disabled={busy}>
           <img src={item.thumbnailUrl} alt="" loading="lazy" width="72" height="56" /><span><strong>{item.metadata.title}</strong><small>{item.status}{item.approvedVersionId ? " / approved image retained" : " / not approved"}{item.metadata.designation ? ` / ${roles[item.metadata.designation.role]}` : ""}{item.bindingStale ? " / missing binding" : ""}</small></span>
         </button></li>)}</ul>
-        {!list.items.length && <p>No assets found.</p>}
-        <div className="asset-pagination"><button aria-label="Previous assets" disabled={busy || offset === 0} onClick={() => setOffset(Math.max(0, offset - 25))}>&larr;</button>
-          <span>{list.total ? offset + 1 : 0}-{Math.min(offset + 25, list.total)} / {list.total}</span>
-          <button aria-label="Next assets" disabled={busy || offset + 25 >= list.total} onClick={() => setOffset(offset + 25)}>&rarr;</button></div>
+        <ArtworkCatalogueStatus catalogue={catalogue} />
+        <ArtworkPagination catalogue={catalogue} disabled={busy} />
       </section>
       <section className="asset-inspector" aria-label="Asset inspector">
         {detail ? <>
@@ -169,9 +144,9 @@ export function AssetLibraryWorkspace({ projectId }: { projectId: string }) {
               edit({ designation: role ? { role } : undefined });
             }}><option value="">Unclassified</option>{roleOptions}</select></label>
             {designation && (designation.role === "portrait" || designation.role === "reference-sheet") &&
-              <BindingSelect label="Canonical character" items={bindings.character} value={designation.characterId} onChange={characterId => edit({ designation: { ...designation, characterId } })} />}
+              <ArtworkBindingSelect base={base} kind="character" label="Canonical character" value={designation.characterId} onChange={characterId => edit({ designation: { ...designation, characterId } })} />}
             {designation && designation.role !== "portrait" &&
-              <BindingSelect label="World location" items={bindings.location} value={designation.locationId} onChange={locationId => edit({ designation: { ...designation, locationId } })} />}
+              <ArtworkBindingSelect base={base} kind="location" label="World location" value={designation.locationId} onChange={locationId => edit({ designation: { ...designation, locationId } })} />}
             {designation?.role === "portrait" && <label>Expression key<input maxLength={60} pattern={variantKeyPattern} value={designation.expressionKey ?? ""} onChange={e => edit({ designation: { ...designation, expressionKey: e.target.value || undefined } })} /></label>}
             {designation && designation.role !== "portrait" && designation.role !== "reference-sheet" && <label>State key<input maxLength={60} pattern={variantKeyPattern} value={designation.stateKey ?? ""} onChange={e => edit({ designation: { ...designation, stateKey: e.target.value || undefined } })} /></label>}
             <div className="asset-credit-grid"><label>Credit<input maxLength={300} value={metadata.credit} onChange={(e) => edit({ credit: e.target.value })} /></label>

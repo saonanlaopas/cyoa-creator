@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { MemoryNativePlayerStorage, NativeProgressionSchema, projectWorldProgression, createNativePlayerInstallation } from "@story-to-cyoa/runtime";
@@ -82,20 +82,21 @@ it("keeps the preview when shared map artwork is removed, and reuses its cache o
     if (String(path).endsWith("read_world")) return response({ world });
     if (String(path).endsWith("passage-plan")) return response({ passages: [] });
     if (String(path).includes(`/${mapId}?`)) return response({ selected: { id: ref.versionId, image: { url: "/api/map-image" }, content: { metadata: { altText: "Shared harbor map", credit: "", license: "" } } } });
-    return response({ items: [{ assetId: mapId, approvedVersionId: ref.versionId, metadata: { title: "Harbor map" } }], total: 1 });
+    return response({ items: [{ assetId: mapId, versionId: ref.versionId, approvedVersionId: ref.versionId, metadata: { title: "Harbor map" } }], total: 1 });
   });
   const user = userEvent.setup(); render(<WorldWorkspace projectId="p" />);
   await user.click(await screen.findByText("Map preview", { exact: true })); await user.click(screen.getByText("Map", { exact: true }));
   expect(screen.getByAltText("Shared harbor map")).toBeTruthy();
   const initialReads = fetch.mock.calls.filter(([path]) => String(path).includes(`/${mapId}?`)).length;
-  await user.selectOptions(screen.getByLabelText("Map artwork 1"), "");
+  await user.click(within(screen.getByRole("group", { name: "Map artwork 1" })).getByRole("button", { name: "Clear image" }));
   expect(screen.getByText("Map preview", { exact: true })).toBeTruthy();
   await user.selectOptions(screen.getByLabelText("Area"), "cafe");
   expect(screen.getByAltText("Shared harbor map")).toBeTruthy();
-  await user.selectOptions(screen.getByLabelText("Map artwork 2"), "");
+  await user.click(within(screen.getByRole("group", { name: "Map artwork 2" })).getByRole("button", { name: "Clear image" }));
   expect(screen.getByText("Map preview", { exact: true })).toBeTruthy();
   expect(screen.queryByAltText("Shared harbor map")).toBeNull();
-  await user.selectOptions(screen.getByLabelText("Map artwork 1"), ref.versionId);
+  await user.click(screen.getByRole("button", { name: "Map artwork 1" }));
+  await user.click(await screen.findByRole("button", { name: /Harbor map/ }));
   await user.selectOptions(screen.getByLabelText("Area"), "home");
   expect(screen.getByAltText("Shared harbor map").getAttribute("src")).toBe("/api/map-image");
   expect(fetch.mock.calls.filter(([path]) => String(path).includes(`/${mapId}?`))).toHaveLength(initialReads);

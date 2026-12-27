@@ -1,3 +1,4 @@
+import { artworkIndexInstalled, rebuildArtworkIndexInTransaction } from "./artwork-index.js";
 import type { StoryDatabase } from "./database.js";
 import { sourceAnalysisMigrationSql } from "./source-analysis-schema.js";
 import { validateSourceAnalysisDatabase } from "./source-analysis-validation.js";
@@ -37,7 +38,7 @@ import {
 } from "./schema.js";
 
 export const EARLIEST_SUPPORTED_SCHEMA_VERSION = 4;
-export const CURRENT_SCHEMA_VERSION = 22;
+export const CURRENT_SCHEMA_VERSION = 23;
 
 export const SCHEMA_VERSION_HISTORY = Object.freeze([
   { version: 4, introducedBy: "Foundations 1-3 baseline", frozenFixture: "schema-v4.sqlite" },
@@ -59,6 +60,7 @@ export const SCHEMA_VERSION_HISTORY = Object.freeze([
   { version: 20, introducedBy: "A3 source analysis", frozenFixture: null },
   { version: 21, introducedBy: "A5 foundation bootstrap", frozenFixture: null },
   { version: 22, introducedBy: "Native-history recovery receipts", frozenFixture: null },
+  { version: 23, introducedBy: "PF-024A1 artwork discovery index", frozenFixture: null },
 ] as const);
 
 export function migrate(database: StoryDatabase): void {
@@ -384,6 +386,12 @@ function migrateWithinTransaction(database: StoryDatabase): void {
     });
   } else {
     assertValidRecoveryMetadata(database);
+  }
+  if (!database.prepare("SELECT 1 FROM schema_migrations WHERE version=23").get() || !artworkIndexInstalled(database)) {
+    runMigrationStep(database, "migration_v23", () => {
+      rebuildArtworkIndexInTransaction(database);
+      database.prepare("INSERT OR IGNORE INTO schema_migrations (version,applied_at) VALUES (23,?)").run(new Date().toISOString());
+    });
   }
 }
 

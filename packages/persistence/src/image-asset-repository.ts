@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { ImageAssetMetadataSchema, ImageAssetSchema, type ArtworkImportCapacity, type ImageAsset, type ImageAssetMetadata, type ImageCatalogueFilters, type ImageFile } from "@story-to-cyoa/domain";
+import { listArtwork } from "./artwork-catalogue.js";
 import { ArtifactRepository, type ArtifactVersion } from "./artifact-repository.js";
 import { assertImageArtifact, assertRetainedArtworkFits, imageAssetKey, imageFileKey, imageFileMetadata, retainedArtworkCapacity, validateImageFile } from "./image-asset-validation.js";
 import type { StoryDatabase } from "./database.js";
@@ -7,17 +8,8 @@ import type { StoryDatabase } from "./database.js";
 export class ImageAssetRepository {
   private readonly artifacts: ArtifactRepository;
   constructor(private readonly database: StoryDatabase) { this.artifacts = new ArtifactRepository(database); }
-  list(projectId: string, search = "", offset = 0, filters: ImageCatalogueFilters = {}) {
-    const approved = filters.approvedOnly ? "AND json_extract(v.content_json,'$.status')='approved'" : "";
-    const designationFields = ["role", "characterId", "locationId", "expressionKey", "stateKey"] as const;
-    const active = designationFields.filter(field => filters[field] !== undefined);
-    const where = `project_id=? AND artifact_type='image-asset' AND version=(SELECT MAX(v.version) FROM artifact_versions v WHERE v.project_id=artifact_versions.project_id AND v.artifact_id=artifact_versions.artifact_id ${approved})
-      AND (?='' OR instr(lower(json_extract(content_json,'$.metadata.title') || ' ' || json_extract(content_json,'$.metadata.description') || ' ' || json_extract(content_json,'$.metadata.tags')),lower(?))>0)
-      ${active.map(field => `AND json_extract(content_json,'$.metadata.designation.${field}')=?`).join(" ")}`;
-    const args = [projectId, search, search, ...active.map(field => filters[field]!)];
-    const total = this.database.prepare(`SELECT COUNT(*) total FROM artifact_versions WHERE ${where}`).get(...args) as { total: number };
-    const rows = this.database.prepare(`SELECT id FROM artifact_versions WHERE ${where} ORDER BY created_at DESC,id LIMIT 25 OFFSET ?`).all(...args, offset) as { id: string }[];
-    return { total: total.total, offset, items: rows.map(({ id }) => this.version(projectId, id)) };
+  list(projectId: string, search = "", offset = 0, filters: ImageCatalogueFilters = {}, cursor?: string) {
+    return listArtwork(this.database, projectId, search, offset, filters, cursor);
   }
   version(projectId: string, versionId: string): ArtifactVersion<ImageAsset> {
     const version = this.artifacts.getVersion<ImageAsset>(versionId);
@@ -29,8 +21,25 @@ export class ImageAssetRepository {
   history(projectId: string, assetId: string) {
     return this.artifacts.listVersions<ImageAsset>(projectId, imageAssetKey(assetId)).map((v) => this.version(projectId, v.id));
   }
-  head(projectId: string, assetId: string) { const version = this.artifacts.getCurrent(projectId, imageAssetKey(assetId)); return version ? this.version(projectId, version.id) : undefined; }
-  approved(projectId: string, assetId: string) { return this.history(projectId, assetId).find((v) => v.content.status === "approved") ?? null; }
+  versionForAsset(projectId: string, assetId: string, versionId: string) {
+    return this.database.prepare("SELECT 1 FROM artwork_versions WHERE project_id=? AND asset_id=? AND id=?").get(projectId, assetId, versionId)
+      ? this.version(projectId, versionId) : undefined;
+  }
+  historyPage(projectId: string, assetId: string, offset: number, limit: 20 | 25) {
+    const total = this.database.prepare("SELECT COUNT(*) total FROM artwork_versions WHERE project_id=? AND asset_id=?")
+      .get(projectId, assetId) as { total: number };
+    const items = this.database.prepare(`SELECT id,version,created_at createdAt,status,title,file_hash fileSha256,thumbnail_hash thumbnailSha256
+      FROM artwork_versions WHERE project_id=? AND asset_id=? ORDER BY version DESC LIMIT ? OFFSET ?`)
+      .all(projectId, assetId, limit, offset) as Array<{ id: string; version: number; createdAt: string; status: ImageAsset["status"]; title: string; fileSha256: string; thumbnailSha256: string }>;
+    return { total: total.total, items };
+  }
+  private latest(projectId: string, assetId: string, approved = false) {
+    const row = this.database.prepare(`SELECT id FROM artwork_versions WHERE project_id=? AND asset_id=?
+      ${approved ? "AND status='approved'" : ""} ORDER BY version DESC LIMIT 1`).get(projectId, assetId) as { id: string } | undefined;
+    return row && this.version(projectId, row.id);
+  }
+  head(projectId: string, assetId: string) { return this.latest(projectId, assetId); }
+  approved(projectId: string, assetId: string) { return this.latest(projectId, assetId, true) ?? null; }
   file(projectId: string, hash: string) {
     const version = this.artifacts.getCurrent<ImageFile>(projectId, imageFileKey(hash));
     if (!version || version.artifactType !== "image-file" || version.version !== 1) throw new Error("image_file_not_found");
@@ -40,7 +49,7 @@ export class ImageAssetRepository {
   capacity(projectId: string) { return retainedArtworkCapacity(this.database, projectId); }
   importCapacity(projectId: string, { image, thumbnail }: { image: ImageFile; thumbnail: ImageFile }): ArtworkImportCapacity {
     const capacity = this.capacity(projectId);
-    const retained = this.database.prepare("SELECT 1 FROM artifact_versions WHERE project_id=? AND artifact_id=? AND artifact_type='image-file' AND version=1");
+    const retained = this.database.prepare("SELECT 1 FROM artwork_files WHERE project_id=? AND artifact_id=?");
     const files = image.sha256 === thumbnail.sha256 ? [image] : [image, thumbnail];
     const additionalBytes = files.reduce((total, file) => total + (retained.get(projectId, imageFileKey(file.sha256)) ? 0 : file.bytes), 0);
     return { ...capacity, imageBytes: image.bytes, thumbnailBytes: thumbnail.bytes, additionalBytes,

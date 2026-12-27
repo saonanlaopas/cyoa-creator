@@ -1,0 +1,40 @@
+.artwork-picker, .artwork-picker-panel, .artwork-binding {
+  display: grid;
+  gap: .5rem;
+  min-width: 0;
+}
+.artwork-picker-panel {
+  max-width: 46rem;
+  padding: .65rem;
+  border: 1px solid var(--border, #767676);
+  border-radius: .4rem;
+}
+.artwork-picker-actions, .artwork-filter-grid {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.artwork-filter-grid > * { flex: 1 1 12rem; min-width: 0; }
+.artwork-picker input, .artwork-picker select, .artwork-binding input, .artwork-binding select { max-width: 100%; }
+.artwork-choices {
+  list-style: none;
+  margin: 0;
+  padding: .15rem;
+  display: grid;
+  gap: .35rem;
+  max-height: min(20rem, 45vh);
+  overflow-y: auto;
+}
+.artwork-choices button, .artwork-exact {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.artwork-choices button { width: 100%; }
+.artwork-choices img, .artwork-exact img { object-fit: contain; flex: 0 0 auto; }
+.artwork-choices small, .artwork-exact small { display: block; }
+.scene-editor-row > .artwork-picker, .world-row > .artwork-picker { grid-column: 1 / -1; }

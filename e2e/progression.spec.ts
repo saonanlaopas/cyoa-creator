@@ -59,9 +59,10 @@ test("W2 authors optional chapters/events and previews carry/expiry before offli
       await expect(editor.getByLabel("Chapter name 1", { exact: true })).toHaveValue("Before dawn");
       await editor.getByText("Map preview", { exact: true }).click();
       const previewPanel = editor.getByRole("region", { name: "Locations and time", exact: true });
+      const mapPicker = editor.getByRole("group", { name: "Map artwork 1", exact: true });
       await previewPanel.getByText("Map", { exact: true }).click();
       await expect(previewPanel.getByAltText("Home, cafe and station along roads beside the harbor")).toBeVisible();
-      await editor.getByRole("combobox", { name: "Map artwork 1", exact: true }).selectOption("");
+      await mapPicker.getByRole("button", { name: "Clear image" }).click();
       await expect(editor.getByText("Map preview", { exact: true })).toBeVisible();
       await expect(previewPanel.locator("img")).toHaveCount(0);
       for (const [width, height] of [[1280, 900], [390, 844]]) {
@@ -69,7 +70,8 @@ test("W2 authors optional chapters/events and previews carry/expiry before offli
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         await page.screenshot({ path: info.outputPath(`w2-map-removed-${width}.png`) });
       }
-      await editor.getByRole("combobox", { name: "Map artwork 1", exact: true }).selectOption(approved.versionId);
+      await mapPicker.getByRole("button", { name: "Map artwork 1" }).click();
+      await mapPicker.getByRole("button", { name: /Harbor district map/ }).click();
       await expect(previewPanel.getByAltText("Home, cafe and station along roads beside the harbor")).toBeVisible();
       const removeMilestone = editor.getByRole("button", { name: "Remove milestone 1", exact: true });
       const removeEvent = editor.getByRole("button", { name: "Remove event 2", exact: true });

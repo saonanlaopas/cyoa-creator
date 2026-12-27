@@ -18,7 +18,7 @@ export const ImageDesignationSchema = z.discriminatedUnion("role", [
   z.object({ role: z.literal("reference-sheet"), characterId: ImageBindingIdSchema.optional(), locationId: ImageBindingIdSchema.optional() }).strict(),
 ]);
 export const ImageCatalogueFiltersSchema = z.object({
-  approvedOnly: z.boolean().optional(), role: ImageAssetRoleSchema.optional(),
+  approvedOnly: z.boolean().optional(), defaultEligible: z.boolean().optional(), status: z.enum(["candidate", "approved", "rejected"]).optional(), role: ImageAssetRoleSchema.optional(),
   characterId: ImageBindingIdSchema.optional(), locationId: ImageBindingIdSchema.optional(),
   expressionKey: ImageVariantKeySchema.optional(), stateKey: ImageVariantKeySchema.optional(),
 }).strict();

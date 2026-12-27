@@ -15,11 +15,12 @@ export function registerAssetLibrary(app: FastifyInstance, service: AssetLibrary
   };
   const errorStatus = (error: unknown) => /processing_busy_retry/.test((error as Error).message) ? 429 : /size_exceeded|too_large|dimensions_exceeded/.test((error as Error).message) ? 413
     : /stale|conflict|current_candidate_required/.test((error as Error).message) ? 409 : /not_found|unavailable/.test((error as Error).message) ? 404 : 400;
-  app.get<{ Params: Project; Querystring: Omit<ImageCatalogueFilters, "approvedOnly"> & { search?: string; offset?: string; approvedOnly?: string } }>(base, { onRequest }, async (req, reply) => {
+  app.get<{ Params: Project; Querystring: Omit<ImageCatalogueFilters, "approvedOnly" | "defaultEligible"> & { search?: string; offset?: string; cursor?: string; approvedOnly?: string; defaultEligible?: string } }>(base, { onRequest }, async (req, reply) => {
     try {
-      const { search, offset, approvedOnly, role, characterId, locationId, expressionKey, stateKey } = req.query;
-      return await service.call("list_assets", { role, characterId, locationId, expressionKey, stateKey, ...req.params, search: search ?? "", offset: Number(offset ?? 0),
-        approvedOnly: z.enum(["true", "false"]).optional().parse(approvedOnly) === "true" });
+      const { search, offset, cursor, approvedOnly, defaultEligible, role, characterId, locationId, expressionKey, stateKey, status } = req.query;
+      return await service.call("list_assets", { role, characterId, locationId, expressionKey, stateKey, ...req.params, search: search ?? "", offset: Number(offset ?? 0), cursor, status,
+        approvedOnly: z.enum(["true", "false"]).optional().parse(approvedOnly) === "true",
+        defaultEligible: z.enum(["true", "false"]).optional().parse(defaultEligible) === "true" });
     }
     catch (error) { return reply.code(errorStatus(error)).send({ error: (error as Error).message }); }
   });
@@ -39,8 +40,8 @@ export function registerAssetLibrary(app: FastifyInstance, service: AssetLibrary
     catch (error) { return reply.code(errorStatus(error)).send({ error: (error as Error).message }); }
   });
   for (const [path, tool] of [["usage", "asset_usage"], ["review", "review_asset"]] as const) {
-    app.get<{ Params: Asset; Querystring: { versionId?: string } }>(`${base}/:assetId/${path}`, { onRequest }, async (req, reply) => {
-      try { return await service.call(tool, { ...req.params, ...(path === "review" ? { versionId: req.query.versionId } : {}) }); }
+    app.get<{ Params: Asset; Querystring: { versionId?: string; offset?: string } }>(`${base}/:assetId/${path}`, { onRequest }, async (req, reply) => {
+      try { return await service.call(tool, { ...req.params, versionId: req.query.versionId, ...(path === "usage" ? { offset: Number(req.query.offset ?? 0) } : {}) }); }
       catch (error) { return reply.code(errorStatus(error)).send({ error: (error as Error).message }); }
     });
   }

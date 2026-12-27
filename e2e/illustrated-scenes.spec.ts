@@ -94,7 +94,7 @@ test("V2 reviews browser scenes, replays lost Apply and plays packaged backgroun
       await page.goto(`${address}/#long-form`);
       const editor = page.getByRole("region", { name: "Illustrated scenes", exact: true });
       await expect(editor).toBeVisible();
-      await expect(editor.getByRole("combobox", { name: "Background / full-scene illustration", exact: true })).toBeVisible();
+      await expect(editor.getByRole("button", { name: "Background / full-scene illustration", exact: true })).toBeVisible();
       const selectPassage = async (passageId: string) => {
         const select = editor.getByRole("combobox", { name: "Passage", exact: true }); await expect(select).toBeEnabled();
         if (await select.inputValue() !== passageId) {
@@ -135,9 +135,10 @@ test("V2 reviews browser scenes, replays lost Apply and plays packaged backgroun
       await page.screenshot({ path: info.outputPath("v2-mobile-scene-editor.png"), fullPage: true });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await editor.getByRole("button", { name: "Scene defaults and batches" }).click();
-      const defaultImage = editor.getByRole("combobox", { name: "Approved image for default" });
-      await expect(defaultImage.locator(`option[value="${batchPortrait.versionId}"]`)).toHaveCount(1);
-      await defaultImage.selectOption(batchPortrait.versionId);
+      const defaultImage = editor.getByRole("group", { name: "Approved image for default" });
+      await defaultImage.getByRole("button", { name: "Approved image for default" }).click();
+      await defaultImage.getByRole("button", { name: /Batch portrait/ }).click();
+      await expect(defaultImage.getByText(batchPortrait.versionId, { exact: false })).toBeVisible();
       await editor.getByRole("button", { name: "Review setting default" }).click();
       await expect(editor.getByRole("button", { name: "Apply default", exact: true })).toBeDisabled();
       await editor.getByLabel("I approve this exact default change.").check();

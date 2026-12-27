@@ -6,7 +6,8 @@ import { PeopleEditor, PeopleSummary } from "./PeopleEditor.js";
 import { useEffect, useRef, useState } from "react";
 import { emptyWorld, WorldDefinitionSchema, type WorldDefinition } from "@story-to-cyoa/domain";
 import { loadPassagePlan, type PassagePlanState } from "../../api/passage-plan.js";
-import { assetPath, assetRequest, type AssetList, type AssetDetail } from "../../api/asset-library.js";
+import { assetPath, assetRequest, type AssetDetail } from "../../api/asset-library.js";
+import { ArtworkPicker } from "./ArtworkPicker.js";
 import { WorldPanel } from "../player/WorldPanel.js";
 import { ProgressionEditor, ProgressionSummary, WorldConditionOptionsContext } from "./ProgressionEditor.js";
 import { NativeWorldSchema, initialWorldState, projectWorldProgression, projectWorldPeople, projectWorldEconomy, projectWorldJournal, type NativeWorld, type RuntimeState } from "@story-to-cyoa/runtime";
@@ -15,7 +16,7 @@ import "../player/world.css";
 type Review = { fingerprint: string; world: WorldDefinition; previous: WorldDefinition | null; diagnostics?: { findings: Array<{ code: string; entityId: string; message: string }>; total: number; omitted: number; exhaustive: false } };
 export function WorldWorkspace({ projectId }: { projectId: string }) {
   const [world, setWorld] = useState<WorldDefinition | null>(null), [review, setReview] = useState<Review | null>(null);
-  const [passages, setPassages] = useState<PassagePlanState["passages"]>([]), [assets, setAssets] = useState<AssetList["items"]>([]);
+  const [passages, setPassages] = useState<PassagePlanState["passages"]>([]);
   const [gameStartId, setGameStartId] = useState<string | null>(null);
   const [statOptions, setStatOptions] = useState<CharacterOption[]>([]);
   const [relationshipOptions, setRelationshipOptions] = useState<Array<{ key: string; label: string; minimum: number; maximum: number; initial: number }>>([]);
@@ -27,21 +28,20 @@ export function WorldWorkspace({ projectId }: { projectId: string }) {
     const n = ++generation.current; setBusy(true); setReview(null); setConsent(false); setError(null);
     try {
       const result = await call<{ world: WorldDefinition; relationshipOptions?: typeof relationshipOptions; statOptions?: CharacterOption[] }>("read_world", {}), plan = await loadPassagePlan(projectId);
-      const images: AssetList["items"] = [];
-      for (let offset = 0; ; offset += 25) { const page = await assetRequest<AssetList>(`${assetPath(projectId)}?offset=${offset}`); images.push(...page.items); if (offset + 25 >= page.total) break; }
-      if (generation.current === n) { setWorld(result.world); setRelationshipOptions(result.relationshipOptions ?? []); setStatOptions(result.statOptions ?? []); setPassages(plan.passages); setGameStartId(plan.structure?.content.startPassageId ?? null); setAssets(images); }
+      if (generation.current === n) { setWorld(result.world); setRelationshipOptions(result.relationshipOptions ?? []); setStatOptions(result.statOptions ?? []); setPassages(plan.passages); setGameStartId(plan.structure?.content.startPassageId ?? null); }
     } catch (e) { if (generation.current === n) setError(String(e)); }
     finally { if (generation.current === n) setBusy(false); }
   };
   useEffect(() => { void load(); return () => { generation.current++; }; }, [projectId]);
   useEffect(() => {
-    let active = true;
-    for (const location of world?.locations ?? []) {
-      const ref = location.mapImage;
-      if (ref && !images[ref.versionId]) void assetRequest<AssetDetail>(`${assetPath(projectId)}/${ref.assetId}?versionId=${encodeURIComponent(ref.versionId)}`)
-        .then((detail) => active && setImages((old) => ({ ...old, [ref.versionId]: detail.selected }))).catch((e) => active && setError(String(e)));
-    }
-    return () => { active = false; };
+    const refs = new Map((world?.locations ?? []).flatMap(location => location.mapImage ? [[location.mapImage.versionId, location.mapImage] as const] : []));
+    const controller = new AbortController();
+    void Promise.all([...refs.values()].filter(ref => !images[ref.versionId]).map(async ref => {
+      const detail = await assetRequest<AssetDetail>(`${assetPath(projectId)}/${ref.assetId}?versionId=${encodeURIComponent(ref.versionId)}`, { signal: controller.signal });
+      return [ref.versionId, detail.selected] as const;
+    })).then(entries => { if (entries.length && !controller.signal.aborted) setImages(old => ({ ...old, ...Object.fromEntries(entries) })); })
+      .catch(error => { if (!controller.signal.aborted) setError(String(error)); });
+    return () => controller.abort();
   }, [projectId, world, images]);
   const edit = (next: WorldDefinition) => { setWorld(next); setReview(null); setConsent(false); setNotice(""); operation.current = null; };
   const inspect = async () => { if (!world) return; setBusy(true); setError(null); setReview(null); setConsent(false);
@@ -102,8 +102,9 @@ export function WorldWorkspace({ projectId }: { projectId: string }) {
           <label>Parent {i + 1}<select value={l.parentId ?? ""} onChange={(e) => patchLocation(i, { parentId: e.target.value || null, marker: e.target.value ? l.marker : null })}>{locationOptions(true)}</select></label>
           <label>Passage {i + 1}<select value={l.passage?.passageId ?? ""} onChange={(e) => { const p = passages.find((p) => p.entityId === e.target.value); patchLocation(i, { passage: p ? { passageId: p.entityId, versionId: p.id } : null }); }}><option value="">Area only</option>
             {l.passage && !passages.some((p) => p.entityId === l.passage!.passageId) && <option value={l.passage.passageId}>Missing passage</option>}{passages.map((p) => <option value={p.entityId} key={p.entityId}>{p.content.title}</option>)}</select></label>
-          <label>Map artwork {i + 1}<select value={l.mapImage?.versionId ?? ""} onChange={(e) => { const a = assets.find((a) => a.approvedVersionId === e.target.value); patchLocation(i, { mapImage: a?.approvedVersionId ? { assetId: a.assetId, versionId: a.approvedVersionId } : null }); }}><option value="">None</option>
-            {l.mapImage && !assets.some((a) => a.approvedVersionId === l.mapImage!.versionId) && <option value={l.mapImage.versionId}>Pinned approved map</option>}{assets.filter((a) => a.approvedVersionId).map((a) => <option key={a.assetId} value={a.approvedVersionId!}>{a.metadata.title}</option>)}</select></label>
+          <ArtworkPicker projectId={projectId} label={`Map artwork ${i + 1}`} image={l.mapImage} resolved={l.mapImage ? images[l.mapImage.versionId] ?? null : null}
+            onSelect={({ assetId, versionId }) => patchLocation(i, { mapImage: { assetId, versionId } })}
+            onClear={() => patchLocation(i, { mapImage: null })} />
           {l.parentId && <><label className="world-check"><input type="checkbox" checked={Boolean(l.marker)} onChange={(e) => patchLocation(i, { marker: e.target.checked ? { x: 50, y: 50 } : null })} />Map marker {i + 1}</label>
             {l.marker && <><label>Marker X {i + 1}{numeric(l.marker.x, (x) => patchLocation(i, { marker: { ...l.marker!, x } }), 100)}</label><label>Marker Y {i + 1}{numeric(l.marker.y, (y) => patchLocation(i, { marker: { ...l.marker!, y } }), 100)}</label></>}</>}
           <label className="world-check"><input type="checkbox" checked={Boolean(l.hours)} onChange={(e) => patchLocation(i, { hours: e.target.checked ? { opens: 480, closes: 1320 } : null })} />Opening hours {i + 1}</label>

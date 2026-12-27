@@ -173,6 +173,36 @@ describe("V1 image preparation and immutable library", () => {
     expect(() => transaction(f.db, () => f.repository.candidateInTransaction(f.projectId, { metadata: imageMetadata }, prepared))).toThrow("budget_exceeded");
     expect(f.repository.list(f.projectId).total).toBe(200);
   });
+  it("binds cursor continuation to its project, filters and committed catalogue revision", async () => {
+    const f = fixture(), other = f.projects.create("Another project", randomUUID(), "long-form").id;
+    const file = encodeAssetPng(2, 2, Buffer.alloc(16, 255));
+    const files = { image: file, thumbnail: file, provenance: {
+      kind: "user-upload" as const, sourceName: "neutral.png", sourceSha256: file.sha256,
+      sourceMimeType: "image/png" as const, normalization: "oriented-srgb-rgba-png-v1" as const, providerCalls: 0 as const,
+    } };
+    const add = (projectId: string) => f.repository.candidateInTransaction(projectId, { metadata: { ...imageMetadata, title: "Étude commune" } }, files);
+    transaction(f.db, () => { for (let i = 0; i < 30; i++) add(f.projectId); });
+    const filters = { status: "candidate" as const };
+    const page = f.repository.list(f.projectId, "e\u0301TUDE", 0, filters);
+    expect(page.total).toBe(30);
+    expect(page.items).toHaveLength(25);
+    const cursor = page.nextCursor!;
+    expect(cursor).toBeTruthy();
+    const otherPage = () => f.repository.list(f.projectId, "ÉTUDE", 0, filters, cursor);
+    transaction(f.db, () => add(other));
+    const rest = otherPage();
+    expect(rest.offset).toBe(25);
+    expect(rest.nextCursor).toBeNull();
+    expect(new Set([...page.items, ...rest.items].map(item => item.versionId)).size).toBe(30);
+    expect(() => f.repository.list(other, "ÉTUDE", 0, filters, cursor)).toThrow("cursor_invalid");
+    expect(() => f.repository.list(f.projectId, "different", 0, filters, cursor)).toThrow("cursor_invalid");
+    expect(() => f.repository.list(f.projectId, "ÉTUDE", 0, filters, "bad" + cursor)).toThrow("cursor_invalid");
+    expect(() => transaction(f.db, () => { add(f.projectId); throw new Error("rollback"); })).toThrow("rollback");
+    expect(otherPage()).toEqual(rest);
+    transaction(f.db, () => add(f.projectId));
+    expect(otherPage).toThrow("cursor_stale");
+  });
+
   it("finishes all pending reviews at the authoring cap, restores legacy boundary states and retries completed outcomes", async () => {
     const f = fixture(), prepared = await prepareImageAsset(fixtureImage(1, 1), "small.png", "user-upload");
     const create = () => transaction(f.db, () => f.repository.candidateInTransaction(f.projectId, { metadata: imageMetadata }, prepared));

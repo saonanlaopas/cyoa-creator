@@ -2,7 +2,7 @@ import { constants, closeSync, fstatSync, openSync, opendirSync, readSync, realp
 import { join } from "node:path";
 import { z } from "zod";
 import { IMAGE_ASSET_LIMITS, ImageAssetMetadataSchema, ImageCatalogueFiltersSchema, ImageDigestSchema, sourceCanonicalJson, sourceDigest } from "@story-to-cyoa/domain";
-import { ConversationRepository, ImageAssetRepository, ProjectRepository, imageBindingMaps, imageBindingOptions, imageBindingStatus, imageSha256, transaction, type StoryDatabase } from "@story-to-cyoa/persistence";
+import { ConversationRepository, ImageAssetRepository, ProjectRepository, imageBindingMaps, imageBindingPage, imageBindingStatus, imageSha256, transaction, type StoryDatabase } from "@story-to-cyoa/persistence";
 import { prepareImageAsset } from "./image-asset-preparation.js";
 
 const project = { projectId: z.string().uuid() }, asset = { ...project, assetId: z.string().uuid() };
@@ -10,11 +10,13 @@ const operation = { ...project, operationId: z.string().uuid(), approved: z.lite
 const exact = { ...asset, versionId: z.string().min(1).max(240) };
 const filename = z.string().max(120).regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]*\.(png|jpe?g|webp)$/i);
 export const AssetCandidateInput = z.object({ ...operation, assetId: z.string().uuid().optional(), expectedVersionId: z.string().min(1).max(240).optional(), metadata: ImageAssetMetadataSchema }).strict();
+const legacyCatalogueOffset = z.number().int().min(0).max(200).default(0);
+const metadataOffset = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).default(0);
 export const ConnectedAssetInputs = {
-  list_assets: ImageCatalogueFiltersSchema.extend({ ...project, search: z.string().max(200).default(""), offset: z.number().int().min(0).max(200).default(0) }).strict(),
-  list_asset_bindings: z.object({ ...project, kind: z.enum(["character", "location"]), search: z.string().max(200).default(""), offset: z.number().int().min(0).max(200).default(0) }).strict(),
-  read_asset: z.object({ ...asset, versionId: z.string().min(1).max(240).optional(), offset: z.number().int().min(0).max(2000).default(0) }).strict(),
-  asset_usage: z.object({ ...asset, offset: z.number().int().min(0).max(2000).default(0) }).strict(),
+  list_assets: ImageCatalogueFiltersSchema.extend({ ...project, search: z.string().max(200).default(""), offset: legacyCatalogueOffset, cursor: z.string().min(1).max(1600).optional() }).strict(),
+  list_asset_bindings: z.object({ ...project, kind: z.enum(["character", "location"]), search: z.string().max(200).default(""), offset: metadataOffset }).strict(),
+  read_asset: z.object({ ...asset, versionId: z.string().min(1).max(240).optional(), offset: metadataOffset }).strict(),
+  asset_usage: z.object({ ...asset, versionId: z.string().min(1).max(240).optional(), offset: metadataOffset }).strict(),
   list_staged_assets: z.object({ ...project, offset: z.number().int().min(0).max(500).default(0) }).strict(),
   inspect_staged_asset_capacity: z.object({ ...project, filename, sourceSha256: ImageDigestSchema }).strict(),
   import_staged_asset: AssetCandidateInput.extend({ filename, sourceSha256: ImageDigestSchema }).strict(),
@@ -52,27 +54,51 @@ export class AssetLibraryService {
       thumbnail: { sha256: thumbnail.sha256, width: thumbnail.width, height: thumbnail.height, bytes: thumbnail.bytes, url: url(thumbnail.sha256) } };
   }
   read(projectId: string, assetId: string, versionId?: string, offset = 0) {
-    this.access(projectId); const history = this.repository.history(projectId, assetId), selected = versionId ? history.find((v) => v.id === versionId) : history[0];
-    if (!selected) throw new Error("image_asset_not_found");
-    const approved = history.find((v) => v.content.status === "approved");
-    return { assetId, currentVersionId: history[0]!.id, selected: this.present(projectId, selected), approved: approved ? this.present(projectId, approved) : null,
-      totalVersions: history.length, offset, history: history.slice(offset, offset + 20).map(({ id, version, createdAt, content }) => ({ id, version, createdAt, status: content.status, title: content.metadata.title, fileSha256: content.fileSha256 })) };
+    this.access(projectId);
+    const head = this.repository.head(projectId, assetId);
+    const selected = versionId && versionId !== head?.id ? this.repository.versionForAsset(projectId, assetId, versionId) : head;
+    if (!head || !selected) throw new Error("image_asset_not_found");
+    const approved = this.repository.approved(projectId, assetId);
+    const history = this.repository.historyPage(projectId, assetId, offset, 20);
+    return { assetId, currentVersionId: head.id, selected: this.present(projectId, selected), approved: approved ? this.present(projectId, approved) : null,
+      totalVersions: history.total, offset, history: history.items.map(({ thumbnailSha256: _thumbnail, ...entry }) => entry) };
   }
-  usage(projectId: string, assetId: string, offset = 0) {
-    this.access(projectId); if (!this.repository.head(projectId, assetId)) throw new Error("image_asset_not_found");
-    const history = this.repository.history(projectId, assetId);
-    const assignments = this.database.prepare(`SELECT v.id sceneVersionId,json_extract(v.content_json,'$.passageId') passageId,
-      json_extract(v.content_json,'$.passageVersionId') passageVersionId FROM artifact_versions v
-      JOIN passage_entity_heads h ON h.project_id=v.project_id AND h.entity_kind='passage' AND h.entity_id=json_extract(v.content_json,'$.passageId') AND h.tombstoned=0
-      WHERE v.project_id=? AND v.artifact_type='illustrated-scene' AND v.version=(SELECT MAX(n.version) FROM artifact_versions n WHERE n.project_id=v.project_id AND n.artifact_id=v.artifact_id)
-      AND (json_extract(v.content_json,'$.background.assetId')=? OR EXISTS(SELECT 1 FROM json_each(v.content_json,'$.portraits') p WHERE json_extract(p.value,'$.image.assetId')=?)) ORDER BY v.artifact_id`)
-      .all(projectId, assetId, assetId);
-    const maps = this.database.prepare(`SELECT v.id worldVersionId,json_extract(l.value,'$.id') locationId
-      FROM artifact_versions v,json_each(v.content_json,'$.locations') l WHERE v.project_id=? AND v.artifact_id='world-definition'
-      AND v.version=(SELECT MAX(n.version) FROM artifact_versions n WHERE n.project_id=v.project_id AND n.artifact_id=v.artifact_id)
-      AND json_extract(l.value,'$.mapImage.assetId')=? ORDER BY locationId`).all(projectId, assetId);
-    assignments.push(...maps);
-    return { assetId, assignments: assignments.slice(offset, offset + 25), totalAssignments: assignments.length, totalLibraryVersions: history.length, offset, libraryVersions: history.slice(offset, offset + 25).map(({ id, content }) => ({ versionId: id, fileSha256: content.fileSha256, thumbnailSha256: content.thumbnailSha256, status: content.status })) };
+  usage(projectId: string, assetId: string, offset = 0, exact?: { versionId?: string }) {
+    this.access(projectId);
+    if (!this.repository.head(projectId, assetId) || exact?.versionId && !this.repository.versionForAsset(projectId, assetId, exact.versionId)) {
+      throw new Error("image_asset_not_found");
+    }
+    const history = this.repository.historyPage(projectId, assetId, offset, 25);
+    const owners = `WITH owners AS (
+      SELECT a.kind,a.artifact_id,a.owner_id,a.target,a.context
+      FROM artwork_assignments a WHERE a.project_id=? AND a.asset_id=? ${exact?.versionId ? "AND a.version_id=?" : ""}
+      ${exact ? "" : "AND a.kind<>'default'"}
+      AND a.owner_version=(SELECT MAX(v.version) FROM artifact_versions v WHERE v.project_id=a.project_id AND v.artifact_id=a.artifact_id)
+      AND (a.kind<>'scene' OR EXISTS(SELECT 1 FROM passage_entity_heads h
+        WHERE h.project_id=a.project_id AND h.entity_kind='passage' AND h.entity_id=a.target AND h.tombstoned=0))
+      GROUP BY a.kind,a.artifact_id,a.owner_id,a.target,a.context
+    )`;
+    const args = [projectId, assetId, ...(exact?.versionId ? [exact.versionId] : [])];
+    const { total, defaults } = this.database.prepare(`${owners} SELECT COUNT(CASE WHEN kind<>'default' THEN 1 END) total,
+      COUNT(CASE WHEN kind='default' THEN 1 END) defaults FROM owners`).get(...args) as { total: number; defaults: number };
+    const page = (isDefault: boolean) => this.database.prepare(`${owners} SELECT kind,owner_id,target,context FROM owners
+      WHERE kind${isDefault ? "=" : "<>"}'default' ORDER BY CASE kind WHEN 'scene' THEN 0 ELSE 1 END,artifact_id,target LIMIT 25 OFFSET ?`)
+      .all(...args, offset) as Array<{ kind: string; owner_id: string; target: string; context: string }>;
+    const pins = (row: ReturnType<typeof page>[number]) => {
+      if (!exact) return {};
+      const rows = this.database.prepare(`SELECT slot,version_id versionId FROM artwork_assignments
+        WHERE owner_id=? AND target=? AND asset_id=? ${exact.versionId ? "AND version_id=?" : ""} ORDER BY slot`)
+        .all(row.owner_id, row.target, assetId, ...(exact.versionId ? [exact.versionId] : []));
+      return { pins: rows };
+    };
+    const assignments = page(false).map(row => row.kind === "scene"
+      ? { sceneVersionId: row.owner_id, passageId: row.target, passageVersionId: row.context, ...pins(row) }
+      : { worldVersionId: row.owner_id, locationId: row.target, ...pins(row) });
+    return { assetId, assignments, totalAssignments: total, totalLibraryVersions: history.total, offset,
+      libraryVersions: history.items.map(({ id, fileSha256, thumbnailSha256, status }) => ({ versionId: id, fileSha256, thumbnailSha256, status })),
+      ...(exact ? { totalDefaults: defaults, defaultAssignments: page(true).map(row => ({
+        defaultsVersionId: row.owner_id, slot: JSON.parse(row.target), ...pins(row),
+      })) } : {}) };
   }
   review(projectId: string, assetId: string, versionId: string) {
     const detail = this.read(projectId, assetId, versionId);
@@ -149,24 +175,23 @@ export class AssetLibraryService {
     const parsed = ConnectedAssetInputs[tool].parse(value); this.access(parsed.projectId);
     switch (tool) {
       case "list_assets": {
-        const { projectId, search, offset, ...filters } = ConnectedAssetInputs.list_assets.parse(value);
-        const list = this.repository.list(projectId, search, offset, filters);
-        const maps = list.items.some(v => v.content.metadata.designation) ? imageBindingMaps(this.database, projectId) : undefined;
+        const { projectId, search, offset, cursor, ...filters } = ConnectedAssetInputs.list_assets.parse(value);
+        const list = this.repository.list(projectId, search, offset, filters, cursor);
+        const maps = list.items.some(v => v.designation) ? imageBindingMaps(this.database, projectId) : undefined;
         return { ...list, capacity: this.repository.capacity(projectId), items: list.items.map((v) => {
-          const { title, designation } = v.content.metadata;
+          const { title, designation } = v;
           const bindings = designation && maps && imageBindingStatus(designation, maps);
-          return { assetId: v.content.assetId, versionId: v.id, status: v.content.status, metadata: { title, ...(designation ? { designation } : {}) },
+          return { assetId: v.assetId, versionId: v.versionId, status: v.status, metadata: { title, ...(designation ? { designation } : {}) },
             ...(bindings?.character?.name === null || bindings?.location?.name === null ? { bindingStale: true } : {}),
-            thumbnailUrl: `/api/long-form/projects/${projectId}/assets/files/${v.content.thumbnailSha256}`, approvedVersionId: filters.approvedOnly ? v.id : this.repository.approved(projectId, v.content.assetId)?.id ?? null };
+            thumbnailUrl: `/api/long-form/projects/${projectId}/assets/files/${v.thumbnailHash}`, approvedVersionId: v.approvedVersionId };
         }) };
       }
       case "list_asset_bindings": {
-        const { projectId, kind, search, offset } = ConnectedAssetInputs.list_asset_bindings.parse(value), query = search.toLowerCase();
-        const entries = imageBindingOptions(this.database, projectId, kind).filter(({ id, name }) => id.toLowerCase().includes(query) || name.toLowerCase().includes(query));
-        return { kind, total: entries.length, offset, items: entries.slice(offset, offset + 50) };
+        const { projectId, kind, search, offset } = ConnectedAssetInputs.list_asset_bindings.parse(value);
+        return imageBindingPage(this.database, projectId, kind, search, offset);
       }
       case "read_asset": { const i = ConnectedAssetInputs.read_asset.parse(value); return this.read(i.projectId, i.assetId, i.versionId, i.offset); }
-      case "asset_usage": { const i = ConnectedAssetInputs.asset_usage.parse(value); return this.usage(i.projectId, i.assetId, i.offset); }
+      case "asset_usage": { const i = ConnectedAssetInputs.asset_usage.parse(value); return this.usage(i.projectId, i.assetId, i.offset, { versionId: i.versionId }); }
       case "review_asset": { const i = ConnectedAssetInputs.review_asset.parse(value); return this.review(i.projectId, i.assetId, i.versionId); }
       case "list_staged_assets": {
         const i = ConnectedAssetInputs.list_staged_assets.parse(value); if (!this.root) return { enabled: false, total: 0, offset: i.offset, items: [] };
