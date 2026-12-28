@@ -4,16 +4,20 @@ import {
   mkdtempSync, openSync, readFileSync, readSync, readdirSync, realpathSync, statfsSync, unlinkSync, writeFileSync, writeSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { IMAGE_ASSET_LIMITS, ImageDigestSchema, type ImageFile } from "@story-to-cyoa/domain";
-import { openDatabase, transaction, type StoryDatabase } from "./database.js";
+import { DatabaseSync } from "node:sqlite";
+import { IMAGE_ASSET_LIMITS, ImageDigestSchema, type ArtworkImportCapacity, type ImageFile } from "@story-to-cyoa/domain";
+import { ARTWORK_PILOT_SCHEMA_VERSION, artworkBinarySchema } from "./artwork-binary-schema.js";
+import { transaction, type StoryDatabase } from "./database.js";
 import { assertImageArtifact, assertImageProjectBudget, imageFileKey, imageSha256, validateImageFile } from "./image-asset-validation.js";
 
 import { validateIllustratedScenes } from "./illustrated-scene-validation.js";
 import { validateWorldHistory } from "./world-validation.js";
+import { assertSupportedDatabaseVersion, databaseSchemaVersion, migrateBaseSchemaInTransaction } from "./migrate.js";
 
 const databases = new WeakMap<StoryDatabase, ArtworkBinaryStore>();
 const namespacePattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const marker = "creator-disposable-artwork-pilot-v1\n";
+const pilotWorkspace = Symbol("artwork pilot workspace");
 const noFollow = constants.O_NOFOLLOW | constants.O_NONBLOCK;
 export type ArtworkStorageBoundary = "staged" | "file-flushed" | "linked" | "promoted" | "registry" | "indexed" | "committed" | "copy-recorded" | "before-cutover" | "cutover-committed";
 type FaultHook = (boundary: ArtworkStorageBoundary) => void;
@@ -29,41 +33,72 @@ export class ArtworkStorageError extends Error {
   }
 }
 
+function requirePilotWorkspace(directory: string) {
+  const root = lstatSync(directory, { throwIfNoEntry: false });
+  if (!root?.isDirectory() || (root.mode & 0o077) !== 0 || realpathSync(directory) !== directory
+    || !basename(directory).startsWith("creator-artwork-pilot-")) throw new Error("image_binary_not_disposable_pilot");
+  const proof = join(directory, ".artwork-pilot");
+  const entry = lstatSync(proof, { throwIfNoEntry: false });
+  if (!entry?.isFile() || entry.nlink !== 1 || entry.size !== marker.length || readFileSync(proof, "utf8") !== marker) {
+    throw new Error("image_binary_not_disposable_pilot");
+  }
+}
+
 // A fresh private workspace is mandatory. The application has no environment or HTTP switch for this capability.
 export class ArtworkStoragePilot {
-  private constructor(readonly directory: string, private readonly fault?: FaultHook) {}
+  readonly #directory: string;
+  readonly #fault?: FaultHook;
+
+  private constructor(key: typeof pilotWorkspace, directory: string, fault?: FaultHook) {
+    if (key !== pilotWorkspace) throw new Error("image_binary_not_disposable_pilot");
+    this.#directory = directory;
+    this.#fault = fault;
+  }
+
+  get directory() { return this.#directory; }
+
   static create(parent: string, closedFixture?: string, fault?: FaultHook) {
     const directory = mkdtempSync(join(realpathSync(parent), "creator-artwork-pilot-"));
     if (closedFixture) {
-      if (existsSync(`${closedFixture}-wal`) || existsSync(`${closedFixture}-journal`)) throw new Error("image_binary_fixture_must_be_closed");
-      copyFileSync(closedFixture, join(directory, "creator.sqlite"), constants.COPYFILE_EXCL);
+      const fixture = realpathSync(closedFixture);
+      if (existsSync(`${fixture}-wal`) || existsSync(`${fixture}-journal`)) throw new Error("image_binary_fixture_must_be_closed");
+      copyFileSync(fixture, join(directory, "creator.sqlite"), constants.COPYFILE_EXCL);
     }
     mkdirSync(join(directory, "objects"), { mode: 0o700 });
     writeFileSync(join(directory, ".artwork-pilot"), marker, { mode: 0o600, flag: "wx" });
     syncDirectory(directory);
     syncDirectory(dirname(directory));
-    return new ArtworkStoragePilot(directory, fault);
+    return new ArtworkStoragePilot(pilotWorkspace, directory, fault);
   }
   static reopen(directory: string, fault?: FaultHook) {
-    const resolved = realpathSync(directory);
-    const proof = join(resolved, ".artwork-pilot");
-    const entry = lstatSync(proof, { throwIfNoEntry: false });
-    if (resolved !== directory || !basename(resolved).startsWith("creator-artwork-pilot-") || !entry?.isFile()
-      || entry.size !== marker.length || readFileSync(proof, "utf8") !== marker) throw new Error("image_binary_not_disposable_pilot");
-    return new ArtworkStoragePilot(resolved, fault);
+    requirePilotWorkspace(directory);
+    return new ArtworkStoragePilot(pilotWorkspace, directory, fault);
   }
   open() {
-    const root = join(this.directory, "objects");
+    requirePilotWorkspace(this.#directory);
+    const root = join(this.#directory, "objects");
     requireDirectory(root);
-    const path = join(this.directory, "creator.sqlite");
+    const path = join(this.#directory, "creator.sqlite");
     for (const file of [path, `${path}-journal`, `${path}-wal`, `${path}-shm`]) {
       const entry = lstatSync(file, { throwIfNoEntry: false });
-      if (entry && !entry.isFile()) throw new ArtworkStorageError("ownership", "unsafe pilot database path");
+      if (entry && (!entry.isFile() || entry.nlink !== 1)) throw new ArtworkStorageError("ownership", "unsafe pilot database path");
     }
-    const database = openDatabase(path, {}, true);
+
+    const database = new DatabaseSync(path);
     try {
-      database.exec("PRAGMA synchronous=FULL; PRAGMA busy_timeout=2000");
-      databases.set(database, new ArtworkBinaryStore(database, root, this.fault));
+      database.exec("PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL; PRAGMA busy_timeout=2000");
+      transaction(database, () => {
+        const target = ARTWORK_PILOT_SCHEMA_VERSION;
+        const { user_version: userVersion } = database.prepare("PRAGMA user_version").get() as { user_version: number };
+        const existingPilot = userVersion === target && databaseSchemaVersion(database) === target;
+        if (!existingPilot) assertSupportedDatabaseVersion(database);
+        migrateBaseSchemaInTransaction(database);
+        if (existingPilot) return;
+        database.exec(artworkBinarySchema);
+        database.prepare("INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)").run(target, new Date().toISOString());
+        database.exec(`PRAGMA user_version = ${target}`);
+      });
+      databases.set(database, new ArtworkBinaryStore(database, root, this.#fault));
       return database;
     } catch (error) {
       database.close();
@@ -164,12 +199,39 @@ export class ArtworkBinaryStore {
     if (this.storage(projectId).revision !== job.revision) throw new Error("image_binary_migration_source_changed");
     return job;
   }
+  private quota(projectId: string, incoming: ObjectInfo[] = []) {
+    // The highest ownership level wins for a digest, whether it is committed, reserved or new.
+    const inventory = this.database.prepare(`WITH inventory AS (
+      SELECT digest, MAX(bytes) bytes, MIN(bytes) smallest, MAX(ownership) ownership FROM (
+        SELECT digest,bytes,2 ownership FROM artwork_binary_objects WHERE project_id=?
+        UNION ALL SELECT digest,bytes,1 FROM artwork_binary_intents WHERE project_id=?
+        UNION ALL SELECT json_extract(value,'$.digest'),json_extract(value,'$.bytes'),0 FROM json_each(?)
+      ) GROUP BY digest
+    ) SELECT
+      COALESCE(SUM(CASE WHEN ownership=2 THEN bytes END),0) retainedBytes,
+      COALESCE(SUM(CASE WHEN ownership=1 THEN bytes END),0) reservedBytes,
+      COALESCE(SUM(CASE WHEN ownership=0 THEN bytes END),0) additionalBytes,
+      MAX(CASE WHEN smallest<>bytes THEN digest END) conflictDigest
+    FROM inventory`).get(projectId, projectId, JSON.stringify(incoming)) as {
+      retainedBytes: number; reservedBytes: number; additionalBytes: number; conflictDigest: string | null;
+    };
+    const { retainedBytes, reservedBytes, additionalBytes, conflictDigest } = inventory;
+    if (conflictDigest) throw new ArtworkStorageError("corrupt", `conflicting lengths for ${conflictDigest}`);
+    const limitBytes = IMAGE_ASSET_LIMITS.projectFileBytes;
+    const charged = retainedBytes + reservedBytes;
+    return { retainedBytes, reservedBytes, limitBytes, remainingBytes: Math.max(0, limitBytes - charged),
+      additionalBytes, shortfallBytes: Math.max(0, charged + additionalBytes - limitBytes) };
+  }
+  capacity(projectId: string) {
+    const { retainedBytes, reservedBytes, limitBytes, remainingBytes } = this.quota(projectId);
+    return { retainedBytes, reservedBytes, limitBytes, remainingBytes };
+  }
+  importCapacity(projectId: string, image: ImageFile, thumbnail: ImageFile, original: ObjectInfo): ArtworkImportCapacity {
+    const quota = this.quota(projectId, [{ digest: image.sha256, bytes: image.bytes }, { digest: thumbnail.sha256, bytes: thumbnail.bytes }, original]);
+    return { ...quota, imageBytes: image.bytes, thumbnailBytes: thumbnail.bytes, originalBytes: original.bytes };
+  }
   private reserve(projectId: string) {
-    const inventory = this.database.prepare(`SELECT COALESCE(SUM(bytes),0) bytes FROM (
-      SELECT digest,MAX(bytes) bytes FROM (SELECT digest,bytes FROM artwork_binary_objects WHERE project_id=?
-        UNION ALL SELECT digest,bytes FROM artwork_binary_intents WHERE project_id=?) GROUP BY digest
-    )`).get(projectId, projectId) as { bytes: number };
-    if (inventory.bytes > IMAGE_ASSET_LIMITS.projectFileBytes) throw new Error("image_binary_retained_quota_exceeded");
+    if (this.quota(projectId).shortfallBytes > 0) throw new Error("image_binary_retained_quota_exceeded");
   }
   private checkFreeSpace(bytes: number) {
     const volume = statfsSync(this.root, { bigint: true });
@@ -185,8 +247,9 @@ export class ArtworkBinaryStore {
   }
   private stage(projectId: string, jobId: string, bytes: Buffer, digest: string) {
     try {
-      transaction(this.database, () => {
+      const staged = transaction(this.database, () => {
         const intent = this.intent(projectId, jobId, digest);
+        if (!intent && !this.job(projectId, jobId)) return false;
         if (!intent || bytes.length !== intent.bytes || imageSha256(bytes) !== digest) throw new ArtworkStorageError("corrupt", digest);
         const path = this.path(projectId, digest, true);
         const part = this.part(path, jobId);
@@ -225,11 +288,14 @@ export class ArtworkBinaryStore {
         }
         this.database.prepare("UPDATE artwork_binary_intents SET ready=1 WHERE project_id=? AND job_id=? AND digest=?").run(projectId, jobId, digest);
         this.database.prepare("UPDATE artwork_binary_jobs SET touched=? WHERE project_id=? AND id=?").run(Date.now(), projectId, jobId);
+        return true;
       });
+      if (!staged) return false;
       // Keep the hard link until the journal durably records ownership.
       transaction(this.database, () => {
         if (this.intent(projectId, jobId, digest)?.ready) this.unlinkPart(this.part(this.path(projectId, digest), jobId));
       });
+      return true;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOSPC") throw new ArtworkStorageError("space", "filesystem staging failed", { cause: error });
       throw error;
@@ -274,17 +340,28 @@ export class ArtworkBinaryStore {
   private forget(projectId: string, jobId: string) {
     this.database.prepare("DELETE FROM artwork_binary_jobs WHERE project_id=? AND id=?").run(projectId, jobId);
   }
-  stageImport(projectId: string, operationId: string, binding: string, source: Buffer, originalDigest: string, image: ImageFile, thumbnail: ImageFile) {
+  stageImport<T>(projectId: string, operationId: string, binding: string, source: Buffer, originalDigest: string, image: ImageFile,
+    thumbnail: ImageFile, replay: () => T | undefined): T | undefined {
     if (imageSha256(source) !== originalDigest || !namespacePattern.test(operationId)) throw new Error("image_binary_import_binding_invalid");
     const material = new Map([[image.sha256, Buffer.from(image.base64, "base64")], [thumbnail.sha256, Buffer.from(thumbnail.base64, "base64")], [originalDigest, source]]);
-    transaction(this.database, () => {
+    const existing = transaction(this.database, () => {
+      const committed = replay();
+      if (committed !== undefined) return committed;
       const storage = this.storage(projectId), job = this.job(projectId, operationId);
-      if (storage.mode !== "binary" || job && (job.kind !== "import" || job.binding !== binding)) throw new Error("image_operation_id_conflict");
+      if (storage.mode !== "binary") throw new Error("image_binary_mode_changed_retry");
+      if (job && (job.kind !== "import" || job.binding !== binding)) throw new Error("image_operation_id_conflict");
       this.database.prepare("INSERT INTO artwork_binary_jobs VALUES (?,?,'import',?,?,?) ON CONFLICT DO NOTHING")
         .run(projectId, operationId, binding, storage.revision, Date.now());
       this.recordIntents(projectId, operationId, [...material].map(([digest, bytes]) => ({ digest, bytes: bytes.length })));
     });
-    for (const [digest, bytes] of material) this.stage(projectId, operationId, bytes, digest);
+    if (existing !== undefined) return existing;
+    for (const [digest, bytes] of material) {
+      if (this.stage(projectId, operationId, bytes, digest)) continue;
+      // A peer may publish the shared journal between two object transactions.
+      const committed = replay();
+      if (committed === undefined) throw new Error("image_binary_import_not_prepared");
+      return committed;
+    }
   }
   registerImportInTransaction(projectId: string, operationId: string, binding: string) {
     const job = this.job(projectId, operationId);
@@ -324,7 +401,9 @@ export class ArtworkBinaryStore {
     for (const object of objects) {
       this.migration(projectId);
       const file = this.inlineFile(projectId, object);
-      this.stage(projectId, job.id, Buffer.from(file.base64, "base64"), object.digest);
+      if (!this.stage(projectId, job.id, Buffer.from(file.base64, "base64"), object.digest)) {
+        throw new Error("image_binary_migration_not_prepared");
+      }
       this.fault?.("copy-recorded");
     }
     return objects.length;

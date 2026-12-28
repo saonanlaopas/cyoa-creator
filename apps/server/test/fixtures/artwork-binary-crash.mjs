@@ -10,11 +10,12 @@ const db = ArtworkStoragePilot.reopen(directory, (boundary) => {
 
 try {
   const store = artworkBinaryStore(db);
-  if (phase === "import") {
-    await new AssetLibraryService(db).upload(input.binding, Buffer.from(input.bytes, "base64"), "crash.png", "image/png");
+  if (phase === "import" || phase === "competing-import") {
+    const result = await new AssetLibraryService(db).upload(input.binding, Buffer.from(input.bytes, "base64"), "crash.png", "image/png");
+    if (phase === "competing-import") process.stdout.write(JSON.stringify(result));
   } else {
     while (store.copyMigrationBatch(input.projectId, 1)) { /* Each object has independently recorded progress. */ }
     store.finishMigration(input.projectId);
   }
-  throw new Error(`Fault boundary ${killAt} was never reached`);
+  if (phase !== "competing-import") throw new Error(`Fault boundary ${killAt} was never reached`);
 } finally { db.close(); }

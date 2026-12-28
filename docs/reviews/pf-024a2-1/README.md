@@ -2,6 +2,8 @@
 
 This checkpoint implements the disposable A2.1 storage pilot against accepted code `f97b178b86e8c7e9fab9d6a595542837c99af8f0` and approved design `8ba9baf8c29d9165fc7f57bacdb17a9da9f9ec86`. Normal startup remains on schema 23 and uses the existing inline files. The only pilot entry point takes an explicitly created or reopened private disposable workspace. Schema 24 is restricted to that path. The 1 GB tier, production migration, binary-only writes and production original capture remain disabled. The 200-asset, 2,000-charged-version and 80,000,000-byte production policies are unchanged. [Approved design](../pf-024a2/README.md) · [Acceptance matrix](../pf-024a2/acceptance-matrix.md)
 
+[Independent review corrections and before-and-after evidence](review-corrections.md)
+
 ## Storage and operational boundaries
 
 - The pilot assigns a local namespace per project. Immutable objects are keyed by SHA-256 and verified for exact length and digest on reuse and read. Display, thumbnail and original are distinct references. The combined pilot admission check counts a shared object once across roles and includes outstanding reservations. Per-role totals can overlap. Mutable metadata and approvals never replace an immutable version or change its original link.

@@ -171,19 +171,34 @@ export class AssetLibraryService {
     }
     const digest = sourceDigest({ tool, input: binding });
     const original = prepared.provenance.sourceSha256;
-    store.stageImport(projectId, operationId, digest, source, original, prepared.image, prepared.thumbnail);
+    const replay = store.stageImport(projectId, operationId, digest, source, original, prepared.image, prepared.thumbnail, () => {
+      this.access(projectId);
+      return this.replay(projectId, operationId, tool, binding);
+    });
+    if (replay) return replay;
+    let committedImport = false;
     const result = this.once(projectId, operationId, tool, binding, () => {
       store.registerImportInTransaction(projectId, operationId, digest);
       const version = this.repository.candidateInTransaction(projectId, input, prepared);
       store.commitImportInTransaction(projectId, operationId, version.id, original);
+      committedImport = true;
       return version;
     });
-    store.importCommitted();
+    if (committedImport) store.importCommitted();
     return result;
+  }
+  private importCapacity(projectId: string, source: Buffer, prepared: Awaited<ReturnType<typeof prepareImageAsset>>) {
+    return artworkReadSnapshot(this.database, () => {
+      this.access(projectId);
+      const store = artworkBinaryStore(this.database);
+      return store?.active(projectId)
+        ? store.importCapacity(projectId, prepared.image, prepared.thumbnail, { digest: prepared.provenance.sourceSha256, bytes: source.length })
+        : this.repository.importCapacity(projectId, prepared);
+    });
   }
   async inspectUploadCapacity(projectId: string, bytes: Buffer, name: string, mime: string) {
     this.access(projectId);
-    return this.repository.importCapacity(projectId, await this.prepare(bytes, name, "user-upload", mime));
+    return this.importCapacity(projectId, bytes, await this.prepare(bytes, name, "user-upload", mime));
   }
   private exactStagedBytes(name: string, digest: string) {
     const bytes = this.stagedBytes(name);
@@ -212,7 +227,9 @@ export class AssetLibraryService {
         return artworkReadSnapshot(this.database, () => {
           const list = this.repository.list(projectId, search, offset, filters, cursor);
           const maps = list.items.some(v => v.designation) ? imageBindingMaps(this.database, projectId) : undefined;
-          return { ...list, capacity: this.repository.capacity(projectId), items: list.items.map((v) => {
+          const store = artworkBinaryStore(this.database);
+          const capacity = store?.active(projectId) ? store.capacity(projectId) : this.repository.capacity(projectId);
+          return { ...list, capacity, items: list.items.map((v) => {
             const { title, designation } = v;
             const bindings = designation && maps && imageBindingStatus(designation, maps);
             return { assetId: v.assetId, versionId: v.versionId, version: v.version, status: v.status, metadata: { title, ...(designation ? { designation } : {}) },
@@ -243,8 +260,8 @@ export class AssetLibraryService {
       }
       case "inspect_staged_asset_capacity": {
         const i = ConnectedAssetInputs.inspect_staged_asset_capacity.parse(value);
-        const prepared = await this.prepare(this.exactStagedBytes(i.filename, i.sourceSha256), i.filename, "assistant-import");
-        return this.repository.importCapacity(i.projectId, prepared);
+        const source = this.exactStagedBytes(i.filename, i.sourceSha256);
+        return this.importCapacity(i.projectId, source, await this.prepare(source, i.filename, "assistant-import"));
       }
       case "import_staged_asset": {
         const i = ConnectedAssetInputs.import_staged_asset.parse(value), replay = this.replay(i.projectId, i.operationId, tool, i); if (replay) return replay;

@@ -106,7 +106,8 @@ export function AssetLibraryWorkspace({ projectId }: { projectId: string }) {
         </>}
         {list && <p>{list.total} assets</p>}
         {list?.capacity && <section aria-label="Retained artwork capacity">
-          <p>{byteCount(list.capacity.retainedBytes)} of {byteCount(list.capacity.limitBytes)} retained bytes · {byteCount(list.capacity.remainingBytes)} bytes remaining</p>
+          <p>{byteCount(list.capacity.retainedBytes)} of {byteCount(list.capacity.limitBytes)} retained bytes
+            {list.capacity.reservedBytes ? <> · {byteCount(list.capacity.reservedBytes)} bytes reserved</> : null} · {byteCount(list.capacity.remainingBytes)} bytes remaining</p>
         </section>}
         <ul>{list?.items.map((item) => <li key={item.assetId}><button className={selectedId === item.assetId ? "asset-selected" : ""} onClick={() => void open(item.assetId, item.versionId)} disabled={busy}>
           <img src={item.thumbnailUrl} alt="" loading="lazy" width="72" height="56" /><span><strong>{item.metadata.title}</strong><small>{item.status}{item.approvedVersionId ? " / approved image retained" : " / not approved"}{item.metadata.designation ? ` / ${roles[item.metadata.designation.role]}` : ""}{item.bindingStale ? " / missing binding" : ""}</small></span>
@@ -130,7 +131,8 @@ export function AssetLibraryWorkspace({ projectId }: { projectId: string }) {
             <label>{detail ? "Replacement image" : "Image file"}<input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" required={!detail} onChange={(e) => { setFile(e.target.files?.[0] ?? null); setReview(null); setConsent(false); }} /></label>
             {file && <section aria-label="Image import capacity" aria-live="polite">
               {estimate ? <>
-                <p>Normalized image: {byteCount(estimate.imageBytes)} bytes · Thumbnail: {byteCount(estimate.thumbnailBytes)} bytes</p>
+                <p>Normalized image: {byteCount(estimate.imageBytes)} bytes · Thumbnail: {byteCount(estimate.thumbnailBytes)} bytes
+                  {estimate.originalBytes !== undefined && <> · Original: {byteCount(estimate.originalBytes)} bytes</>}</p>
                 <p>Additional retained bytes: {byteCount(estimate.additionalBytes)} · Available at check: {byteCount(estimate.remainingBytes)}</p>
                 {estimate.shortfallBytes > 0 && <p className="warning">This image exceeds the {byteCount(estimate.limitBytes)}-byte retained artwork limit by {byteCount(estimate.shortfallBytes)} bytes. Reviewing candidates does not free retained bytes.</p>}
               </> : check && "error" in check ? <><p>{check.error}</p><button type="button" onClick={() => { setCapacityCheck(null); retryCapacity(x => x + 1); }}>Retry capacity check</button></> : <p>Checking import capacity…</p>}

@@ -1,4 +1,3 @@
-import { ARTWORK_PILOT_SCHEMA_VERSION, artworkBinarySchema } from "./artwork-binary-schema.js";
 import { artworkIndexInstalled, rebuildArtworkIndexInTransaction } from "./artwork-index.js";
 import type { StoryDatabase } from "./database.js";
 import { sourceAnalysisMigrationSql } from "./source-analysis-schema.js";
@@ -64,17 +63,13 @@ export const SCHEMA_VERSION_HISTORY = Object.freeze([
   { version: 23, introducedBy: "PF-024A1 artwork discovery index", frozenFixture: null },
 ] as const);
 
-export function migrate(database: StoryDatabase, artworkPilot = false): void {
-  const target = artworkPilot ? ARTWORK_PILOT_SCHEMA_VERSION : CURRENT_SCHEMA_VERSION;
-  assertSupportedDatabaseVersion(database, target);
+export function migrate(database: StoryDatabase): void {
+  assertSupportedDatabaseVersion(database);
   database.exec("PRAGMA foreign_keys = ON; BEGIN IMMEDIATE");
   try {
-    migrateWithinTransaction(database);
-    if (artworkPilot && databaseSchemaVersion(database) < target) {
-      database.exec(artworkBinarySchema);
-      database.prepare("INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)").run(target, new Date().toISOString());
-    }
-    database.exec(`PRAGMA user_version = ${target}`);
+    assertSupportedDatabaseVersion(database);
+    migrateBaseSchemaInTransaction(database);
+    database.exec(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION}`);
     database.exec("COMMIT");
   } catch (error) {
     try { database.exec("ROLLBACK"); } catch { /* Preserve the migration failure. */ }
@@ -82,7 +77,8 @@ export function migrate(database: StoryDatabase, artworkPilot = false): void {
   }
 }
 
-function migrateWithinTransaction(database: StoryDatabase): void {
+// Also runs in the guarded pilot so reopening it preserves the base schema integrity checks.
+export function migrateBaseSchemaInTransaction(database: StoryDatabase): void {
   database.exec(schemaSql);
   addColumn(database, "projects", "mode", "TEXT NOT NULL DEFAULT 'quick'");
   addColumn(database, "conversations", "title", "TEXT NOT NULL DEFAULT 'Project discussion'");
@@ -451,11 +447,11 @@ export function databaseSchemaVersion(database: StoryDatabase): number {
   return row.version;
 }
 
-function assertSupportedDatabaseVersion(database: StoryDatabase, target: number): void {
+export function assertSupportedDatabaseVersion(database: StoryDatabase): void {
   const userVersion = (database.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
   const migrationVersion = databaseSchemaVersion(database);
-  if (userVersion > target || migrationVersion > target) {
-    throw new Error(`unsupported_future_schema: database schema ${Math.max(userVersion, migrationVersion)} is newer than supported ${target}`);
+  if (userVersion > CURRENT_SCHEMA_VERSION || migrationVersion > CURRENT_SCHEMA_VERSION) {
+    throw new Error(`unsupported_future_schema: database schema ${Math.max(userVersion, migrationVersion)} is newer than supported ${CURRENT_SCHEMA_VERSION}`);
   }
   const userTables = database.prepare(`SELECT COUNT(*) AS count FROM sqlite_master
     WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`).get() as { count: number };
