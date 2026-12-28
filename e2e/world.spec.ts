@@ -74,7 +74,9 @@ test("W1 reviews shared world operations and travels home/cafe/station with free
       await editor.getByRole("button", { name: "Apply world" }).click();
       await expect(editor.getByRole("status")).toHaveText("World applied. Existing builds are unchanged."); await page.unroute("**/world/apply_world");
       await editor.getByText("Map preview", { exact: true }).click(); await editor.getByText("Map", { exact: true }).click();
-      await expect(editor.getByRole("img")).toHaveJSProperty("naturalWidth", 640);
+      const mapPreview = editor.getByRole("region", { name: "Locations and time", exact: true });
+      await expect(mapPreview.getByRole("img")).toHaveJSProperty("naturalWidth", 640);
+      await expect(editor.getByRole("group", { name: "Map artwork 1", exact: true }).getByRole("img")).toHaveAttribute("loading", "lazy");
       await editor.getByRole("button", { name: "Inspect Station", exact: true }).click();
       await expect(editor.getByRole("region", { name: "Destination" })).toContainText("Station");
       for (const [width, height] of [[1280, 900], [390, 844]]) {

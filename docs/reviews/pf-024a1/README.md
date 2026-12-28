@@ -51,6 +51,8 @@ Lint, typecheck and build passed on source commit `55de21fc122974beb448398d04783
 
 An early migration check exposed an ambiguous SQLite column in the JSON projection. The corrected migration and rebuild were exercised on the schema 22 fixture. An early focused run timed out in the scene-batch test while a build was active. A one-worker rerun completed that test in 7.4 seconds with the original deadline. Two runs of the scale browser harness stopped at navigation waits. The final run used Creator's navigation and selected the exact opening passage. The original logs are retained in the Cloud evidence directory.
 
+The initial GitHub browser run passed 67 tests and failed the World preview test because its image locator matched both the full map and the new pinned thumbnail. The test now scopes the original 640-pixel assertion to the map preview and also checks the thumbnail's lazy-loading attribute. [Initial CI run](https://github.com/saonanlaopas/cyoa-creator/actions/runs/52235041611)
+
 ## Reproduction
 
 Build the accepted checkout and the checkpoint checkout with repository-pinned pnpm and Node 24. Install the matching Playwright Chromium. From the checkpoint checkout run
