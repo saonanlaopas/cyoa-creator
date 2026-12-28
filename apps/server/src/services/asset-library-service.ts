@@ -2,7 +2,7 @@ import { constants, closeSync, fstatSync, openSync, opendirSync, readSync, realp
 import { join } from "node:path";
 import { z } from "zod";
 import { IMAGE_ASSET_LIMITS, ImageAssetMetadataSchema, ImageCatalogueFiltersSchema, ImageDigestSchema, sourceCanonicalJson, sourceDigest } from "@story-to-cyoa/domain";
-import { artworkReadSnapshot, ConversationRepository, ImageAssetRepository, ProjectRepository, imageBindingMaps, imageBindingPage, imageBindingStatus, imageSha256, transaction, type StoryDatabase } from "@story-to-cyoa/persistence";
+import { artworkBinaryStore, artworkReadSnapshot, ConversationRepository, ImageAssetRepository, ProjectRepository, imageBindingMaps, imageBindingPage, imageBindingStatus, imageSha256, transaction, type StoryDatabase } from "@story-to-cyoa/persistence";
 import { prepareImageAsset } from "./image-asset-preparation.js";
 
 const project = { projectId: z.string().uuid() }, asset = { ...project, assetId: z.string().uuid() };
@@ -50,7 +50,10 @@ export class AssetLibraryService {
     const url = (hash: string) => `/api/long-form/projects/${encodeURIComponent(projectId)}/assets/files/${hash}`;
     const image = this.repository.fileInfo(projectId, content.fileSha256), thumbnail = this.repository.fileInfo(projectId, content.thumbnailSha256);
     const bindings = content.metadata.designation && imageBindingStatus(content.metadata.designation, imageBindingMaps(this.database, projectId));
-    return { ...version, ...(bindings ? { bindings } : {}), image: { sha256: image.sha256, width: image.width, height: image.height, bytes: image.bytes, url: url(image.sha256) },
+    const storage = artworkBinaryStore(this.database);
+    return { ...version, ...(bindings ? { bindings } : {}),
+      ...(storage ? { originalAvailability: storage.originalAvailability(projectId, version.id) } : {}),
+      image: { sha256: image.sha256, width: image.width, height: image.height, bytes: image.bytes, url: url(image.sha256) },
       thumbnail: { sha256: thumbnail.sha256, width: thumbnail.width, height: thumbnail.height, bytes: thumbnail.bytes, url: url(thumbnail.sha256) } };
   }
   read(projectId: string, assetId: string, versionId?: string, offset = 0) {
@@ -107,6 +110,10 @@ export class AssetLibraryService {
   review(projectId: string, assetId: string, versionId: string) {
     const detail = this.read(projectId, assetId, versionId);
     if (detail.currentVersionId !== versionId || detail.selected.content.status !== "candidate") throw new Error("image_current_candidate_required_reload_and_review");
+    if (artworkBinaryStore(this.database)?.active(projectId)) {
+      this.repository.file(projectId, detail.selected.image.sha256);
+      if (detail.selected.thumbnail.sha256 !== detail.selected.image.sha256) this.repository.file(projectId, detail.selected.thumbnail.sha256);
+    }
     const findings = detail.selected.content.metadata.license ? [] : [{ code: "image_license_unspecified", severity: "warning", message: "License is unspecified." }];
     const bindings = detail.selected.bindings;
     for (const [kind, binding] of [["character", bindings?.character], ["location", bindings?.location]] as const) if (binding?.name === null) {
@@ -115,6 +122,7 @@ export class AssetLibraryService {
     const usage = this.usage(projectId, assetId);
     return { ...detail, findings, usage, fingerprint: sourceDigest({ versionId, content: detail.selected.content, currentVersionId: detail.currentVersionId, approvedVersionId: detail.approved?.id ?? null, findings, usage, ...(bindings ? { bindings } : {}) }) };
   }
+  usesBinaryFiles(projectId: string) { return artworkBinaryStore(this.database)?.active(projectId) ?? false; }
   file(projectId: string, hash: string) { this.access(projectId); return this.repository.file(projectId, ImageDigestSchema.parse(hash)); }
   private replay(projectId: string, operationId: string, tool: string, input: unknown): Outcome | undefined {
     const rows = this.database.prepare(`SELECT m.metadata_json FROM messages m JOIN conversations c ON c.id=m.conversation_id
@@ -150,7 +158,25 @@ export class AssetLibraryService {
     const input = AssetCandidateInput.parse(value), binding = { ...input, sourceSha256: imageSha256(bytes), sourceName, mimeType }; this.access(input.projectId);
     const replay = this.replay(input.projectId, input.operationId, "upload_asset", binding); if (replay) return replay;
     const prepared = await this.prepare(bytes, sourceName, "user-upload", mimeType);
-    return this.once(input.projectId, input.operationId, "upload_asset", binding, () => this.repository.candidateInTransaction(input.projectId, input, prepared));
+    return this.saveImport(input, "upload_asset", binding, bytes, prepared);
+  }
+  private saveImport(input: z.infer<typeof AssetCandidateInput>, tool: "upload_asset" | "import_staged_asset", binding: unknown,
+    source: Buffer, prepared: Awaited<ReturnType<typeof prepareImageAsset>>) {
+    const { projectId, operationId } = input, store = artworkBinaryStore(this.database);
+    if (!store?.active(projectId)) {
+      return this.once(projectId, operationId, tool, binding, () => this.repository.candidateInTransaction(projectId, input, prepared));
+    }
+    const digest = sourceDigest({ tool, input: binding });
+    const original = prepared.provenance.sourceSha256;
+    store.stageImport(projectId, operationId, digest, source, original, prepared.image, prepared.thumbnail);
+    const result = this.once(projectId, operationId, tool, binding, () => {
+      store.registerImportInTransaction(projectId, operationId, digest);
+      const version = this.repository.candidateInTransaction(projectId, input, prepared);
+      store.commitImportInTransaction(projectId, operationId, version.id, original);
+      return version;
+    });
+    store.importCommitted();
+    return result;
   }
   async inspectUploadCapacity(projectId: string, bytes: Buffer, name: string, mime: string) {
     this.access(projectId);
@@ -219,8 +245,9 @@ export class AssetLibraryService {
       }
       case "import_staged_asset": {
         const i = ConnectedAssetInputs.import_staged_asset.parse(value), replay = this.replay(i.projectId, i.operationId, tool, i); if (replay) return replay;
-        const prepared = await this.prepare(this.exactStagedBytes(i.filename, i.sourceSha256), i.filename, "assistant-import");
-        return this.once(i.projectId, i.operationId, tool, i, () => this.repository.candidateInTransaction(i.projectId, i, prepared));
+        const source = this.exactStagedBytes(i.filename, i.sourceSha256);
+        const prepared = await this.prepare(source, i.filename, "assistant-import");
+        return this.saveImport(i, tool, i, source, prepared);
       }
       case "revise_asset": {
         const i = ConnectedAssetInputs.revise_asset.parse(value);

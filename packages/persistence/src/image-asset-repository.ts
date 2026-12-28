@@ -41,9 +41,7 @@ export class ImageAssetRepository {
   head(projectId: string, assetId: string) { return this.latest(projectId, assetId); }
   approved(projectId: string, assetId: string) { return this.latest(projectId, assetId, true) ?? null; }
   file(projectId: string, hash: string) {
-    const version = this.artifacts.getCurrent<ImageFile>(projectId, imageFileKey(hash));
-    if (!version || version.artifactType !== "image-file" || version.version !== 1) throw new Error("image_file_not_found");
-    return validateImageFile(version.content);
+    return this.artifacts.readArtworkFile(projectId, hash);
   }
   fileInfo(projectId: string, hash: string) { return imageFileMetadata(this.database, projectId, hash); }
   capacity(projectId: string) { return retainedArtworkCapacity(this.database, projectId); }
@@ -57,7 +55,7 @@ export class ImageAssetRepository {
   }
   saveFileInTransaction(projectId: string, file: ImageFile) {
     const existing = this.artifacts.getCurrent<ImageFile>(projectId, imageFileKey(file.sha256));
-    if (existing) { if (this.file(projectId, file.sha256).base64 !== file.base64) throw new Error("image_file_hash_collision"); return; }
+    if (existing) { if (validateImageFile(existing.content).base64 !== file.base64) throw new Error("image_file_hash_collision"); return; }
     this.artifacts.saveArtifactInTransaction({ projectId, artifactId: imageFileKey(file.sha256), artifactType: "image-file", content: file, markDependentsStale: false });
   }
   candidateInTransaction(projectId: string, input: { assetId?: string; expectedVersionId?: string; metadata: ImageAssetMetadata }, files: {

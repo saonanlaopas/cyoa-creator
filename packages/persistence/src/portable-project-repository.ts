@@ -1,3 +1,4 @@
+import { artworkBinaryStore } from "./artwork-binary-store.js";
 import { validateAuthoringInstructionArtifact } from "./authoring-instructions-validation.js";
 import { randomUUID } from "node:crypto";
 import { AnalysisSourceSchema, CreativeDirectionSchema, SourceEvidenceMaterialSchema, UnavailableSourceSchema, isUnavailableSource, sourceDigest } from "@story-to-cyoa/domain";
@@ -122,9 +123,17 @@ function redactConversationEvidence(row: PortableRow): PortableRow {
 export class PortableProjectRepository {
   public constructor(private readonly database: StoryDatabase) {}
 
+  pilotActive(projectId: string) { return artworkBinaryStore(this.database)?.active(projectId) ?? false; }
+
+  projectName(projectId: string) {
+    const project = this.database.prepare("SELECT name FROM projects WHERE id=?").get(projectId) as { name: string } | undefined;
+    return project?.name;
+  }
+
   exportRows(projectId: string, fullFidelity = false): PortableProjectRows {
     const project = this.database.prepare("SELECT * FROM projects WHERE id = ?").get(projectId) as PortableRow | undefined;
     if (!project) throw new Error("Portable project does not exist");
+    artworkBinaryStore(this.database)?.verifyLegacyExport(projectId);
     validateFoundationBootstrapDatabase(this.database, projectId);
     validateImageAssets(this.database, projectId);
     validateIllustratedScenes(this.database, projectId);

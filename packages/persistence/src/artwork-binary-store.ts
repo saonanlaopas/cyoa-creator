@@ -1,0 +1,502 @@
+import { createHash, randomUUID } from "node:crypto";
+import {
+  closeSync, constants, copyFileSync, existsSync, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync,
+  mkdtempSync, openSync, readFileSync, readSync, readdirSync, realpathSync, statfsSync, unlinkSync, writeFileSync,
+} from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { IMAGE_ASSET_LIMITS, ImageDigestSchema, type ImageFile } from "@story-to-cyoa/domain";
+import { openDatabase, transaction, type StoryDatabase } from "./database.js";
+import { assertImageArtifact, assertImageProjectBudget, imageFileKey, imageSha256, validateImageFile } from "./image-asset-validation.js";
+
+import { validateIllustratedScenes } from "./illustrated-scene-validation.js";
+import { validateWorldHistory } from "./world-validation.js";
+
+const databases = new WeakMap<StoryDatabase, ArtworkBinaryStore>();
+const namespacePattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const marker = "creator-disposable-artwork-pilot-v1\n";
+const noFollow = constants.O_NOFOLLOW | constants.O_NONBLOCK;
+export type ArtworkStorageBoundary = "staged" | "file-flushed" | "linked" | "promoted" | "registry" | "indexed" | "committed" | "copy-recorded" | "before-cutover" | "cutover-committed";
+type FaultHook = (boundary: ArtworkStorageBoundary) => void;
+type ObjectInfo = { digest: string; bytes: number };
+type ProjectStorage = { namespace: string; mode: "inline" | "binary"; revision: number };
+type Job = { id: string; kind: "import" | "migration"; binding: string; revision: number };
+type Intent = ObjectInfo & { ready: number };
+type Rendition = { sha256: string; width: number; height: number; bytes: number };
+
+export class ArtworkStorageError extends Error {
+  constructor(code: "missing" | "corrupt" | "ownership" | "index" | "space", detail: string, options?: ErrorOptions) {
+    super(`image_binary_${code}: ${detail}`, options);
+  }
+}
+
+// A fresh private workspace is mandatory. The application has no environment or HTTP switch for this capability.
+export class ArtworkStoragePilot {
+  private constructor(readonly directory: string, private readonly fault?: FaultHook) {}
+  static create(parent: string, closedFixture?: string, fault?: FaultHook) {
+    const directory = mkdtempSync(join(realpathSync(parent), "creator-artwork-pilot-"));
+    if (closedFixture) {
+      if (existsSync(`${closedFixture}-wal`) || existsSync(`${closedFixture}-journal`)) throw new Error("image_binary_fixture_must_be_closed");
+      copyFileSync(closedFixture, join(directory, "creator.sqlite"), constants.COPYFILE_EXCL);
+    }
+    mkdirSync(join(directory, "objects"), { mode: 0o700 });
+    writeFileSync(join(directory, ".artwork-pilot"), marker, { mode: 0o600, flag: "wx" });
+    syncDirectory(directory);
+    syncDirectory(dirname(directory));
+    return new ArtworkStoragePilot(directory, fault);
+  }
+  static reopen(directory: string, fault?: FaultHook) {
+    const resolved = realpathSync(directory);
+    const proof = join(resolved, ".artwork-pilot");
+    if (resolved !== directory || !basename(resolved).startsWith("creator-artwork-pilot-") || !lstatSync(proof).isFile()
+      || readFileSync(proof, "utf8") !== marker) throw new Error("image_binary_not_disposable_pilot");
+    return new ArtworkStoragePilot(resolved, fault);
+  }
+  open() {
+    const root = join(this.directory, "objects");
+    requireDirectory(root);
+    const path = join(this.directory, "creator.sqlite");
+    for (const file of [path, `${path}-journal`, `${path}-wal`, `${path}-shm`]) {
+      const entry = lstatSync(file, { throwIfNoEntry: false });
+      if (entry && !entry.isFile()) throw new ArtworkStorageError("ownership", "unsafe pilot database path");
+    }
+    const database = openDatabase(path, {}, true);
+    try {
+      database.exec("PRAGMA synchronous=FULL; PRAGMA busy_timeout=2000");
+      databases.set(database, new ArtworkBinaryStore(database, root, this.fault));
+      return database;
+    } catch (error) {
+      database.close();
+      throw error;
+    }
+  }
+}
+
+export function artworkBinaryStore(database: StoryDatabase) { return databases.get(database); }
+
+function requireDirectory(path: string) {
+  if (!lstatSync(path, { throwIfNoEntry: false })?.isDirectory() || realpathSync(path) !== path) {
+    throw new ArtworkStorageError("ownership", "unsafe binary directory");
+  }
+}
+
+function syncDirectory(path: string) {
+  const descriptor = openSync(path, constants.O_RDONLY | constants.O_DIRECTORY | noFollow);
+  try { fsyncSync(descriptor); } finally { closeSync(descriptor); }
+}
+
+function regularBytes(path: string, object: ObjectInfo, role: string) {
+  const label = `${role} ${object.digest}`;
+  try {
+    const fd = openSync(path, constants.O_RDONLY | noFollow);
+    try {
+      const info = fstatSync(fd);
+      if (!info.isFile() || info.size !== object.bytes || info.size < 1 || info.size > IMAGE_ASSET_LIMITS.fileBytes) {
+        throw new ArtworkStorageError("corrupt", label);
+      }
+      const bytes = Buffer.allocUnsafe(object.bytes);
+      const digest = createHash("sha256");
+      let offset = 0;
+      while (offset < bytes.length) {
+        const length = readSync(fd, bytes, offset, Math.min(64 * 1024, bytes.length - offset), null);
+        if (!length) throw new ArtworkStorageError("corrupt", label);
+        digest.update(bytes.subarray(offset, offset + length));
+        offset += length;
+      }
+      if (readSync(fd, Buffer.alloc(1), 0, 1, null) || digest.digest("hex") !== object.digest) throw new ArtworkStorageError("corrupt", label);
+      return bytes;
+    } finally { closeSync(fd); }
+  } catch (error) {
+    if (error instanceof ArtworkStorageError) throw error;
+    const code = (error as NodeJS.ErrnoException).code;
+    throw new ArtworkStorageError(code === "ENOENT" ? "missing" : "corrupt", label, { cause: error });
+  }
+}
+
+function checkedFile(input: string, expected: ObjectInfo) {
+  const file = validateImageFile(JSON.parse(input));
+  if (file.sha256 !== expected.digest || file.bytes !== expected.bytes) throw new ArtworkStorageError("corrupt", expected.digest);
+  return file;
+}
+
+export class ArtworkBinaryStore {
+  constructor(private readonly database: StoryDatabase, private readonly root: string, private readonly fault?: FaultHook) {}
+  private project(projectId: string) {
+    return this.database.prepare("SELECT namespace,mode,revision FROM artwork_binary_projects WHERE project_id=?").get(projectId) as ProjectStorage | undefined;
+  }
+  active(projectId: string) { return this.project(projectId)?.mode === "binary"; }
+  private storage(projectId: string) {
+    const row = this.project(projectId);
+    if (!row || !namespacePattern.test(row.namespace)) throw new ArtworkStorageError("ownership", "unregistered project namespace");
+    return row;
+  }
+  private path(projectId: string, digest: string, create = false) {
+    ImageDigestSchema.parse(digest);
+    const folder = join(this.root, this.storage(projectId).namespace);
+    const shard = join(folder, digest.slice(0, 2));
+    requireDirectory(this.root);
+    for (const directory of [folder, shard]) {
+      if (!lstatSync(directory, { throwIfNoEntry: false })) {
+        if (!create) break;
+        mkdirSync(directory, { mode: 0o700 });
+        syncDirectory(dirname(directory));
+      }
+      requireDirectory(directory);
+    }
+    return join(shard, digest);
+  }
+  private part(path: string, jobId: string) {
+    if (!namespacePattern.test(jobId)) throw new ArtworkStorageError("ownership", "invalid operation owner");
+    return join(dirname(path), `.${jobId}-${basename(path)}.part`);
+  }
+  private object(projectId: string, digest: string) {
+    return this.database.prepare("SELECT digest,bytes FROM artwork_binary_objects WHERE project_id=? AND digest=?").get(projectId, digest) as ObjectInfo | undefined;
+  }
+  private intent(projectId: string, jobId: string, digest: string) {
+    return this.database.prepare("SELECT digest,bytes,ready FROM artwork_binary_intents WHERE project_id=? AND job_id=? AND digest=?").get(projectId, jobId, digest) as Intent | undefined;
+  }
+  private job(projectId: string, id: string) {
+    return this.database.prepare("SELECT id,kind,binding,revision FROM artwork_binary_jobs WHERE project_id=? AND id=?").get(projectId, id) as Job | undefined;
+  }
+  private migration(projectId: string) {
+    const job = this.database.prepare("SELECT id,kind,binding,revision FROM artwork_binary_jobs WHERE project_id=? AND kind='migration'").get(projectId) as Job | undefined;
+    if (!job) throw new Error("image_binary_migration_not_prepared");
+    if (this.storage(projectId).revision !== job.revision) throw new Error("image_binary_migration_source_changed");
+    return job;
+  }
+  private reserve(projectId: string) {
+    const inventory = this.database.prepare(`SELECT COUNT(*) count,COALESCE(SUM(bytes),0) bytes FROM (
+      SELECT digest,MAX(bytes) bytes FROM (SELECT digest,bytes FROM artwork_binary_objects WHERE project_id=?
+        UNION ALL SELECT digest,bytes FROM artwork_binary_intents WHERE project_id=?) GROUP BY digest
+    )`).get(projectId, projectId) as { count: number; bytes: number };
+    if (inventory.bytes > IMAGE_ASSET_LIMITS.projectFileBytes) throw new Error("image_binary_retained_quota_exceeded");
+  }
+  private recordIntents(projectId: string, jobId: string, objects: ObjectInfo[]) {
+    const insert = this.database.prepare("INSERT INTO artwork_binary_intents (project_id,job_id,digest,bytes) VALUES (?,?,?,?) ON CONFLICT DO NOTHING");
+    for (const object of objects) {
+      insert.run(projectId, jobId, object.digest, object.bytes);
+      if (this.intent(projectId, jobId, object.digest)?.bytes !== object.bytes) throw new ArtworkStorageError("corrupt", object.digest);
+    }
+    this.reserve(projectId);
+  }
+  private stage(projectId: string, jobId: string, bytes: Buffer, digest: string) {
+    try {
+      transaction(this.database, () => {
+        const intent = this.intent(projectId, jobId, digest);
+        if (!intent || bytes.length !== intent.bytes || imageSha256(bytes) !== digest) throw new ArtworkStorageError("corrupt", digest);
+        const path = this.path(projectId, digest, true);
+        const part = this.part(path, jobId);
+        const registered = this.object(projectId, digest);
+        if (registered) {
+          if (registered.bytes !== intent.bytes) throw new ArtworkStorageError("corrupt", digest);
+          regularBytes(path, registered, "registered");
+        } else if (lstatSync(path, { throwIfNoEntry: false })) {
+          const known = this.database.prepare("SELECT 1 FROM artwork_binary_intents WHERE project_id=? AND digest=? AND ready=1").get(projectId, digest);
+          if (!known && !this.ownsPromotion(projectId, digest, path)) throw new ArtworkStorageError("ownership", `ambiguous object ${digest}`);
+          regularBytes(path, intent, "staged");
+          // A previous process can exit immediately after linking, before flushing the shard.
+          syncDirectory(dirname(path));
+        } else {
+          const volume = statfsSync(dirname(path), { bigint: true });
+          if (volume.bavail * volume.bsize < BigInt(bytes.length + 1_048_576)) throw new ArtworkStorageError("space", "insufficient staging reserve");
+          this.unlinkPart(part);
+          const fd = openSync(part, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | noFollow, 0o600);
+          try {
+            writeFileSync(fd, bytes);
+            this.fault?.("staged");
+            fsyncSync(fd);
+            this.fault?.("file-flushed");
+          } finally { closeSync(fd); }
+          linkSync(part, path);
+          this.fault?.("linked");
+          syncDirectory(dirname(path));
+          this.fault?.("promoted");
+        }
+        this.database.prepare("UPDATE artwork_binary_intents SET ready=1 WHERE project_id=? AND job_id=? AND digest=?").run(projectId, jobId, digest);
+        this.database.prepare("UPDATE artwork_binary_jobs SET touched=? WHERE project_id=? AND id=?").run(Date.now(), projectId, jobId);
+      });
+      // Keep the hard link until the journal durably records ownership.
+      transaction(this.database, () => {
+        if (this.intent(projectId, jobId, digest)?.ready) this.unlinkPart(this.part(this.path(projectId, digest), jobId));
+      });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOSPC") throw new ArtworkStorageError("space", "filesystem staging failed", { cause: error });
+      throw error;
+    }
+  }
+  private unlinkPart(part: string) {
+    const info = lstatSync(part, { throwIfNoEntry: false });
+    if (!info) return;
+    if (!info.isFile()) throw new ArtworkStorageError("ownership", "unsafe staging file");
+    unlinkSync(part);
+    syncDirectory(dirname(part));
+  }
+  private ownsPromotion(projectId: string, digest: string, path: string, owner?: string) {
+    const installed = lstatSync(path, { bigint: true, throwIfNoEntry: false });
+    if (!installed?.isFile()) return false;
+    const owners = owner ? [{ job_id: owner }] : this.database.prepare("SELECT job_id FROM artwork_binary_intents WHERE project_id=? AND digest=?").all(projectId, digest) as Array<{ job_id: string }>;
+    return owners.some(({ job_id }) => {
+      const part = lstatSync(this.part(path, job_id), { bigint: true, throwIfNoEntry: false });
+      return part?.isFile() && part.dev === installed.dev && part.ino === installed.ino;
+    });
+  }
+  private verifyPrepared(projectId: string, jobId: string) {
+    const rows = this.database.prepare("SELECT digest,bytes,ready FROM artwork_binary_intents WHERE project_id=? AND job_id=?");
+    for (const row of rows.iterate(projectId, jobId) as Iterable<Intent>) {
+      if (!row.ready) throw new Error("image_binary_copy_incomplete");
+      const path = this.path(projectId, row.digest);
+      regularBytes(path, row, "prepared");
+    }
+  }
+  private register(projectId: string, jobId: string) {
+    const rows = this.database.prepare("SELECT digest,bytes,ready FROM artwork_binary_intents WHERE project_id=? AND job_id=?");
+    const insert = this.database.prepare("INSERT INTO artwork_binary_objects VALUES (?,?,?) ON CONFLICT DO NOTHING");
+    this.reserve(projectId);
+    for (const row of rows.iterate(projectId, jobId) as Iterable<Intent>) {
+      if (!row.ready) throw new Error("image_binary_copy_incomplete");
+      this.unlinkPart(this.part(this.path(projectId, row.digest), jobId));
+      insert.run(projectId, row.digest, row.bytes);
+      if (this.object(projectId, row.digest)?.bytes !== row.bytes) throw new ArtworkStorageError("corrupt", row.digest);
+    }
+    this.fault?.("registry");
+  }
+  private forget(projectId: string, jobId: string) {
+    this.database.prepare("DELETE FROM artwork_binary_jobs WHERE project_id=? AND id=?").run(projectId, jobId);
+  }
+  stageImport(projectId: string, operationId: string, binding: string, source: Buffer, originalDigest: string, image: ImageFile, thumbnail: ImageFile) {
+    if (imageSha256(source) !== originalDigest || !namespacePattern.test(operationId)) throw new Error("image_binary_import_binding_invalid");
+    const material = new Map([[image.sha256, Buffer.from(image.base64, "base64")], [thumbnail.sha256, Buffer.from(thumbnail.base64, "base64")], [originalDigest, source]]);
+    transaction(this.database, () => {
+      const storage = this.storage(projectId), job = this.job(projectId, operationId);
+      if (storage.mode !== "binary" || job && (job.kind !== "import" || job.binding !== binding)) throw new Error("image_operation_id_conflict");
+      this.database.prepare("INSERT INTO artwork_binary_jobs VALUES (?,?,'import',?,?,?) ON CONFLICT DO NOTHING")
+        .run(projectId, operationId, binding, storage.revision, Date.now());
+      this.recordIntents(projectId, operationId, [...material].map(([digest, bytes]) => ({ digest, bytes: bytes.length })));
+    });
+    for (const [digest, bytes] of material) this.stage(projectId, operationId, bytes, digest);
+  }
+  registerImportInTransaction(projectId: string, operationId: string, binding: string) {
+    const job = this.job(projectId, operationId);
+    if (!this.active(projectId) || job?.kind !== "import" || job.binding !== binding) throw new Error("image_binary_import_not_prepared");
+    this.verifyPrepared(projectId, operationId);
+    this.register(projectId, operationId);
+  }
+  commitImportInTransaction(projectId: string, operationId: string, versionId: string, digest: string) {
+    this.database.prepare(`INSERT INTO artwork_binary_edges VALUES (?,'original',?,?)
+      ON CONFLICT(version_id,role) DO NOTHING`).run(versionId, projectId, digest);
+    this.fault?.("indexed");
+    this.forget(projectId, operationId);
+  }
+  importCommitted() { this.fault?.("committed"); }
+
+  beginMigration(projectId: string, legacyFingerprint?: string) {
+    if (legacyFingerprint !== undefined && !/^[a-f0-9]{32}$/.test(legacyFingerprint)) throw new Error("image_binary_legacy_fingerprint_invalid");
+    return transaction(this.database, () => {
+      this.database.prepare("INSERT INTO artwork_binary_projects(project_id,namespace,mode) VALUES (?,?,'inline') ON CONFLICT DO NOTHING").run(projectId, randomUUID());
+      const storage = this.storage(projectId);
+      if (storage.mode !== "inline") throw new Error("image_binary_already_migrated");
+      const id = randomUUID();
+      this.database.prepare("INSERT INTO artwork_binary_jobs VALUES (?,?,'migration',?,?,?)").run(projectId, id, legacyFingerprint ?? "", storage.revision, Date.now());
+      const rows = this.database.prepare(`SELECT json_extract(content_json,'$.sha256') digest,json_extract(content_json,'$.bytes') bytes
+        FROM artifact_versions WHERE project_id=? AND artifact_type='image-file'`).all(projectId) as ObjectInfo[];
+      this.recordIntents(projectId, id, rows);
+      return id;
+    });
+  }
+  copyMigrationBatch(projectId: string, limit: number) {
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new Error("image_binary_migration_batch_invalid");
+    const job = this.migration(projectId);
+    const objects = this.database.prepare(`SELECT digest,bytes FROM artwork_binary_intents WHERE project_id=? AND job_id=? AND ready=0
+      ORDER BY digest LIMIT ?`).all(projectId, job.id, limit) as ObjectInfo[];
+    for (const object of objects) {
+      this.migration(projectId);
+      const file = this.inlineFile(projectId, object);
+      this.stage(projectId, job.id, Buffer.from(file.base64, "base64"), object.digest);
+      this.fault?.("copy-recorded");
+    }
+    return objects.length;
+  }
+  private inlineFile(projectId: string, expected: ObjectInfo) {
+    const row = this.database.prepare(`SELECT content_json FROM artifact_versions
+      WHERE project_id=? AND artifact_id=? AND artifact_type='image-file' AND version=1`).get(projectId, imageFileKey(expected.digest)) as { content_json: string } | undefined;
+    if (!row) throw new ArtworkStorageError("missing", `inline ${expected.digest}`);
+    return checkedFile(row.content_json, expected);
+  }
+  finishMigration(projectId: string) {
+    const job = this.migration(projectId);
+    const release = this.lease(projectId);
+    try {
+      this.verifyPrepared(projectId, job.id);
+      transaction(this.database, () => {
+        if (this.migration(projectId).id !== job.id) throw new Error("image_binary_migration_source_changed");
+        const assets = this.database.prepare(`SELECT id,project_id,artifact_id,artifact_type,version,schema_version,content_json
+          FROM artifact_versions WHERE project_id=? AND (artifact_type='image-asset' OR artifact_id LIKE 'image-asset:%')`);
+        for (const row of assets.iterate(projectId) as Iterable<Parameters<typeof assertImageArtifact>[1]>) {
+          assertImageArtifact(this.database, row, JSON.parse(row.content_json));
+        }
+        assertImageProjectBudget(this.database, projectId);
+        validateIllustratedScenes(this.database, projectId);
+        validateWorldHistory(this.database, projectId);
+        this.register(projectId, job.id);
+        this.database.prepare(`INSERT INTO artwork_binary_edges
+          SELECT id,'display',project_id,json_extract(content_json,'$.fileSha256') FROM artifact_versions WHERE project_id=? AND artifact_type='image-asset'
+          UNION ALL SELECT id,'thumbnail',project_id,json_extract(content_json,'$.thumbnailSha256') FROM artifact_versions WHERE project_id=? AND artifact_type='image-asset'`).run(projectId, projectId);
+        const invalidIndex = this.database.prepare(`SELECT 1 FROM artwork_binary_intents i LEFT JOIN artwork_files f
+          ON f.project_id=i.project_id AND f.artifact_id='image-file:'||i.digest AND f.sha256=i.digest AND f.bytes=i.bytes
+          WHERE i.project_id=? AND i.job_id=? AND f.id IS NULL`).get(projectId, job.id);
+        if (invalidIndex) throw new ArtworkStorageError("index", "file projection differs from canonical history");
+        this.fault?.("before-cutover");
+        this.database.prepare("UPDATE artwork_binary_projects SET mode='binary' WHERE project_id=?").run(projectId);
+        this.database.prepare("INSERT INTO artwork_binary_cutovers VALUES (?,?,?,?,?,NULL)")
+          .run(projectId, job.id, job.revision, job.binding || null, new Date().toISOString());
+        this.forget(projectId, job.id);
+      });
+      this.fault?.("cutover-committed");
+    } finally { release(); }
+  }
+  recoveryState(projectId: string) {
+    return {
+      mode: this.project(projectId)?.mode ?? "inline",
+      operations: this.database.prepare("SELECT id,kind,touched FROM artwork_binary_jobs WHERE project_id=? ORDER BY id").all(projectId),
+      cutovers: this.database.prepare("SELECT id,source_revision,legacy_fingerprint,committed_at,rolled_back_at FROM artwork_binary_cutovers WHERE project_id=? ORDER BY committed_at,id").all(projectId),
+      leases: this.database.prepare("SELECT id FROM artwork_binary_leases WHERE project_id=? ORDER BY id").all(projectId).map((lease) => String(lease.id)),
+    };
+  }
+  releaseLease(projectId: string, id: string) {
+    this.database.prepare("DELETE FROM artwork_binary_leases WHERE project_id=? AND id=?").run(projectId, id);
+  }
+  rollback(projectId: string) {
+    transaction(this.database, () => {
+      if (!this.active(projectId)) return;
+      if (this.hasOriginals(projectId)) throw new Error("image_binary_full_recovery_required_for_rollback");
+      const objects = this.database.prepare("SELECT digest,bytes FROM artwork_binary_objects WHERE project_id=?");
+      for (const object of objects.iterate(projectId) as Iterable<ObjectInfo>) this.inlineFile(projectId, object);
+      this.database.prepare("UPDATE artwork_binary_projects SET mode='inline' WHERE project_id=?").run(projectId);
+      this.database.prepare("DELETE FROM artwork_binary_edges WHERE project_id=?").run(projectId);
+      this.database.prepare("UPDATE artwork_binary_cutovers SET rolled_back_at=? WHERE project_id=? AND rolled_back_at IS NULL").run(new Date().toISOString(), projectId);
+    });
+  }
+
+  rendition(projectId: string, digest: string, approvedVersionId?: string): ImageFile {
+    const edge = approvedVersionId
+      ? this.database.prepare("SELECT 1 FROM artwork_binary_edges WHERE project_id=? AND digest=? AND version_id=? AND role='display'").get(projectId, digest, approvedVersionId)
+      : this.database.prepare("SELECT 1 FROM artwork_binary_edges WHERE project_id=? AND digest=? AND role IN ('display','thumbnail')").get(projectId, digest);
+    if (!edge) {
+      if (approvedVersionId) throw new ArtworkStorageError("missing", `display ${approvedVersionId} ${digest}`);
+      throw new Error("image_file_not_found");
+    }
+    const descriptor = this.database.prepare(`SELECT f.sha256,f.width,f.height,f.bytes FROM artwork_files f
+      JOIN artifact_versions a ON a.id=f.id AND a.project_id=f.project_id AND a.artifact_id=f.artifact_id AND a.artifact_type='image-file'
+      WHERE f.project_id=? AND f.artifact_id=? AND f.sha256=? AND a.version=1`).get(projectId, imageFileKey(digest), digest) as Rendition | undefined;
+    const object = this.object(projectId, digest);
+    if (!descriptor || descriptor.bytes !== object?.bytes) throw new ArtworkStorageError("index", `rendition ${digest}`);
+    const body = regularBytes(this.path(projectId, digest), object, approvedVersionId ? `display ${approvedVersionId}` : "preview");
+    try {
+      return validateImageFile({ schemaId: "cyoa.image-file", schemaVersion: 1, mimeType: "image/png", ...descriptor, base64: body.toString("base64") });
+    } catch (cause) {
+      throw new ArtworkStorageError("index", `rendition descriptor ${digest}`, { cause });
+    }
+  }
+  originalAvailability(projectId: string, versionId: string) {
+    return this.database.prepare("SELECT 1 FROM artwork_binary_edges WHERE project_id=? AND version_id=? AND role='original'").get(projectId, versionId)
+      ? "available" as const : "legacy-unavailable" as const;
+  }
+  // Internal recovery capability. Preview and playable code only have access to rendition().
+  readOriginal(projectId: string, assetId: string, versionId: string) {
+    const object = this.database.prepare(`SELECT o.digest,o.bytes FROM artwork_binary_edges e
+      JOIN artwork_binary_objects o ON o.project_id=e.project_id AND o.digest=e.digest
+      JOIN artifact_versions a ON a.id=e.version_id AND a.project_id=e.project_id
+      WHERE e.project_id=? AND e.version_id=? AND e.role='original' AND a.artifact_id=? AND a.artifact_type='image-asset'`)
+      .get(projectId, versionId, `image-asset:${assetId}`) as ObjectInfo | undefined;
+    if (!object) throw new Error("image_binary_original_unavailable");
+    return regularBytes(this.path(projectId, object.digest), object, `original ${versionId}`);
+  }
+  hasOriginals(projectId: string) {
+    return Boolean(this.database.prepare("SELECT 1 FROM artwork_binary_edges WHERE project_id=? AND role='original' LIMIT 1").get(projectId));
+  }
+  verifyLegacyExport(projectId: string) {
+    if (this.hasOriginals(projectId)) throw new Error("image_binary_full_recovery_required_for_legacy_export");
+    if (!this.active(projectId)) return;
+    const objects = this.database.prepare("SELECT digest,bytes FROM artwork_binary_objects WHERE project_id=?");
+    for (const object of objects.iterate(projectId) as Iterable<ObjectInfo>) regularBytes(this.path(projectId, object.digest), object, "legacy export");
+  }
+  usage(projectId: string) {
+    const rows = this.database.prepare(`SELECT role,COALESCE(SUM(bytes),0) bytes FROM (
+      SELECT DISTINCT e.role,o.digest,o.bytes FROM artwork_binary_edges e JOIN artwork_binary_objects o USING(project_id,digest)
+      WHERE e.project_id=?) GROUP BY role`).all(projectId);
+    const total = this.database.prepare("SELECT COALESCE(SUM(bytes),0) bytes FROM artwork_binary_objects WHERE project_id=?").get(projectId);
+    return { roles: rows, total: total?.bytes };
+  }
+  lease(projectId: string) {
+    const id = randomUUID();
+    this.database.prepare("INSERT INTO artwork_binary_leases VALUES (?,?)").run(projectId, id);
+    return () => this.releaseLease(projectId, id);
+  }
+  // Called by disposable maintenance, never by application startup or a production timer.
+  reconcile(projectId: string, staleBefore: number) {
+    return transaction(this.database, () => {
+      if (this.database.prepare("SELECT 1 FROM artwork_binary_leases WHERE project_id=?").get(projectId)) return { removed: 0, ambiguous: [] as string[] };
+      const stale = this.database.prepare("SELECT id FROM artwork_binary_jobs WHERE project_id=? AND touched<?").all(projectId, staleBefore) as Array<{ id: string }>;
+      const others = this.database.prepare("SELECT 1 FROM artwork_binary_intents WHERE project_id=? AND digest=? AND job_id<>?");
+      const ambiguous: string[] = [];
+      let removed = 0;
+      for (const { id } of stale) {
+        const objects = this.database.prepare("SELECT digest,bytes,ready FROM artwork_binary_intents WHERE project_id=? AND job_id=?").all(projectId, id) as Intent[];
+        for (const object of objects) {
+          const path = this.path(projectId, object.digest);
+          if (!this.object(projectId, object.digest) && others.get(projectId, object.digest, id)
+            && (object.ready || this.ownsPromotion(projectId, object.digest, path, id))
+            && !this.database.prepare("SELECT 1 FROM artwork_binary_intents WHERE project_id=? AND digest=? AND job_id<>? AND ready=1")
+              .get(projectId, object.digest, id)) {
+            // Preserve the durable inode proof until the surviving job can validate and record ownership.
+            continue;
+          }
+          if (!this.object(projectId, object.digest) && !others.get(projectId, object.digest, id)
+            && lstatSync(path, { throwIfNoEntry: false })) {
+            if (!object.ready && !this.ownsPromotion(projectId, object.digest, path)) {
+              ambiguous.push(object.digest);
+              continue;
+            }
+            try { regularBytes(path, object, "orphan"); } catch { ambiguous.push(object.digest); continue; }
+            unlinkSync(path);
+            syncDirectory(dirname(path));
+            removed++;
+          }
+          this.unlinkPart(this.part(path, id));
+          this.database.prepare("DELETE FROM artwork_binary_intents WHERE project_id=? AND job_id=? AND digest=?").run(projectId, id, object.digest);
+        }
+        if (!this.database.prepare("SELECT 1 FROM artwork_binary_intents WHERE project_id=? AND job_id=?").get(projectId, id)) this.forget(projectId, id);
+      }
+      const released = this.database.prepare(`SELECT digest,bytes FROM artwork_binary_objects o WHERE project_id=?
+        AND NOT EXISTS(SELECT 1 FROM artwork_binary_edges e WHERE e.project_id=o.project_id AND e.digest=o.digest)
+        AND NOT EXISTS(SELECT 1 FROM artwork_binary_intents i WHERE i.project_id=o.project_id AND i.digest=o.digest)`).all(projectId) as ObjectInfo[];
+      for (const object of released) {
+        // Unlinked legacy image-file rows are still canonical while binary resolution is active.
+        if (this.active(projectId)) continue;
+        const path = this.path(projectId, object.digest);
+        if (lstatSync(path, { throwIfNoEntry: false })) {
+          try { regularBytes(path, object, "released"); } catch { ambiguous.push(object.digest); continue; }
+          unlinkSync(path);
+          syncDirectory(dirname(path));
+          removed++;
+        }
+        this.database.prepare("DELETE FROM artwork_binary_objects WHERE project_id=? AND digest=?").run(projectId, object.digest);
+      }
+      const folder = join(this.root, this.storage(projectId).namespace);
+      if (lstatSync(folder, { throwIfNoEntry: false })?.isDirectory()) {
+        requireDirectory(folder);
+        for (const shard of readdirSync(folder, { withFileTypes: true })) {
+          if (!shard.isDirectory() || !/^[a-f0-9]{2}$/.test(shard.name)) { ambiguous.push("unknown namespace entry"); continue; }
+          for (const entry of readdirSync(join(folder, shard.name))) {
+            if (/^[a-f0-9]{64}$/.test(entry) && entry.startsWith(shard.name)) {
+              if (!this.object(projectId, entry) && !this.database.prepare("SELECT 1 FROM artwork_binary_intents WHERE project_id=? AND digest=?").get(projectId, entry)) ambiguous.push(entry);
+            } else {
+              const part = /^\.([0-9a-f-]{36})-([a-f0-9]{64})\.part$/.exec(entry);
+              if (!part || !part[2]!.startsWith(shard.name) || !this.intent(projectId, part[1]!, part[2]!)) ambiguous.push("unknown shard entry");
+            }
+          }
+        }
+      }
+      return { removed, ambiguous };
+    });
+  }
+}

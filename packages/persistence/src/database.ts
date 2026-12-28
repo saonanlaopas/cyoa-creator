@@ -39,7 +39,7 @@ export class DatabaseRecoveryError extends Error {
   }
 }
 
-export function openDatabase(path = ":memory:", operations: Partial<DatabaseOpenOperations> = {}): StoryDatabase {
+export function openDatabase(path = ":memory:", operations: Partial<DatabaseOpenOperations> = {}, artworkPilot = false): StoryDatabase {
   const filesystem: DatabaseOpenOperations = {
     exists: operations.exists ?? existsSync,
     stat: operations.stat ?? statSync,
@@ -58,7 +58,7 @@ export function openDatabase(path = ":memory:", operations: Partial<DatabaseOpen
     // A lightweight schema read detects malformed/non-SQLite input before migration writes.
     database.prepare("SELECT name FROM sqlite_master LIMIT 1").get();
     startingSchemaVersion = databaseSchemaVersion(database);
-    migrate(database);
+    migrate(database, artworkPilot);
     return database;
   } catch (error) {
     try { database?.close(); } catch { /* Preserve the primary recovery error. */ }
@@ -123,7 +123,7 @@ export function transaction<T>(database: StoryDatabase, operation: () => T): T {
     database.exec("COMMIT");
     return result;
   } catch (error) {
-    database.exec("ROLLBACK");
+    if (database.isTransaction) database.exec("ROLLBACK");
     throw error;
   }
 }

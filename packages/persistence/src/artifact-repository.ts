@@ -1,9 +1,11 @@
+import { artworkBinaryStore } from "./artwork-binary-store.js";
+import { artworkReadSnapshot } from "./artwork-catalogue.js";
 import { validateAuthoringInstructionArtifact } from "./authoring-instructions-validation.js";
 import { AuthoringInstructionsRepository } from "./authoring-instructions-repository.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { AuthoringSettingsSchema, AUTHORING_SETTINGS_ID, CreativeDirectionSchema, isUnavailableSource, normalizeAdaptationIntent, type AdaptationIntent } from "@story-to-cyoa/domain";
-import { assertImageArtifact, assertImageDesignationWrite, assertImageProjectBudget } from "./image-asset-validation.js";
+import { assertImageArtifact, assertImageDesignationWrite, assertImageProjectBudget, imageFileKey, validateImageFile } from "./image-asset-validation.js";
 import { validateIllustratedScene } from "./illustrated-scene-validation.js";
 import { sceneDefaultsId, validateSceneDefaultsWrite } from "./scene-defaults-validation.js";
 import { validateWorld } from "./world-validation.js";
@@ -79,6 +81,19 @@ export class ArtifactRepository {
   authoringInstructions(projectId: string) { return new AuthoringInstructionsRepository(this.database).context(projectId); }
   assertAuthoringInstructionsFresh(projectId: string, context: unknown) { new AuthoringInstructionsRepository(this.database).assertFresh(projectId, context); }
   constructor(private readonly database: StoryDatabase) {}
+
+  readArtworkFile(projectId: string, hash: string, approvedVersionId?: string) {
+    const store = artworkBinaryStore(this.database);
+    const read = () => {
+      if (store?.active(projectId)) return store.rendition(projectId, hash, approvedVersionId);
+      const version = this.getCurrent(projectId, imageFileKey(hash));
+      if (!version || version.artifactType !== "image-file" || version.version !== 1) {
+        throw new Error(approvedVersionId ? "scene_file_missing" : "image_file_not_found");
+      }
+      return validateImageFile(version.content);
+    };
+    return store ? artworkReadSnapshot(this.database, read) : read();
+  }
   foundationAuthority(projectId: string, requireApprovals = true) { return foundationBootstrapAuthority(this.database, projectId, requireApprovals); }
 
   saveArtifact<T>(input: SaveArtifactInput<T>): ArtifactVersion<T> {

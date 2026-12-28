@@ -2,10 +2,10 @@ import { testDraftingContext } from "./helpers/authoring-context.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { emptyWorld, type IllustratedScene, type ImageAssetMetadata, type SceneDefaultSlot, type SceneBatchSelection } from "@story-to-cyoa/domain";
-import { mkdtempSync, rmSync } from "node:fs";
+import { readFileSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ArtifactRepository, ChangeSetRepository, ImageAssetRepository, PassageDraftAcceptanceRepository, PassageDraftRepository, PassagePlanRepository, PortableProjectRepository, ProjectRepository, WorkflowRepository, openDatabase, type StoryDatabase } from "@story-to-cyoa/persistence";
+import { ArtworkStoragePilot, artworkBinaryStore, imageSha256, rebuildArtworkIndex, ArtifactRepository, ChangeSetRepository, ImageAssetRepository, PassageDraftAcceptanceRepository, PassageDraftRepository, PassagePlanRepository, PortableProjectRepository, ProjectRepository, WorkflowRepository, openDatabase, type StoryDatabase } from "@story-to-cyoa/persistence";
 import { createNativePlayerSave, createNativePlayerSession, loadNativePlayerSave, nativeBundleFingerprint, validateNativeGameBundle } from "@story-to-cyoa/runtime";
 import { LongFormProjectService } from "../src/services/long-form-project-service.js";
 import { ConversationalEditService } from "../src/services/conversational-edit-service.js";
@@ -22,6 +22,10 @@ import { prepareStudioHistoryDuplicate } from "../src/services/studio-history-du
 import { acceptGameDrafts, approveGamePlan, completeConnectedTextGame, submitGameDraft } from "../../../e2e/helpers/connected-text-game.js";
 import { fixtureImage, imageMetadata } from "../../../e2e/helpers/image-assets.js";
 import { authoredWorld } from "../../../e2e/helpers/world.js";
+import { unzipSync } from "fflate";
+import sharp from "sharp";
+import { buildApp } from "../src/app.js";
+import { RecoveryService } from "../src/services/recovery-service.js";
 import { applyPreviewWorld } from "../../../e2e/helpers/partial-preview.js";
 
 const cleanups: Array<() => void> = [];
@@ -36,7 +40,7 @@ function fixture(db: StoryDatabase = openDatabase(), projectId = randomUUID()) {
   const edits = new ConversationalEditService(db, longForm, [{ id: "offline-edit", generate }]);
   const service = new ConnectedEditService(db, edits, [projectId], longForm, true, new ConnectedGameService(db, edits, plans, prose, new SimulationService(projects, artifacts, workflow, passages, drafts), compilation, testDraftingContext(db)), assets);
   const call = async (tool: string, input: Record<string, unknown>) => await service.call(tool as any, input) as any;
-  cleanups.push(() => { edits.shutdown(); db.close(); });
+  cleanups.push(() => { edits.shutdown(); if (db.isOpen) db.close(); });
   const publication = new PublicationExportService(new PortableProjectRepository(db), compilation);
   return { db, projectId, projects, artifacts, passages, compilation, assets, call, service, publication, generate };
 }
@@ -333,3 +337,176 @@ describe("V2 reviewed illustrated scenes", () => {
     expect(f.compilation.readiness(f.projectId).ready).toBe(true);
   });
 });
+
+it("PF-024A2.1 preserves A1 pins and playable bytes through pilot cutover, limiting exports to approved display", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "cyoa-a21-history-")), sourcePath = join(dir, "a1.sqlite");
+  cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+  const source = openDatabase(sourcePath), f = await completed(fixture(source));
+  const { projectId, call } = f, pin = { assetId: f.approved.assetId, versionId: f.approved.versionId };
+  await applyPreviewWorld(call, projectId, await authoredWorld(call, projectId, pin));
+  const defaultsCandidate = await f.assets.upload({ projectId, approved: true, operationId: randomUUID(),
+    metadata: { ...imageMetadata, designation: { role: "background", locationId: "home" } } }, fixtureImage(640, 360), "defaults.png", "image/png");
+  const defaultsReview = await call("review_asset", { projectId, assetId: defaultsCandidate.assetId, versionId: defaultsCandidate.versionId });
+  const defaultsApproval = { projectId, approved: true, operationId: randomUUID(), assetId: defaultsCandidate.assetId, versionId: defaultsCandidate.versionId, fingerprint: defaultsReview.fingerprint };
+  const approvedDefault = await call("approve_asset", defaultsApproval);
+  const change = { slot: { kind: "background", locationId: "home" }, image: { assetId: approvedDefault.assetId, versionId: approvedDefault.versionId } };
+  const defaultReview = await call("review_scene_default", { projectId, change });
+  const defaultsInput = { projectId, approved: true, operationId: randomUUID(), change: defaultReview.change, fingerprint: defaultReview.fingerprint };
+  const appliedDefault = await call("apply_scene_default", defaultsInput);
+  const publishedScene = await applied(f);
+
+  const newer = await f.assets.upload({ projectId, approved: true, operationId: randomUUID(), assetId: pin.assetId, expectedVersionId: pin.versionId, metadata: imageMetadata },
+    fixtureImage(333, 222, true), "newer.png", "image/png");
+  const newerReview = await call("review_asset", { projectId, assetId: newer.assetId, versionId: newer.versionId });
+  const newerApproval = { projectId, approved: true, operationId: randomUUID(), assetId: newer.assetId, versionId: newer.versionId, fingerprint: newerReview.fingerprint };
+  const newest = await call("approve_asset", newerApproval);
+  const pending = await call("revise_asset", { projectId, operationId: randomUUID(), approved: true, assetId: pin.assetId, expectedVersionId: newest.versionId, metadata: { ...imageMetadata, title: "Pending candidate" } });
+  const pendingReview = await call("review_asset", { projectId, assetId: pin.assetId, versionId: pending.versionId });
+  const built = f.compilation.compile(projectId);
+
+  const exportUrl = (format: string, inputVersionId = built.input.id) =>
+    `/api/long-form/projects/${projectId}/publication/exports/${format}?inputArtifactVersionId=${encodeURIComponent(inputVersionId)}`;
+  const inlineApp = buildApp({ databasePath: sourcePath });
+  const expected: Record<string, { bytes: Buffer; fingerprint: unknown }> = {};
+  for (const format of ["static", "compact", "standalone"]) {
+    const response = await inlineApp.inject(exportUrl(format));
+    expect(response.statusCode, response.body.slice(0, 512)).toBe(200);
+    expect(response.headers["x-cyoa-artifact-fingerprint"]).toMatch(/^[0-9a-f]{32}$/);
+    expected[format] = { bytes: response.rawPayload, fingerprint: response.headers["x-cyoa-artifact-fingerprint"] };
+  }
+  await inlineApp.close();
+  const portable = new PortableProjectRepository(source);
+  const legacyV1 = f.publication.exportPortable(projectId);
+  const legacyV2 = f.publication.exportStudioPortable(projectId);
+  const backup = await new RecoveryService(source, portable, f.publication).createVerifiedBackup(projectId);
+  expect(backup.record.verificationStatus).toBe("verified");
+  const indexedRows = (database: StoryDatabase) => ["artwork_versions", "artwork_files", "artwork_assignments", "artwork_bindings"].map((table) =>
+    database.prepare(`SELECT * FROM ${table} WHERE project_id=? ORDER BY 1,2,3,4,5`).all(projectId));
+  const before = indexedRows(source);
+  const artifacts = (database: StoryDatabase) => database.prepare(`SELECT id,artifact_id,version,content_json FROM artifact_versions
+    WHERE project_id=? ORDER BY artifact_id,version`).all(projectId);
+  const canonicalBefore = artifacts(source);
+  const historical = f.assets.read(projectId, pin.assetId, pin.versionId).selected;
+  const beforeUsage = f.assets.usage(projectId, pin.assetId, 0, { versionId: pin.versionId });
+  f.db.close();
+  // Copy a closed A1 database and leave its verified legacy snapshot independently available.
+  const sourceDigest = imageSha256(readFileSync(sourcePath));
+  const pilot = ArtworkStoragePilot.create(dir, sourcePath), migrated = pilot.open(), store = artworkBinaryStore(migrated)!;
+  const id = store.beginMigration(projectId, legacyV2.manifest.projectFingerprint);
+  expect(store.copyMigrationBatch(projectId, 1)).toBe(1);
+  expect(artifacts(migrated)).toEqual(canonicalBefore);
+  expect(store.active(projectId)).toBe(false);
+  while (store.copyMigrationBatch(projectId, 2)) { /* Resume a bounded migration. */ }
+  store.finishMigration(projectId);
+  expect(store.recoveryState(projectId).cutovers).toEqual([expect.objectContaining({ id, legacy_fingerprint: legacyV2.manifest.projectFingerprint })]);
+  expect(indexedRows(migrated)).toEqual(before);
+  rebuildArtworkIndex(migrated);
+  expect(indexedRows(migrated)).toEqual(before);
+  expect(artifacts(migrated)).toEqual(canonicalBefore);
+  migrated.close();
+  expect(imageSha256(readFileSync(sourcePath))).toBe(sourceDigest);
+  const restart = pilot.open();
+  cleanups.push(() => restart.isOpen && restart.close());
+  const active = artworkBinaryStore(restart)!;
+  const assets = new AssetLibraryService(restart);
+  expect(assets.review(projectId, pin.assetId, pending.versionId).fingerprint).toBe(pendingReview.fingerprint);
+  expect(assets.read(projectId, pin.assetId, pin.versionId).selected).toEqual({ ...historical, originalAvailability: "legacy-unavailable" });
+  expect(assets.usage(projectId, pin.assetId, 0, { versionId: pin.versionId })).toEqual(beforeUsage);
+  expect(await assets.call("approve_asset", newerApproval)).toEqual(newest);
+  expect(await assets.call("approve_asset", defaultsApproval)).toEqual(approvedDefault);
+  const legacy = new PublicationExportService(new PortableProjectRepository(restart), undefined);
+  const compareArchive = (actual: typeof legacyV2, expected: typeof legacyV2) => {
+    expect(actual.manifest).toEqual(expected.manifest);
+    expect(Buffer.from(actual.bytes).equals(Buffer.from(expected.bytes))).toBe(true);
+  };
+  compareArchive(legacy.exportPortable(projectId), legacyV1);
+  compareArchive(legacy.exportStudioPortable(projectId), legacyV2);
+  const restored = openDatabase(join(dir, "restored-a1.sqlite"));
+  cleanups.push(() => restored.close());
+  const restoredPortable = new PortableProjectRepository(restored);
+  const restoredPublication = new PublicationExportService(restoredPortable, undefined);
+  await new RecoveryService(restored, restoredPortable, restoredPublication).restoreBackup(backup.bytes);
+  compareArchive(restoredPublication.exportStudioPortable(projectId), legacyV2);
+  expect(await new AssetLibraryService(restored).call("approve_asset", newerApproval)).toEqual(newest);
+
+  const app = buildApp({ artworkStoragePilot: pilot });
+  try {
+    for (const format of ["static", "compact", "standalone"]) {
+      const response = await app.inject(exportUrl(format));
+      expect(response.statusCode, response.body.slice(0, 512)).toBe(200);
+      expect(response.rawPayload.equals(expected[format]!.bytes)).toBe(true);
+      expect(response.headers["x-cyoa-artifact-fingerprint"]).toBe(expected[format]!.fingerprint);
+    }
+
+    const privateMarker = "private-pilot-device-marker";
+    const privateName = "private-pilot-original.jpeg";
+    const bytes = await sharp({ create: { width: 37, height: 19, channels: 3, background: "#d19403" } })
+      .withMetadata({ orientation: 6 }).withExifMerge({ IFD0: { ImageDescription: privateMarker } }).jpeg().toBuffer();
+    const privateDigest = imageSha256(bytes);
+    const outcome = await assets.upload({ projectId, operationId: randomUUID(), approved: true, metadata: imageMetadata }, bytes, privateName, "image/jpeg");
+    const review = assets.review(projectId, outcome.assetId, outcome.versionId);
+    const approved = await assets.call("approve_asset", { projectId, operationId: randomUUID(), approved: true, assetId: outcome.assetId,
+      versionId: outcome.versionId, fingerprint: review.fingerprint }) as { assetId: string; versionId: string };
+    const { db: second, call: secondCall, compilation } = fixture(pilot.open(), projectId);
+    expect(await secondCall("apply_scene", publishedScene.input)).toEqual(publishedScene.result);
+    expect(await secondCall("apply_scene_default", defaultsInput)).toEqual(appliedDefault);
+    const newScene = { ...publishedScene.input.scene, background: { assetId: approved.assetId, versionId: approved.versionId } };
+    const reviewScene = await secondCall("review_scene", { projectId, scene: newScene });
+    await secondCall("apply_scene", { projectId, operationId: randomUUID(), approved: true, scene: newScene, fingerprint: reviewScene.fingerprint });
+    const newBuild = compilation.compile(projectId);
+    const display = assets.read(projectId, approved.assetId, approved.versionId).selected.image.sha256;
+    expect(newBuild.bundle.illustratedPresentation?.scenes[0]?.background).toBe(approved.versionId);
+    expect(newBuild.bundle.world?.assets[0]?.id).toBe(pin.versionId);
+    const compiled = await app.inject({ method: "POST", url: `/api/long-form/projects/${projectId}/publication/compile`, payload: { inputArtifactVersionId: newBuild.input.id } });
+    expect(compiled.statusCode).toBe(201);
+    expect(compiled.json().bundle.bundleFingerprint).toBe(newBuild.bundle.bundleFingerprint);
+    const originalPreview = await app.inject({ url: `/api/long-form/projects/${projectId}/assets/files/${privateDigest}`, headers: { host: "localhost" } });
+    expect(originalPreview.statusCode).toBe(404);
+    expect(active.readOriginal(projectId, approved.assetId, approved.versionId)).toEqual(bytes);
+    const inspect = (content: string) => {
+      for (const marker of [privateMarker, privateName, privateDigest, bytes.toString("base64"), "originalAvailability", "sourceSha256", "sourceMimeType"]) {
+        expect(content.includes(marker), marker).toBe(false);
+      }
+    };
+    inspect(JSON.stringify(compiled.json().bundle));
+    for (const format of ["static", "compact", "standalone"]) {
+      const response = await app.inject(exportUrl(format, newBuild.input.id));
+      expect(response.statusCode, response.body.slice(0, 512)).toBe(200);
+      if (format === "standalone") {
+        const payload = /type="application\/octet-stream">([^<]+)<\/script>/.exec(response.body)![1]!;
+        const decoded = Buffer.from(payload, "base64").toString("utf8");
+        inspect(decoded);
+        expect(JSON.parse(decoded).bundle.bundleFingerprint).toBe(newBuild.bundle.bundleFingerprint);
+      } else {
+        const files = unzipSync(response.rawPayload);
+        for (const data of Object.values(files)) {
+          expect(Buffer.from(data).includes(bytes)).toBe(false);
+          inspect(Buffer.from(data).toString("utf8"));
+        }
+        if (format === "static") {
+          expect(JSON.parse(Buffer.from(files["game.json"]!).toString()).bundleFingerprint).toBe(newBuild.bundle.bundleFingerprint);
+        } else {
+          const manifest = JSON.parse(Buffer.from(files["manifest.json"]!).toString());
+          expect(manifest.bundleFingerprint).toBe(newBuild.bundle.bundleFingerprint);
+          expect(Object.keys(manifest.artwork)).toContain(display);
+          expect(Object.keys(manifest.artwork)).not.toContain(privateDigest);
+        }
+      }
+    }
+
+    const namespace = second.prepare("SELECT namespace FROM artwork_binary_projects WHERE project_id=?").get(projectId)?.namespace as string;
+    const target = join(pilot.directory, "objects", namespace, display.slice(0, 2), display);
+    const exact = readFileSync(target);
+    writeFileSync(target, Buffer.alloc(exact.length, 74));
+    const corrupted = await app.inject(exportUrl("standalone", newBuild.input.id));
+    expect(corrupted.statusCode).toBe(400);
+    expect(corrupted.json().error).toContain("image_binary_corrupt");
+    unlinkSync(target);
+    const missing = await app.inject(exportUrl("static", newBuild.input.id));
+    expect(missing.statusCode).toBe(400);
+    expect(missing.json().error).toContain("image_binary_missing");
+    writeFileSync(target, exact);
+    expect((await app.inject(exportUrl("compact", newBuild.input.id))).statusCode).toBe(200);
+    expect(() => active.rollback(projectId)).toThrow("full_recovery_required");
+  } finally { await app.close(); }
+}, 60_000);

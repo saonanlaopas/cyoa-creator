@@ -3,7 +3,7 @@ import { AuthoringSettingsService } from "./services/authoring-settings-service.
 import fastify, { type FastifyInstance } from "fastify";
 import fastifyMultipart from "@fastify/multipart";
 import fastifyStatic from "@fastify/static";
-import { ArtifactRepository, AuthorMemoryRepository, ChangeSetRepository, CommandRepository, ConversationRepository, DraftingRepository, GenerationRepository, JobRepository, NarrativeReviewRepository, openDatabase, PassageDraftAcceptanceRepository, PassageDraftRepository, PassagePlanRepository, PassageProposalRepository, PortableProjectRepository, ProjectRepository, RepairApplicationRepository, SetupProposalRepository, RepairPlanRepository, RepairProposalGenerationRepository, RepairProposalRepository, WorkflowRepository } from "@story-to-cyoa/persistence";
+import { type ArtworkStoragePilot, ArtifactRepository, AuthorMemoryRepository, ChangeSetRepository, CommandRepository, ConversationRepository, DraftingRepository, GenerationRepository, JobRepository, NarrativeReviewRepository, openDatabase, PassageDraftAcceptanceRepository, PassageDraftRepository, PassagePlanRepository, PassageProposalRepository, PortableProjectRepository, ProjectRepository, RepairApplicationRepository, SetupProposalRepository, RepairPlanRepository, RepairProposalGenerationRepository, RepairProposalRepository, WorkflowRepository } from "@story-to-cyoa/persistence";
 import { createDefaultCredentialStore, EnvironmentCredentialStore, type CredentialStore, OpenRouterClient } from "@story-to-cyoa/openrouter";
 import { JobRunner, type NarrativeReviewProvider, type PassageDraftingProvider, type PassagePlanningProvider, type RepairProposalProvider } from "@story-to-cyoa/pipeline";
 import { existsSync } from "node:fs";
@@ -93,6 +93,7 @@ import { validateConnectedEditingConfig, type ConnectedEditingConfig } from "./c
 
 export interface BuildAppOptions {
   databasePath?: string;
+  artworkStoragePilot?: ArtworkStoragePilot;
   maxImportBytes?: number;
   maxPortableProjectBytes?: number;
   maxProjectBackupBytes?: number;
@@ -118,7 +119,8 @@ const webDistPath = resolve(
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const connectedConfig = options.connectedEditing && validateConnectedEditingConfig(options.connectedEditing);
   const app = fastify({ logger: false });
-  const database = openDatabase(options.databasePath ?? ":memory:");
+  if (options.artworkStoragePilot && options.databasePath) throw new Error("image_binary_pilot_database_override");
+  const database = options.artworkStoragePilot?.open() ?? openDatabase(options.databasePath ?? ":memory:");
   const assetLibrary = new AssetLibraryService(database, options.assetStagingDirectory);
   const projects = new ProjectRepository(database);
   const commands = new CommandRepository(database);

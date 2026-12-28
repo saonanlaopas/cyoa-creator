@@ -156,7 +156,8 @@ export class PublicationExportService {
   previewPortable(bytes: Uint8Array): { manifest: PortableManifest; projectName: string; conflict: boolean } {
     const parsed = this.parsePortableArchive(bytes);
     let conflict = false;
-    try { this.portable.exportRows(parsed.rows.projectId); conflict = true; } catch { /* absent */ }
+    if (this.portable.pilotActive(parsed.rows.projectId)) conflict = true;
+    else try { this.portable.exportRows(parsed.rows.projectId); conflict = true; } catch { /* absent */ }
     const project = parsed.rows.tables.projects[0];
     return { manifest: parsed.manifest, projectName: String(project?.name ?? "Imported project"), conflict };
   }
@@ -371,6 +372,7 @@ export class PublicationExportService {
   }
 
   private projectTitle(projectId: string, bundle: NativeGameBundle): string {
+    if (this.portable.pilotActive(projectId)) return this.portable.projectName(projectId) || "Interactive story";
     try { return String(this.portable.exportRows(projectId).tables.projects[0]?.name || "Interactive story"); }
     catch { return bundle.passages.find((item) => item.id === bundle.startPassageId)?.presentation.title ?? "Interactive story"; }
   }

@@ -1,3 +1,4 @@
+import { artworkBinaryStore } from "./artwork-binary-store.js";
 import { randomUUID } from "node:crypto";
 import {
   sourceDigest, AUTHORING_SETTINGS_ID, newProjectAuthoringSettings,
@@ -97,6 +98,7 @@ export class ProjectRepository {
     const source = this.get(id);
     if (!source) throw new Error("Project not found");
     return transaction(this.database, () => {
+      artworkBinaryStore(this.database)?.verifyLegacyExport(id);
       this.database.exec("PRAGMA defer_foreign_keys = ON");
       validateProject?.(this.database, id);
       const copy = this.create(name ?? `${source.name} (copy)`, randomUUID(), source.mode, false);

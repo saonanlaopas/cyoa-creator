@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { IllustratedSceneSchema, ImageAssetSchema, sceneAssetReferences, sourceDigest, type IllustratedScene } from "@story-to-cyoa/domain";
-import { ArtifactRepository, PassagePlanRepository, ProjectRepository, validateIllustratedScene, validateImageFile, type StoryDatabase } from "@story-to-cyoa/persistence";
+import { ArtifactRepository, PassagePlanRepository, ProjectRepository, validateIllustratedScene, type StoryDatabase } from "@story-to-cyoa/persistence";
 import { stableFingerprint, type IllustratedPresentation } from "@story-to-cyoa/runtime";
 import type { ResolvedNativeCompilationInput } from "@story-to-cyoa/pipeline";
 
@@ -46,7 +46,7 @@ export class IllustratedSceneService {
 }
 
 // Historical inputs resolve their own exact scene/approved-image versions, never today's library heads.
-export function resolveIllustrations(artifacts: Pick<ArtifactRepository, "getVersion" | "getCurrent">, projectId: string, passages: Array<{ entityId: string; versionId: string }>, refs?: Array<{ versionId: string; contentFingerprint: string }>): ResolvedNativeCompilationInput["illustrations"] {
+export function resolveIllustrations(artifacts: Pick<ArtifactRepository, "getVersion" | "getCurrent" | "readArtworkFile">, projectId: string, passages: Array<{ entityId: string; versionId: string }>, refs?: Array<{ versionId: string; contentFingerprint: string }>): ResolvedNativeCompilationInput["illustrations"] {
   const versions = refs ? refs.map((ref) => {
     const v = artifacts.getVersion<IllustratedScene>(ref.versionId);
     if (!v || v.projectId !== projectId || stableFingerprint(v.content) !== ref.contentFingerprint) throw new Error("scene_input_lineage_invalid");
@@ -71,14 +71,12 @@ export function resolveIllustrations(artifacts: Pick<ArtifactRepository, "getVer
   return { versions: versions.map((v) => ({ versionId: v.id, content: v.content })), presentation };
 }
 
-export function resolveApprovedImage(artifacts: Pick<ArtifactRepository, "getVersion" | "getCurrent">, projectId: string, ref: { assetId: string; versionId: string }): IllustratedPresentation["assets"][number] {
+export function resolveApprovedImage(artifacts: Pick<ArtifactRepository, "getVersion" | "getCurrent" | "readArtworkFile">, projectId: string, ref: { assetId: string; versionId: string }): IllustratedPresentation["assets"][number] {
   const asset = artifacts.getVersion(ref.versionId);
   if (!asset || asset.projectId !== projectId || asset.artifactId !== `image-asset:${ref.assetId}` || asset.artifactType !== "image-asset" || asset.schemaVersion !== 1) throw new Error("scene_asset_lineage_invalid");
   const content = ImageAssetSchema.parse(asset.content);
   if (content.assetId !== ref.assetId || content.status !== "approved") throw new Error("scene_approved_asset_required");
-  const fileVersion = artifacts.getCurrent(projectId, `image-file:${content.fileSha256}`);
-  if (!fileVersion || fileVersion.artifactType !== "image-file" || fileVersion.version !== 1) throw new Error("scene_file_missing");
-  const file = validateImageFile(fileVersion.content);
+  const file = artifacts.readArtworkFile(projectId, content.fileSha256, ref.versionId);
   if (file.sha256 !== content.fileSha256) throw new Error("scene_file_hash_invalid");
   return { id: ref.versionId, dataUrl: `data:image/png;base64,${file.base64}`, altText: content.metadata.altText, credit: content.metadata.credit, license: content.metadata.license };
 }

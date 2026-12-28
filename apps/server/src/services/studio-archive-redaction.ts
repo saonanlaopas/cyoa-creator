@@ -1,4 +1,4 @@
-import { unavailableConversationEvidence, type ArtifactRepository, type ArtifactVersion, type PortableProjectRows, type PortableRow } from "@story-to-cyoa/persistence";
+import { validateImageFile, unavailableConversationEvidence, type ArtifactRepository, type ArtifactVersion, type PortableProjectRows, type PortableRow } from "@story-to-cyoa/persistence";
 import { resolveIllustrations } from "./illustrated-scene-service.js";
 import { resolveWorld } from "./world-service.js";
 import { CreativeDirectionSchema, sourceCanonicalJson } from "@story-to-cyoa/domain";
@@ -44,9 +44,14 @@ export function resealRedactedNativeHistory(original: PortableProjectRows, redac
     version: Number(row.version), schemaVersion: Number(row.schema_version), content: JSON.parse(String(row.content_json)) as T,
     stale: Boolean(row.stale), createdAt: String(row.created_at),
   } : undefined;
-  const reader: Pick<ArtifactRepository, "getVersion" | "getCurrent"> = {
+  const reader: Pick<ArtifactRepository, "getVersion" | "getCurrent" | "readArtworkFile"> = {
     getVersion: <T,>(id: string) => artifact<T>(originalArtifacts.get(id)),
     getCurrent: <T,>(projectId: string, key: string) => artifact<T>([...originalArtifacts.values()].filter((r) => r.project_id === projectId && r.artifact_id === key).sort((a, b) => Number(b.version) - Number(a.version))[0]),
+    readArtworkFile(projectId, digest) {
+      const row = reader.getCurrent(projectId, `image-file:${digest}`);
+      if (!row || row.artifactType !== "image-file" || row.version !== 1) throw new Error("scene_file_missing");
+      return validateImageFile(row.content);
+    },
   };
   for (const row of redacted.tables.artifact_versions.filter((row) => row.artifact_type === "native-compilation-input")) {
     const input = content(originalArtifacts, String(row.id)) as NativeCompilationInput;

@@ -14,6 +14,8 @@ export function registerAssetLibrary(app: FastifyInstance, service: AssetLibrary
     }
   };
   const errorStatus = (error: unknown) => /processing_busy_retry/.test((error as Error).message) ? 429 : /size_exceeded|too_large|dimensions_exceeded/.test((error as Error).message) ? 413
+    : /image_binary_space/.test((error as Error).message) ? 507
+    : /image_binary_(missing|corrupt|index|ownership)/.test((error as Error).message) ? 500
     : /stale|conflict|current_candidate_required/.test((error as Error).message) ? 409 : /not_found|unavailable/.test((error as Error).message) ? 404 : 400;
   app.get<{ Params: Project; Querystring: Omit<ImageCatalogueFilters, "approvedOnly" | "defaultEligible"> & { search?: string; offset?: string; cursor?: string; approvedOnly?: string; defaultEligible?: string } }>(base, { onRequest }, async (req, reply) => {
     try {
@@ -31,7 +33,7 @@ export function registerAssetLibrary(app: FastifyInstance, service: AssetLibrary
   app.get<{ Params: Project & { hash: string } }>(`${base}/files/:hash`, { onRequest }, async (req, reply) => {
     try { const file = service.file(req.params.projectId, req.params.hash);
       return reply.header("Content-Type", "image/png").header("X-Content-Type-Options", "nosniff")
-        .header("Content-Security-Policy", "default-src 'none'; sandbox").header("Cache-Control", "private, max-age=31536000, immutable")
+        .header("Content-Security-Policy", "default-src 'none'; sandbox").header("Cache-Control", service.usesBinaryFiles(req.params.projectId) ? "private, no-store" : "private, max-age=31536000, immutable")
         .header("ETag", `"${file.sha256}"`).send(Buffer.from(file.base64, "base64"));
     } catch (error) { return reply.code(errorStatus(error)).send({ error: (error as Error).message }); }
   });

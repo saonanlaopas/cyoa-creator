@@ -44,3 +44,5 @@ export * from "./world-validation.js";
 export * from "./authoring-instructions-repository.js";
 
 export { validateAuthoringInstructionArtifact } from "./authoring-instructions-validation.js";
+
+export { ArtworkStoragePilot, artworkBinaryStore, type ArtworkStorageBoundary } from "./artwork-binary-store.js";

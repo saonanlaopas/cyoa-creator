@@ -88,7 +88,7 @@ function worldPassageRefs(world: WorldDefinition) {
     .flatMap(ref => ref ? [{ entityId: ref.passageId, versionId: ref.versionId }] : []);
 }
 
-export function resolveWorld(artifacts: Pick<ArtifactRepository, "getCurrent" | "getVersion">, projectId: string,
+export function resolveWorld(artifacts: Pick<ArtifactRepository, "getCurrent" | "getVersion" | "readArtworkFile">, projectId: string,
   passages: Array<{ entityId: string; versionId: string }>, ref?: { versionId: string; contentFingerprint: string }, relationshipDefinitions?: Array<{ key: string; minimum: number; maximum: number; initial: number }>, journalMechanics?: JournalMechanics): ResolvedNativeCompilationInput["world"] {
   const version = ref ? artifacts.getVersion<WorldDefinition>(ref.versionId) : artifacts.getCurrent<WorldDefinition>(projectId, "world-definition");
   if (!version) { if (ref) throw new Error("world_input_missing"); return undefined; }
