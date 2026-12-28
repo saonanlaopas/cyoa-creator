@@ -16,7 +16,7 @@ export function registerAssetLibrary(app: FastifyInstance, service: AssetLibrary
   const errorStatus = (error: unknown) => /processing_busy_retry/.test((error as Error).message) ? 429 : /size_exceeded|too_large|dimensions_exceeded/.test((error as Error).message) ? 413
     : /image_binary_space/.test((error as Error).message) ? 507
     : /image_binary_(missing|corrupt|index|ownership)/.test((error as Error).message) ? 500
-    : /stale|conflict|current_candidate_required/.test((error as Error).message) ? 409 : /not_found|unavailable/.test((error as Error).message) ? 404 : 400;
+    : /stale|conflict|mode_changed_retry|current_candidate_required/.test((error as Error).message) ? 409 : /not_found|unavailable/.test((error as Error).message) ? 404 : 400;
   app.get<{ Params: Project; Querystring: Omit<ImageCatalogueFilters, "approvedOnly" | "defaultEligible"> & { search?: string; offset?: string; cursor?: string; approvedOnly?: string; defaultEligible?: string } }>(base, { onRequest }, async (req, reply) => {
     try {
       const { search, offset, cursor, approvedOnly, defaultEligible, role, characterId, locationId, expressionKey, stateKey, status } = req.query;

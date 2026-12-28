@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
   closeSync, constants, copyFileSync, existsSync, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync,
-  mkdtempSync, openSync, readFileSync, readSync, readdirSync, realpathSync, statfsSync, unlinkSync, writeFileSync,
+  mkdtempSync, openSync, readFileSync, readSync, readdirSync, realpathSync, statfsSync, unlinkSync, writeFileSync, writeSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { IMAGE_ASSET_LIMITS, ImageDigestSchema, type ImageFile } from "@story-to-cyoa/domain";
@@ -47,8 +47,9 @@ export class ArtworkStoragePilot {
   static reopen(directory: string, fault?: FaultHook) {
     const resolved = realpathSync(directory);
     const proof = join(resolved, ".artwork-pilot");
-    if (resolved !== directory || !basename(resolved).startsWith("creator-artwork-pilot-") || !lstatSync(proof).isFile()
-      || readFileSync(proof, "utf8") !== marker) throw new Error("image_binary_not_disposable_pilot");
+    const entry = lstatSync(proof, { throwIfNoEntry: false });
+    if (resolved !== directory || !basename(resolved).startsWith("creator-artwork-pilot-") || !entry?.isFile()
+      || entry.size !== marker.length || readFileSync(proof, "utf8") !== marker) throw new Error("image_binary_not_disposable_pilot");
     return new ArtworkStoragePilot(resolved, fault);
   }
   open() {
@@ -164,11 +165,15 @@ export class ArtworkBinaryStore {
     return job;
   }
   private reserve(projectId: string) {
-    const inventory = this.database.prepare(`SELECT COUNT(*) count,COALESCE(SUM(bytes),0) bytes FROM (
+    const inventory = this.database.prepare(`SELECT COALESCE(SUM(bytes),0) bytes FROM (
       SELECT digest,MAX(bytes) bytes FROM (SELECT digest,bytes FROM artwork_binary_objects WHERE project_id=?
         UNION ALL SELECT digest,bytes FROM artwork_binary_intents WHERE project_id=?) GROUP BY digest
-    )`).get(projectId, projectId) as { count: number; bytes: number };
+    )`).get(projectId, projectId) as { bytes: number };
     if (inventory.bytes > IMAGE_ASSET_LIMITS.projectFileBytes) throw new Error("image_binary_retained_quota_exceeded");
+  }
+  private checkFreeSpace(bytes: number) {
+    const volume = statfsSync(this.root, { bigint: true });
+    if (volume.bavail * volume.bsize < BigInt(bytes + 1_048_576)) throw new ArtworkStorageError("space", "insufficient staging reserve");
   }
   private recordIntents(projectId: string, jobId: string, objects: ObjectInfo[]) {
     const insert = this.database.prepare("INSERT INTO artwork_binary_intents (project_id,job_id,digest,bytes) VALUES (?,?,?,?) ON CONFLICT DO NOTHING");
@@ -196,12 +201,19 @@ export class ArtworkBinaryStore {
           // A previous process can exit immediately after linking, before flushing the shard.
           syncDirectory(dirname(path));
         } else {
-          const volume = statfsSync(dirname(path), { bigint: true });
-          if (volume.bavail * volume.bsize < BigInt(bytes.length + 1_048_576)) throw new ArtworkStorageError("space", "insufficient staging reserve");
+          this.checkFreeSpace(bytes.length);
           this.unlinkPart(part);
           const fd = openSync(part, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | noFollow, 0o600);
           try {
-            writeFileSync(fd, bytes);
+            const digestOnDisk = createHash("sha256");
+            let offset = 0;
+            while (offset < bytes.length) {
+              const length = writeSync(fd, bytes, offset, Math.min(64 * 1024, bytes.length - offset));
+              if (!length) throw new ArtworkStorageError("space", "incomplete object write");
+              digestOnDisk.update(bytes.subarray(offset, offset + length));
+              offset += length;
+            }
+            if (digestOnDisk.digest("hex") !== digest) throw new ArtworkStorageError("corrupt", digest);
             this.fault?.("staged");
             fsyncSync(fd);
             this.fault?.("file-flushed");
@@ -299,6 +311,8 @@ export class ArtworkBinaryStore {
       const rows = this.database.prepare(`SELECT json_extract(content_json,'$.sha256') digest,json_extract(content_json,'$.bytes') bytes
         FROM artifact_versions WHERE project_id=? AND artifact_type='image-file'`).all(projectId) as ObjectInfo[];
       this.recordIntents(projectId, id, rows);
+      const additional = rows.reduce((bytes, row) => bytes + (this.object(projectId, row.digest) ? 0 : row.bytes), 0);
+      this.checkFreeSpace(additional);
       return id;
     });
   }
@@ -321,12 +335,18 @@ export class ArtworkBinaryStore {
     if (!row) throw new ArtworkStorageError("missing", `inline ${expected.digest}`);
     return checkedFile(row.content_json, expected);
   }
-  finishMigration(projectId: string) {
+  finishMigration(projectId: string, expectedJobId?: string) {
+    const completed = () => expectedJobId !== undefined && Boolean(this.database.prepare(
+      "SELECT 1 FROM artwork_binary_cutovers WHERE project_id=? AND id=? AND rolled_back_at IS NULL",
+    ).get(projectId, expectedJobId));
+    if (completed()) return;
     const job = this.migration(projectId);
+    if (expectedJobId !== undefined && job.id !== expectedJobId) throw new Error("image_binary_migration_operation_mismatch");
     const release = this.lease(projectId);
     try {
       this.verifyPrepared(projectId, job.id);
       transaction(this.database, () => {
+        if (completed()) return;
         if (this.migration(projectId).id !== job.id) throw new Error("image_binary_migration_source_changed");
         const assets = this.database.prepare(`SELECT id,project_id,artifact_id,artifact_type,version,schema_version,content_json
           FROM artifact_versions WHERE project_id=? AND (artifact_type='image-asset' OR artifact_id LIKE 'image-asset:%')`);

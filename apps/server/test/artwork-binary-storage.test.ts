@@ -136,6 +136,7 @@ it.each(["file-flushed", "linked", "promoted", "copy-recorded", "registry", "bef
       while (store.copyMigrationBatch(projectId, 1)) { /* Resume the old journal. */ }
       store.finishMigration(projectId);
     }
+    store.finishMigration(projectId, jobId);
     expect(store.recoveryState(projectId).cutovers).toEqual([expect.objectContaining({ id: jobId, rolled_back_at: null })]);
     const lease = store.lease(projectId);
     store.rollback(projectId);
@@ -218,6 +219,7 @@ it("uses exact originals from browser and staged PNG, JPEG and WebP without wide
     expect(read.image.sha256).not.toBe(digest);
     const display = await get(read.image.url);
     expect(display.statusCode).toBe(200);
+    expect(display.headers["cache-control"]).toBe("private, no-store");
     expect(imageSha256(display.rawPayload)).toBe(read.image.sha256);
     expect(display.rawPayload.includes(marker)).toBe(false);
     expect((await get(preview(firstProject, digest))).statusCode).toBe(404);
@@ -291,6 +293,7 @@ it("uses exact originals from browser and staged PNG, JPEG and WebP without wide
   expect((await get(rend.url)).statusCode).toBe(200);
   unlinkSync(sourcePath);
   expect(() => store.readOriginal(firstProject, prior.assetId, prior.versionId)).toThrow("image_binary_missing");
+  await expect(service.upload(input(firstProject), lastSource, "not-an-implicit-repair.webp", "image/webp")).rejects.toThrow("image_binary_missing");
   expect((await get(rend.url)).statusCode).toBe(200);
   expect(readFileSync(bodyPath(db, pilot, secondProject, sourceDigest))).toEqual(lastSource);
   assertIndex(db, firstProject);

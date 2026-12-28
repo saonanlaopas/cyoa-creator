@@ -164,7 +164,10 @@ export class AssetLibraryService {
     source: Buffer, prepared: Awaited<ReturnType<typeof prepareImageAsset>>) {
     const { projectId, operationId } = input, store = artworkBinaryStore(this.database);
     if (!store?.active(projectId)) {
-      return this.once(projectId, operationId, tool, binding, () => this.repository.candidateInTransaction(projectId, input, prepared));
+      return this.once(projectId, operationId, tool, binding, () => {
+        if (store?.active(projectId)) throw new Error("image_binary_mode_changed_retry");
+        return this.repository.candidateInTransaction(projectId, input, prepared);
+      });
     }
     const digest = sourceDigest({ tool, input: binding });
     const original = prepared.provenance.sourceSha256;
