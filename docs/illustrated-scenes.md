@@ -75,7 +75,7 @@ Every applied `cyoa.illustrated-scene` v1 record is immutable, stored as artifac
 type `illustrated-scene`, key `illustrated-scene:<passageId>`. Direct persistence
 and archive validation check project/passage identity and exact approved image
 versions. Generic restore is prohibited: restoring a scene requires new review.
-No SQL migration or media sidecar is needed. Asset usage reports current scene
+The [artwork discovery index](asset-library.md#storage-and-validation) reports current scene
 references in bounded pages, including stale passage bindings.
 
 ## Compilation and delivery
