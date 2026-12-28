@@ -1,0 +1,109 @@
+{
+  "scope": "A2.1 disposable Linux pilot. Cumulative peak RSS per process across both fixtures.",
+  "node": "24.19.0",
+  "runs": [
+    {
+      "label": "fixture",
+      "assets": 180,
+      "versions": 720,
+      "uniqueImages": 76,
+      "imageBytes": 75231194,
+      "sourceBytes": 103550976,
+      "initialPilotAllocatedBytes": 103649280
+    },
+    {
+      "label": "prepare",
+      "seconds": 0.176,
+      "peakRssKiB": 100952
+    },
+    {
+      "label": "copy",
+      "seconds": 7.907,
+      "peakRssKiB": 302232,
+      "copies": 76,
+      "pilotAllocatedBytes": 179740672
+    },
+    {
+      "label": "cutover",
+      "seconds": 0.67,
+      "peakRssKiB": 309240,
+      "usage": {
+        "roles": [
+          {
+            "role": "display",
+            "bytes": 68826062
+          },
+          {
+            "role": "thumbnail",
+            "bytes": 6405132
+          }
+        ],
+        "total": 75231194
+      },
+      "pilotAllocatedBytes": 180277248
+    },
+    {
+      "label": "reopen",
+      "seconds": 0.018,
+      "peakRssKiB": 309496
+    },
+    {
+      "label": "catalogue-and-verified-display",
+      "seconds": 0.174,
+      "peakRssKiB": 324472
+    },
+    {
+      "label": "cap-rejected",
+      "newDisplaySourceBytes": 7093868,
+      "retainedBefore": 75231194
+    },
+    {
+      "label": "rollback-and-collect",
+      "seconds": 6.649,
+      "peakRssKiB": 385116,
+      "removed": 76,
+      "ambiguous": [],
+      "pilotAllocatedBytes": 104787968
+    },
+    {
+      "label": "prepare",
+      "seconds": 0.01,
+      "peakRssKiB": 425260
+    },
+    {
+      "label": "copy",
+      "seconds": 0.013,
+      "peakRssKiB": 425388,
+      "copies": 1,
+      "pilotAllocatedBytes": 7168000
+    },
+    {
+      "label": "cutover",
+      "seconds": 0.337,
+      "peakRssKiB": 425900,
+      "usage": {
+        "roles": [
+          {
+            "role": "display",
+            "bytes": 70
+          },
+          {
+            "role": "thumbnail",
+            "bytes": 70
+          }
+        ],
+        "total": 70
+      },
+      "pilotAllocatedBytes": 8577024
+    },
+    {
+      "label": "lifecycle-cap",
+      "assets": 200,
+      "versions": 2001,
+      "uniqueImages": 1,
+      "imageBytes": 70,
+      "active": true,
+      "approvalCompletionAllowed": true
+    }
+  ]
+}
