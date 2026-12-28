@@ -438,6 +438,18 @@ it("PF-024A2.1 preserves A1 pins and playable bytes through pilot cutover, limit
       expect(response.headers["x-cyoa-artifact-fingerprint"]).toBe(expected[format]!.fingerprint);
     }
 
+    const retainedHistory = artifacts(restart);
+    active.rollback(projectId);
+    expect(artifacts(restart)).toEqual(retainedHistory);
+    expect(assets.usage(projectId, pin.assetId, 0, { versionId: pin.versionId })).toEqual(beforeUsage);
+    const rolledBack = await app.inject(exportUrl("standalone"));
+    expect(rolledBack.statusCode).toBe(200);
+    expect(rolledBack.rawPayload.equals(expected.standalone!.bytes)).toBe(true);
+    active.reconcile(projectId, Date.now() + 1);
+    const secondMigration = active.beginMigration(projectId);
+    while (active.copyMigrationBatch(projectId, 2)) { /* Reuse the intact canonical bodies. */ }
+    active.finishMigration(projectId, secondMigration);
+
     const privateMarker = "private-pilot-device-marker";
     const privateName = "private-pilot-original.jpeg";
     const bytes = await sharp({ create: { width: 37, height: 19, channels: 3, background: "#d19403" } })

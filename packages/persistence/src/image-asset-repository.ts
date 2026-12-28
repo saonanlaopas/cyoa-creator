@@ -55,7 +55,11 @@ export class ImageAssetRepository {
   }
   saveFileInTransaction(projectId: string, file: ImageFile) {
     const existing = this.artifacts.getCurrent<ImageFile>(projectId, imageFileKey(file.sha256));
-    if (existing) { if (validateImageFile(existing.content).base64 !== file.base64) throw new Error("image_file_hash_collision"); return; }
+    if (existing) {
+      if (existing.artifactType !== "image-file" || existing.version !== 1) throw new Error("image_file_not_found");
+      if (validateImageFile(existing.content).base64 !== file.base64) throw new Error("image_file_hash_collision");
+      return;
+    }
     this.artifacts.saveArtifactInTransaction({ projectId, artifactId: imageFileKey(file.sha256), artifactType: "image-file", content: file, markDependentsStale: false });
   }
   candidateInTransaction(projectId: string, input: { assetId?: string; expectedVersionId?: string; metadata: ImageAssetMetadata }, files: {
