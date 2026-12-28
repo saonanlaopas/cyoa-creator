@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { ArtworkImportCapacity, ImageAssetMetadata, ImageAssetRole, ImageCatalogueFilters } from "@story-to-cyoa/domain";
 import { assetPath, assetRequest, type AssetDetail, type AssetReview, type AssetVersion } from "../../api/asset-library.js";
-import { ArtworkBindingSelect, ArtworkCatalogueStatus, ArtworkPagination, artworkRoleOptions as roleOptions,
-  artworkRoles as roles, useArtworkCatalogue, validArtworkVariant } from "./ArtworkPicker.js";
+import { ArtworkBindingSelect, ArtworkCatalogueStatus, ArtworkPagination, ArtworkVariantFilter, artworkRoleOptions as roleOptions,
+  artworkRoles as roles, emptyArtworkBindingFilters, useArtworkCatalogue } from "./ArtworkPicker.js";
 import "./asset-library.css";
 
 const emptyMetadata: ImageAssetMetadata = { title: "", description: "", altText: "", tags: [], credit: "", license: "" };
@@ -100,9 +100,9 @@ export function AssetLibraryWorkspace({ projectId }: { projectId: string }) {
         {showFilters && <>
           <ArtworkBindingSelect base={base} kind="character" label="Filter by character" value={filters.characterId} onChange={characterId => filter({ characterId })} />
           <ArtworkBindingSelect base={base} kind="location" label="Filter by location" value={filters.locationId} onChange={locationId => filter({ locationId })} />
-          <label>Filter by expression key<input maxLength={60} onChange={e => filter({ expressionKey: validArtworkVariant(e.target.value) })} /></label>
-          <label>Filter by state key<input maxLength={60} onChange={e => filter({ stateKey: validArtworkVariant(e.target.value) })} /></label>
-          <button type="button" onClick={() => filter({ characterId: undefined, locationId: undefined })}>Clear binding filters</button>
+          <ArtworkVariantFilter label="Filter by expression key" value={filters.expressionKey} onChange={expressionKey => filter({ expressionKey })} />
+          <ArtworkVariantFilter label="Filter by state key" value={filters.stateKey} onChange={stateKey => filter({ stateKey })} />
+          <button type="button" onClick={() => filter(emptyArtworkBindingFilters)}>Clear binding filters</button>
         </>}
         {list && <p>{list.total} assets</p>}
         {list?.capacity && <section aria-label="Retained artwork capacity">

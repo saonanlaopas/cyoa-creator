@@ -68,3 +68,16 @@ The program creates its own disposable databases and binds to loopback on operat
 ## Remaining work
 
 Native desktop Codex registration and physical-mobile testing are separate verification gates. Storage, recovery capacity changes, and new publication architectures remain later checkpoints.
+
+## Independent review follow-up
+
+The focused Chromium tests reproduced all four failures on reviewed head `2ffb625f48115582be00c456e00b5af03334215a`. Enter in the character search submitted `POST /assets/candidates` with HTTP 201. Enter in the location search submitted `POST /assets/:assetId/revise` with HTTP 201. Both showed the candidate-saved confirmation. In both filter panels, reopening showed blank expression and state inputs while the previous criteria still affected results. Invalid text had no validation message.
+
+The candidate form now consumes Enter in its binding search inputs. Tab still reaches the binding selector, and Enter on the save button creates or revises exactly one candidate. Both filter panels display their current expression and state values after reopening. **Clear binding filters** clears the character, location, expression and state criteria together. If a key is invalid, the field is marked invalid and the catalogue pauses with a visible explanation until the value is corrected or cleared.
+
+All four new tests passed with Playwright 1.62.0 and Chromium 151.0.7922.34. They exercise real candidate writes and catalogue reads against disposable projects. The filter tests supply fixture options for character and location lookup. The existing Asset Library, illustrated-scene and World browser tests also passed, including the layout and exact artwork assertions.
+
+```sh
+pnpm build
+pnpm test:e2e e2e/artwork-filter-review.spec.ts --workers=1 --trace=retain-on-failure
+```
