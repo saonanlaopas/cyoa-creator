@@ -1,0 +1,410 @@
+{
+  "acceptedHead": "f97b178b86e8c7e9fab9d6a595542837c99af8f0",
+  "units": {
+    "bytes": "decimal",
+    "peakRss": "KiB",
+    "wallTime": "seconds"
+  },
+  "scope": {
+    "a1": "Accepted Creator runtime with full verification, strict restore and repository duplication.",
+    "prototype": "Isolated artwork byte transport, lineage and exact references. Single observations per phase.",
+    "disk": "A1 final outputs. Prototype allocated file blocks sampled every 250 milliseconds relative to each phase."
+  },
+  "host": {
+    "arch": "x86_64",
+    "cpu": "Intel Xeon Platinum 8370C",
+    "cpuQuota": "200000 100000",
+    "memoryCapBytes": 8589934592,
+    "filesystem": "overlayfs",
+    "node": "v24.19.0",
+    "python": "3.12.14",
+    "numpy": "2.3.5",
+    "pillow": "12.3.0"
+  },
+  "acceptedService": {
+    "seed": {
+      "mode": "seed",
+      "seconds": 11.89168613,
+      "peakRssKiB": 553852,
+      "assets": 180,
+      "versions": 720,
+      "uniqueFiles": 76,
+      "displayBytes": 68826062,
+      "thumbnailBytes": 6405132,
+      "retainedBytes": 75231194,
+      "sourceBytes": 103550976
+    },
+    "backup": {
+      "mode": "backup",
+      "seconds": 92.844120138,
+      "peakRssKiB": 2187152,
+      "archiveBytes": 77661609,
+      "nestedArchiveBytes": 77660847,
+      "databaseBytes": 103550976
+    },
+    "restore": {
+      "mode": "restore",
+      "seconds": 118.43414451099999,
+      "peakRssKiB": 2355040,
+      "databaseBytes": 103583744
+    },
+    "duplicate": {
+      "mode": "duplicate",
+      "seconds": 16.143504132,
+      "peakRssKiB": 826536,
+      "databaseBytes": 205979648
+    }
+  },
+  "streamingPrototype": {
+    "matched-a1": {
+      "fixture": {
+        "assets": 180,
+        "versions": 720,
+        "statuses": {
+          "candidate": 360,
+          "approved": 324,
+          "rejected": 36
+        },
+        "pins": 0,
+        "uniqueBlobs": 76,
+        "retainedBytes": 75231194,
+        "roleBytes": {
+          "original": 0,
+          "display": 68826062,
+          "thumbnail": 6405132
+        },
+        "allVersionReferenceBytes": 1425434752,
+        "manifestBytes": 632458,
+        "crossRoleDeduplicatedBytes": 0,
+        "unavailableOriginalVersions": 720
+      },
+      "operations": {
+        "migration": {
+          "seconds": 1.152632501005428,
+          "peakRssKiB": 33788,
+          "storage": {
+            "logicalBytes": 75863652,
+            "allocatedBytes": 76124160,
+            "files": 77
+          },
+          "diskAdditionalAllocatedPeakBytes": 64032768,
+          "diskAdditionalLogicalPeakBytes": 63817041,
+          "diskSampleIntervalSec": 0.25,
+          "reusedBlobs": 13
+        },
+        "backup": {
+          "seconds": 0.5101898509965395,
+          "peakRssKiB": 20184,
+          "storage": {
+            "logicalBytes": 75881900,
+            "allocatedBytes": 75882496,
+            "files": 1
+          },
+          "diskAdditionalAllocatedPeakBytes": 75886592,
+          "diskAdditionalLogicalPeakBytes": 75882502,
+          "diskSampleIntervalSec": 0.25
+        },
+        "restore": {
+          "seconds": 0.5639268070008256,
+          "peakRssKiB": 17008,
+          "storage": {
+            "logicalBytes": 75863652,
+            "allocatedBytes": 76124160,
+            "files": 77
+          },
+          "diskAdditionalAllocatedPeakBytes": 76128256,
+          "diskAdditionalLogicalPeakBytes": 75864256,
+          "diskSampleIntervalSec": 0.25
+        },
+        "duplicate": {
+          "seconds": 0.6937196150029195,
+          "peakRssKiB": 16940,
+          "storage": {
+            "logicalBytes": 75863652,
+            "allocatedBytes": 76124160,
+            "files": 77
+          },
+          "diskAdditionalAllocatedPeakBytes": 76128256,
+          "diskAdditionalLogicalPeakBytes": 75864258,
+          "diskSampleIntervalSec": 0.25
+        }
+      },
+      "sourceSqliteBytes": 103550976
+    },
+    "legacy-pins": {
+      "fixture": {
+        "assets": 1200,
+        "versions": 4800,
+        "statuses": {
+          "candidate": 2600,
+          "approved": 2000,
+          "rejected": 200
+        },
+        "pins": 3,
+        "uniqueBlobs": 72,
+        "retainedBytes": 60315225,
+        "roleBytes": {
+          "original": 0,
+          "display": 59148577,
+          "thumbnail": 1166648
+        },
+        "allVersionReferenceBytes": 8042029816,
+        "manifestBytes": 4763646,
+        "crossRoleDeduplicatedBytes": 0,
+        "unavailableOriginalVersions": 4800
+      },
+      "operations": {
+        "migration": {
+          "seconds": 1.2036356999960844,
+          "peakRssKiB": 51852,
+          "storage": {
+            "logicalBytes": 65078871,
+            "allocatedBytes": 65220608,
+            "files": 73
+          },
+          "diskAdditionalAllocatedPeakBytes": 56725504,
+          "diskAdditionalLogicalPeakBytes": 56604985,
+          "diskSampleIntervalSec": 0.25,
+          "reusedBlobs": 13
+        },
+        "backup": {
+          "seconds": 0.6060491560056107,
+          "peakRssKiB": 66172,
+          "storage": {
+            "logicalBytes": 65096176,
+            "allocatedBytes": 65097728,
+            "files": 1
+          },
+          "diskAdditionalAllocatedPeakBytes": 65101824,
+          "diskAdditionalLogicalPeakBytes": 65096785,
+          "diskSampleIntervalSec": 0.25
+        },
+        "restore": {
+          "seconds": 0.7027940689949901,
+          "peakRssKiB": 42080,
+          "storage": {
+            "logicalBytes": 65078871,
+            "allocatedBytes": 65220608,
+            "files": 73
+          },
+          "diskAdditionalAllocatedPeakBytes": 65224704,
+          "diskAdditionalLogicalPeakBytes": 65079482,
+          "diskSampleIntervalSec": 0.25
+        },
+        "duplicate": {
+          "seconds": 0.7451791490020696,
+          "peakRssKiB": 44160,
+          "storage": {
+            "logicalBytes": 65078871,
+            "allocatedBytes": 65220608,
+            "files": 73
+          },
+          "diskAdditionalAllocatedPeakBytes": 65224704,
+          "diskAdditionalLogicalPeakBytes": 65079484,
+          "diskSampleIntervalSec": 0.25
+        }
+      },
+      "sourceSqliteBytes": 97423360
+    },
+    "medium": {
+      "fixture": {
+        "assets": 600,
+        "versions": 2400,
+        "statuses": {
+          "candidate": 1200,
+          "approved": 1114,
+          "rejected": 86
+        },
+        "pins": 60,
+        "uniqueBlobs": 1922,
+        "retainedBytes": 293031734,
+        "roleBytes": {
+          "original": 49259184,
+          "display": 206727560,
+          "thumbnail": 46257932
+        },
+        "allVersionReferenceBytes": 1110033546,
+        "manifestBytes": 1716284,
+        "crossRoleDeduplicatedBytes": 9212942,
+        "unavailableOriginalVersions": 106,
+        "baseSizePx": 500,
+        "ingestedFormats": {
+          "legacy-unavailable": 29,
+          "JPEG": 459,
+          "WEBP": 115,
+          "PNG": 57
+        }
+      },
+      "operations": {
+        "fixture": {
+          "seconds": 57.95416939200368,
+          "peakRssKiB": 57160,
+          "storage": {
+            "logicalBytes": 294748018,
+            "allocatedBytes": 298643456,
+            "files": 1923
+          },
+          "diskAdditionalAllocatedPeakBytes": 298647552,
+          "diskAdditionalLogicalPeakBytes": 294748806,
+          "diskSampleIntervalSec": 0.25
+        },
+        "backup": {
+          "seconds": 2.064619960998243,
+          "peakRssKiB": 55300,
+          "storage": {
+            "logicalBytes": 295201923,
+            "allocatedBytes": 295202816,
+            "files": 1
+          },
+          "diskAdditionalAllocatedPeakBytes": 295206912,
+          "diskAdditionalLogicalPeakBytes": 295202549,
+          "diskSampleIntervalSec": 0.25
+        },
+        "restore": {
+          "seconds": 5.9663824750023196,
+          "peakRssKiB": 55300,
+          "storage": {
+            "logicalBytes": 294748018,
+            "allocatedBytes": 298643456,
+            "files": 1923
+          },
+          "diskAdditionalAllocatedPeakBytes": 298647552,
+          "diskAdditionalLogicalPeakBytes": 294748649,
+          "diskSampleIntervalSec": 0.25
+        },
+        "duplicate": {
+          "seconds": 6.510875577994739,
+          "peakRssKiB": 55300,
+          "storage": {
+            "logicalBytes": 294748018,
+            "allocatedBytes": 298643456,
+            "files": 1923
+          },
+          "diskAdditionalAllocatedPeakBytes": 298647552,
+          "diskAdditionalLogicalPeakBytes": 294748650,
+          "diskSampleIntervalSec": 0.25
+        }
+      }
+    },
+    "large": {
+      "fixture": {
+        "assets": 1320,
+        "versions": 5280,
+        "statuses": {
+          "candidate": 2640,
+          "approved": 2451,
+          "rejected": 189
+        },
+        "pins": 132,
+        "uniqueBlobs": 4230,
+        "retainedBytes": 928181108,
+        "roleBytes": {
+          "original": 168190014,
+          "display": 696103428,
+          "thumbnail": 95012005
+        },
+        "allVersionReferenceBytes": 3528233788,
+        "manifestBytes": 3776506,
+        "crossRoleDeduplicatedBytes": 31124339,
+        "unavailableOriginalVersions": 230,
+        "baseSizePx": 630,
+        "ingestedFormats": {
+          "legacy-unavailable": 63,
+          "JPEG": 1010,
+          "WEBP": 253,
+          "PNG": 126
+        }
+      },
+      "operations": {
+        "fixture": {
+          "seconds": 195.67942025800585,
+          "peakRssKiB": 72340,
+          "storage": {
+            "logicalBytes": 931957614,
+            "allocatedBytes": 940511232,
+            "files": 4231
+          },
+          "diskAdditionalAllocatedPeakBytes": 940515328,
+          "diskAdditionalLogicalPeakBytes": 931958491,
+          "diskSampleIntervalSec": 0.25
+        },
+        "backup": {
+          "seconds": 7.294233273998543,
+          "peakRssKiB": 55300,
+          "storage": {
+            "logicalBytes": 932956207,
+            "allocatedBytes": 932962304,
+            "files": 1
+          },
+          "diskAdditionalAllocatedPeakBytes": 932966400,
+          "diskAdditionalLogicalPeakBytes": 932956838,
+          "diskSampleIntervalSec": 0.25
+        },
+        "restore": {
+          "seconds": 13.003080554997723,
+          "peakRssKiB": 55300,
+          "storage": {
+            "logicalBytes": 931957614,
+            "allocatedBytes": 940511232,
+            "files": 4231
+          },
+          "diskAdditionalAllocatedPeakBytes": 940515328,
+          "diskAdditionalLogicalPeakBytes": 931958250,
+          "diskSampleIntervalSec": 0.25
+        },
+        "duplicate": {
+          "seconds": 11.674387866994948,
+          "peakRssKiB": 55300,
+          "storage": {
+            "logicalBytes": 931957614,
+            "allocatedBytes": 940511232,
+            "files": 4231
+          },
+          "diskAdditionalAllocatedPeakBytes": 940515328,
+          "diskAdditionalLogicalPeakBytes": 931958252,
+          "diskSampleIntervalSec": 0.25
+        }
+      }
+    }
+  },
+  "higherResolutionSample": {
+    "assets": 48,
+    "versions": 192,
+    "statuses": {
+      "candidate": 96,
+      "approved": 89,
+      "rejected": 7
+    },
+    "pins": 5,
+    "uniqueBlobs": 154,
+    "retainedBytes": 81305780,
+    "roleBytes": {
+      "original": 19972028,
+      "display": 64666098,
+      "thumbnail": 3039282
+    },
+    "allVersionReferenceBytes": 309280546,
+    "manifestBytes": 137425,
+    "crossRoleDeduplicatedBytes": 6371628,
+    "unavailableOriginalVersions": 10,
+    "baseSizePx": 1024,
+    "ingestedFormats": {
+      "legacy-unavailable": 3,
+      "PNG": 9,
+      "JPEG": 33,
+      "WEBP": 9
+    },
+    "seconds": 17.723550884998986,
+    "peakRssKiB": 107284,
+    "storage": {
+      "logicalBytes": 81443205,
+      "allocatedBytes": 81768448,
+      "files": 155
+    }
+  },
+  "acceptedLimitControl": {
+    "retainedBytes": 85129977,
+    "limitBytes": 80000000,
+    "result": "image_project_budget_exceeded"
+  }
+}
