@@ -7,6 +7,7 @@ import {
 } from "@story-to-cyoa/domain";
 import type { StoryDatabase } from "./database.js";
 import { transaction } from "./database.js";
+import { validateImageAssets } from "./image-asset-validation.js";
 import { ArtifactRepository } from "./artifact-repository.js";
 import { assertSetupProposalSource } from "./setup-proposal-repository.js";
 import { prepareSourceAnalysisDuplicate, copySourceAnalysisRows, remapSourceAnalysisValue, remapSourceDossierContent } from "./source-analysis-duplication.js";
@@ -108,6 +109,7 @@ export class ProjectRepository {
         store.discardUnpublishedArchiveInTransaction(binary.namespace);
       } else store?.verifyLegacyExport(id);
       this.database.exec("PRAGMA defer_foreign_keys = ON");
+      if (binary) validateImageAssets(this.database, id, { inlineFilesVerified: true });
       validateProject?.(this.database, id);
       const copy = this.create(name ?? `${source.name} (copy)`, randomUUID(), source.mode, false);
       const versions = this.database.prepare(`
@@ -170,17 +172,24 @@ export class ProjectRepository {
       }
       const history = prepareHistory?.(this.database, id, copy.id, allIds);
 
-      const imageEnvelope = this.database.prepare("SELECT content_json FROM artifact_versions WHERE id=? AND project_id=?");
+      const copyImage = this.database.prepare(`INSERT INTO artifact_versions
+        (id, project_id, artifact_id, artifact_type, version, schema_version, content_json, stale, restored_from_version_id, created_at)
+        SELECT ?,?, ?,artifact_type,version,schema_version,content_json,stale,?,created_at
+        FROM artifact_versions WHERE id=? AND project_id=? AND artifact_type='image-file'`);
       const insertArtifact = this.database.prepare(`
         INSERT INTO artifact_versions
           (id, project_id, artifact_id, artifact_type, version, schema_version, content_json, stale, restored_from_version_id, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
       const insertVersion = (version: typeof versions[number]) => {
-        const original = version.artifact_type === "image-file"
-          ? String(imageEnvelope.get(version.id, id)!.content_json)
-          : String(version.content_json);
-        let contentJson = version.artifact_id === "source" || version.artifact_type === "image-file"
-          ? original : JSON.stringify(remapStudioValue(JSON.parse(original), allIds));
+        const copiedId = versionIdMap.get(String(version.id))!;
+        const artifactId = allIds.get(String(version.artifact_id)) ?? version.artifact_id;
+        const restoredFrom = version.restored_from_version_id ? requireMapped(versionIdMap, String(version.restored_from_version_id)) : null;
+        if (version.artifact_type === "image-file") {
+          if (copyImage.run(copiedId, copy.id, artifactId, restoredFrom, version.id, id).changes !== 1) throw new Error("Project duplicate is missing an image file");
+          return;
+        }
+        const original = String(version.content_json);
+        let contentJson = version.artifact_id === "source" ? original : JSON.stringify(remapStudioValue(JSON.parse(original), allIds));
         if (version.artifact_id === "source-scope") contentJson = JSON.stringify(remapSourceAnalysisValue(JSON.parse(original), allIds));
         if (version.artifact_id === "source-dossier") contentJson = JSON.stringify(remapSourceDossierContent(this.database, JSON.parse(original) as SourceDossier, allIds));
         if (version.artifact_id === "adaptation-intent") contentJson = JSON.stringify(remapAdaptationIntent(this.database, JSON.parse(original), allIds));
@@ -194,10 +203,8 @@ export class ProjectRepository {
         }
         if (history?.has(String(version.id))) contentJson = JSON.stringify(history.get(String(version.id)));
         insertArtifact.run(
-          versionIdMap.get(String(version.id))!, copy.id, allIds.get(String(version.artifact_id)) ?? version.artifact_id, version.artifact_type,
-          version.version, version.schema_version, contentJson, version.stale,
-          version.restored_from_version_id ? requireMapped(versionIdMap, String(version.restored_from_version_id)) : null,
-          version.created_at,
+          copiedId, copy.id, artifactId, version.artifact_type, version.version, version.schema_version,
+          contentJson, version.stale, restoredFrom, version.created_at,
         );
       };
       for (const version of versions.filter((v) => v.artifact_id !== "source-dossier" && v.artifact_id !== "adaptation-intent" && v.artifact_type !== "adaptation-intent-proposal")) insertVersion(version);
@@ -325,7 +332,10 @@ export class ProjectRepository {
       copyFoundationBootstrapRows(this.database, id, allIds);
       validateFoundationBootstrapDatabase(this.database, copy.id);
       new FoundationBootstrapRepository(this.database).recoverInterrupted(copy.id);
-      if (binary) store!.duplicateArchiveInTransaction(id, copy.id, binary.namespace, binary.directory, versionIdMap);
+      if (binary) {
+        store!.duplicateArchiveInTransaction(id, copy.id, binary.namespace, binary.directory, versionIdMap);
+        validateImageAssets(this.database, copy.id, { inlineFilesVerified: true });
+      }
       validateProject?.(this.database, copy.id);
       binary?.record(copy);
       return copy;

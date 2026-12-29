@@ -1,5 +1,5 @@
 import {
-  ArtifactRepository, PortableProjectRepository, PORTABLE_PROJECT_TABLES, STUDIO_PORTABLE_TABLES,
+  type ArtifactRepository, PortableProjectRepository, PORTABLE_PROJECT_TABLES, STUDIO_PORTABLE_TABLES,
   type PortableProjectRows, type PortableRow, type StoryDatabase,
 } from "@story-to-cyoa/persistence";
 import { ImageAssetSchema } from "@story-to-cyoa/domain";
@@ -11,9 +11,8 @@ export const redactedDigest = "0".repeat(64);
 const metadataCap = 16 * 1024 * 1024;
 
 // Reuse the v2 privacy transformations on a bounded metadata projection. PNG bodies remain in the cursor.
-export function privacyProjection(database: StoryDatabase, projectId: string) {
+export function privacyProjection(database: StoryDatabase, projectId: string, readArtworkFile: ArtifactRepository["readArtworkFile"]) {
   const source = new PortableProjectRepository(database).rowSource(projectId);
-  const artwork = new ArtifactRepository(database);
   let budget = metadataCap;
   const names = new Set<string>(), hashes = new Set<string>();
   const collect = (rows: Iterable<PortableRow>, artworkMetadata = false) => {
@@ -31,7 +30,7 @@ export function privacyProjection(database: StoryDatabase, projectId: string) {
     tables: Object.fromEntries(PORTABLE_PROJECT_TABLES.map((table) => [table, collect(source.tables[table], table === "artifact_versions")])) as PortableProjectRows["tables"],
     studio: Object.fromEntries(STUDIO_PORTABLE_TABLES.map((table) => [table, collect(source.studio![table])])) as NonNullable<PortableProjectRows["studio"]>,
   };
-  const redacted = redactStudioProjectRows(full, artwork.readArtworkFile.bind(artwork));
+  const redacted = redactStudioProjectRows(full, readArtworkFile);
   for (const row of redacted.tables.artifact_versions) {
     if (row.artifact_type !== "image-asset") continue;
     const image = ImageAssetSchema.parse(JSON.parse(String(row.content_json)));

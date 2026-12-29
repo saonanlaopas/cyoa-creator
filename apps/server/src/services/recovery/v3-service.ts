@@ -1,16 +1,19 @@
 import { createHash, randomUUID } from "node:crypto";
-import { createReadStream, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+import { createReadStream, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, rmdirSync, unlinkSync } from "node:fs";
 import { mkdir, open, rm, statfs } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { setImmediate } from "node:timers/promises";
 import { IMAGE_ASSET_LIMITS } from "@story-to-cyoa/domain";
 import {
-  ArtworkStoragePilot, artworkBinaryStore, openDatabase, PortableProjectRepository, ProjectRepository, RecoveryRepository, PORTABLE_PROJECT_TABLES, STUDIO_PORTABLE_TABLES, transaction,
+  ArtifactRepository, ArtworkStoragePilot, artworkBinaryStore, artworkReadSnapshot, assertImageFileArtifact, openDatabase, PortableProjectRepository, ProjectRepository, RecoveryRepository, PORTABLE_PROJECT_TABLES, STUDIO_PORTABLE_TABLES, transaction,
   type PortableProjectRowSource, type PortableRow, type ProjectRecord, type StoryDatabase,
 } from "@story-to-cyoa/persistence";
 import { z } from "zod";
 import { prepareImageAsset } from "../image-asset-preparation.js";
 import { prepareStudioHistoryDuplicate } from "../studio-history-duplication.js";
 import { validatePortableAuthoringProject } from "../portable-project-validator.js";
+import { currentFileSeal, openVerifiedAttachment, readVerifiedObject, verifyFile } from "./verified-files.js";
+import { fidelityOmissions, type FidelityOmission } from "./v3-eligibility.js";
 import { privacyProjection, redactedDigest, redactedName } from "./v3-redaction.js";
 import { ArchiveFormatError, archiveChunkBytes, writeAt, Zip64SpoolReader, Zip64SpoolWriter } from "./zip64.js";
 import {
@@ -23,6 +26,7 @@ const tableRow = z.object({ versionId: z.string().min(1).max(240), role: z.enum(
 type Edge = z.infer<typeof tableRow>;
 const uuid = z.string().uuid();
 const ttl = 30 * 60 * 1000;
+const integrityRecheckMs = 5 * 60 * 1000;
 const compatiblePolicy = "isolated-canonical-v3" as const;
 const objectName = (entry: RecoveryObject) => `objects/${entry.digest}`;
 const objectPath = (folder: string, sha256: string) => join(folder, "objects", digestSchema.parse(sha256).slice(0, 2), sha256);
@@ -34,7 +38,8 @@ interface V3Receipt {
   verificationPolicy: typeof compatiblePolicy;
   exportMode: RecoveryManifest["exportMode"];
 }
-interface VerifiedStage { manifest: RecoveryManifest; projectName: string; directory: string }
+type InlineImageRow = { rowid: number; artifact_id: string; artifact_type: string; version: number; schema_version: number; content_json: string };
+interface VerifiedStage { manifest: RecoveryManifest; projectName: string; directory: string; omissions: FidelityOmission[] }
 interface RestoreResult { projectId: string; backupId: string; restoreId: string; fingerprint: string; restoredAt: string }
 type SpoolKind = "backup" | "upload" | "delivery";
 interface SpoolOwner { id: string; kind: SpoolKind; pid: number; projectId: string | null }
@@ -48,6 +53,8 @@ export class V3RecoveryService {
   private readonly root: string;
   private readonly repository: PortableProjectRepository;
   private running = 0;
+  private readonly fingerprints = new Map<string, { revision: number; fingerprint: string }>();
+  private readonly integrity = new Map<string, { seals: Map<string, string>; checkedAt: number }>();
 
   constructor(private readonly database: StoryDatabase, private readonly afterCapture?: (manifest: RecoveryManifest) => Promise<void>,
     private readonly installBoundary?: (boundary: InstallBoundary) => void) {
@@ -56,13 +63,15 @@ export class V3RecoveryService {
     this.store = store;
     this.root = join(store.recoveryRoot(), "recovery-v3");
     mkdirSync(this.root, { recursive: true, mode: 0o700 });
+    if (realpathSync(this.root) !== this.root) throw new ArchiveFormatError("ambiguous recovery spool root");
     this.repository = new PortableProjectRepository(database);
     this.initialize();
     this.reconcileInterruptedSpools();
+    this.reclaimExpiredDeliveries();
   }
 
   private initialize() {
-    this.database.exec("PRAGMA cache_size=-8192; PRAGMA temp_store=FILE");
+    this.database.exec("PRAGMA journal_mode=WAL; PRAGMA cache_size=-8192; PRAGMA temp_store=FILE");
     transaction(this.database, () => {
       this.database.exec(`
         CREATE TABLE IF NOT EXISTS recovery_v3_revisions (
@@ -70,6 +79,11 @@ export class V3RecoveryService {
         CREATE TABLE IF NOT EXISTS recovery_v3_backups (
           id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
           revision INTEGER NOT NULL, fingerprint TEXT NOT NULL, record_json TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS recovery_v3_delivery_state (
+          id TEXT PRIMARY KEY REFERENCES recovery_v3_backups(id) ON DELETE CASCADE,
+          seal TEXT, reclaimed INTEGER NOT NULL DEFAULT 0);
+        CREATE INDEX IF NOT EXISTS recovery_v3_attachment_expiry
+          ON recovery_v3_backups(CAST(json_extract(record_json,'$.expiresAt') AS INTEGER));
         CREATE INDEX IF NOT EXISTS recovery_v3_coverage ON recovery_v3_backups(project_id,revision DESC,id);
         CREATE TABLE IF NOT EXISTS recovery_v3_failures (
           project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE, fingerprint TEXT NOT NULL, failed_at TEXT NOT NULL, code TEXT NOT NULL);
@@ -146,6 +160,49 @@ export class V3RecoveryService {
     }
   }
 
+  private reclaimExpiredDeliveries() {
+    const expired = this.database.prepare(`SELECT b.id FROM recovery_v3_backups b
+      LEFT JOIN recovery_v3_delivery_state d ON d.id=b.id
+      WHERE CAST(json_extract(b.record_json,'$.expiresAt') AS INTEGER)<=? AND coalesce(d.reclaimed,0)=0
+      ORDER BY CAST(json_extract(b.record_json,'$.expiresAt') AS INTEGER) LIMIT 32`).all(Date.now());
+    for (const row of expired) {
+      const id = String(row.id), directory = this.spoolPath(id, "delivery"), path = join(directory, "backup.zip");
+      try {
+        const state = lstatSync(directory, { throwIfNoEntry: false });
+        if (state) {
+          if (!state.isDirectory() || realpathSync(directory) !== directory) continue;
+          // Only remove the attachment belonging to the receipt. Preserve unknown files.
+          const file = lstatSync(path, { throwIfNoEntry: false });
+          if (file) {
+            if (!file.isFile() || file.nlink !== 1) continue;
+            unlinkSync(path);
+          }
+          rmdirSync(directory);
+        }
+        this.database.prepare(`INSERT INTO recovery_v3_delivery_state(id,reclaimed) VALUES (?,1)
+          ON CONFLICT(id) DO UPDATE SET reclaimed=1,seal=NULL`).run(id);
+      } catch (error) {
+        if (!["ENOENT", "ENOTEMPTY", "EBUSY", "EPERM"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
+      }
+    }
+  }
+
+  private remember<T>(cache: Map<string, T>, projectId: string, value: T) {
+    cache.delete(projectId);
+    cache.set(projectId, value);
+    if (cache.size > 8) cache.delete(cache.keys().next().value!);
+  }
+
+  private revision(projectId: string, database = this.database) {
+    return database.prepare("SELECT revision FROM recovery_v3_revisions WHERE project_id=?").get(projectId)?.revision as number | undefined;
+  }
+
+  private requireFullFidelity(projectId: string, database = this.database) {
+    const omissions = fidelityOmissions(database, projectId, this.redactedOriginals(projectId, database).length > 0);
+    if (omissions.length) throw new V3OperationError("recovery_v3_full_fidelity_unavailable",
+      "Full-fidelity protection is unavailable. This project has redacted originals, missing authoring source evidence, or redacted authoring history.");
+  }
+
   get uploadLimit() { return this.store.recoveryStoragePolicy().qualification ? qualificationArchiveBytes : maxArchiveBytes; }
 
   active(projectId: string) { return this.store.active(projectId); }
@@ -165,30 +222,43 @@ export class V3RecoveryService {
     }
   }
 
-  private inventory(projectId: string) {
-    return this.database.prepare("SELECT digest,bytes FROM artwork_binary_objects WHERE project_id=? ORDER BY digest").all(projectId) as RecoveryObject[];
+  private inventory(projectId: string, database = this.database) {
+    return database.prepare("SELECT digest,bytes FROM artwork_binary_objects WHERE project_id=? ORDER BY digest").all(projectId) as RecoveryObject[];
   }
-  private edges(projectId: string) {
-    return this.database.prepare(`SELECT version_id versionId,role,digest FROM artwork_binary_edges
+  private edges(projectId: string, database = this.database) {
+    return database.prepare(`SELECT version_id versionId,role,digest FROM artwork_binary_edges
       WHERE project_id=? ORDER BY version_id,role`).iterate(projectId) as Iterable<Edge>;
   }
 
-  private redactedOriginals(projectId: string) {
-    return this.database.prepare("SELECT version_id FROM artwork_binary_redactions WHERE project_id=? ORDER BY version_id")
+  private redactedOriginals(projectId: string, database = this.database) {
+    return database.prepare("SELECT version_id FROM artwork_binary_redactions WHERE project_id=? ORDER BY version_id")
       .all(projectId).map(({ version_id }) => String(version_id));
   }
 
+  private async readSnapshot<T>(read: (reader: StoryDatabase) => Promise<T>) {
+    const reader = this.store.openRecoveryReader();
+    try {
+      reader.exec("BEGIN");
+      return await read(reader);
+    } finally { reader.close(); }
+  }
+
   private capture(projectId: string, directory: string, exportMode: RecoveryManifest["exportMode"], signal?: AbortSignal) {
-    return transaction(this.database, () => {
-      this.requireProject(projectId);
-      const revision = this.database.prepare("SELECT revision FROM recovery_v3_revisions WHERE project_id=?").get(projectId)!.revision as number;
+    return this.readSnapshot(async (reader) => {
+      if (!reader.prepare("SELECT 1 FROM artwork_binary_projects WHERE project_id=? AND mode='binary'").get(projectId)) {
+        throw new V3OperationError("recovery_v3_project_unavailable", "This project has no active disposable binary library.");
+      }
+      const revision = this.revision(projectId, reader)!;
+      const capturedAt = new Date().toISOString();
+      if (exportMode === "full-fidelity") this.requireFullFidelity(projectId, reader);
       const backupId = randomUUID();
-      const projection = exportMode === "privacy-redacted" ? privacyProjection(this.database, projectId) : undefined;
-      const objects = projection ? this.database.prepare(`SELECT o.digest,o.bytes FROM artwork_binary_objects o JOIN artwork_files f
-        ON f.project_id=o.project_id AND f.sha256=o.digest WHERE o.project_id=? ORDER BY o.digest`).all(projectId) as RecoveryObject[] : this.inventory(projectId);
-      const rows = projection?.rows ?? this.repository.rowSource(projectId);
-      const omit = new Set(this.redactedOriginals(projectId));
-      const edges = this.edges(projectId);
+      const artwork = new ArtifactRepository(this.database);
+      const projection = exportMode === "privacy-redacted" ? privacyProjection(reader, projectId, artwork.readArtworkFile.bind(artwork)) : undefined;
+      const objects = projection ? reader.prepare(`SELECT o.digest,o.bytes FROM artwork_binary_objects o JOIN artwork_files f
+        ON f.project_id=o.project_id AND f.sha256=o.digest WHERE o.project_id=? ORDER BY o.digest`).all(projectId) as RecoveryObject[] : this.inventory(projectId, reader);
+      const rows = projection?.rows ?? new PortableProjectRepository(reader).rowSource(projectId);
+      const omit = new Set(this.redactedOriginals(projectId, reader));
+      const edges = this.edges(projectId, reader);
       if (projection) for (const edge of edges) if (edge.role === "original") omit.add(edge.versionId);
       const displayAndThumbnail = function* (all: Iterable<Edge>) { for (const edge of all) if (edge.role !== "original") yield edge; };
       const artifactRows = function* () {
@@ -199,16 +269,16 @@ export class V3RecoveryService {
       let remaining = maxMetadataBytes;
       for (const table of recoveryTables) {
         signal?.throwIfAborted();
-        const source = table === "binary-roles" ? (projection ? displayAndThumbnail(this.edges(projectId)) : edges)
+        const source = table === "binary-roles" ? (projection ? displayAndThumbnail(this.edges(projectId, reader)) : edges)
           : table === "artifact_versions" ? artifactRows()
             : table in rows.tables ? rows.tables[table as keyof typeof rows.tables] : rows.studio![table as keyof NonNullable<typeof rows.studio>];
-        const meta = spoolRows(join(directory, tableName(table)), table, source, remaining);
+        const meta = await spoolRows(join(directory, tableName(table)), table, source, remaining, signal);
         tables.push(meta);
         remaining -= meta.bytes;
       }
       const manifest = { schemaId: "cyoa.portable-project" as const, exportContractVersion: 3 as const,
         verificationPolicy: compatiblePolicy, exportMode, redactedOriginals: [...omit].sort(),
-        projectId, backupId, capturedRevision: revision, capturedAt: new Date().toISOString(), tables, objects };
+        projectId, backupId, capturedRevision: revision, capturedAt, tables, objects };
       const encoded = Buffer.from(JSON.stringify({ ...manifest, fingerprint: logicalFingerprint(manifest) }));
       return { manifest: parseManifest(encoded, this.store.recoveryStoragePolicy().retainedBytes), encoded };
     });
@@ -217,12 +287,14 @@ export class V3RecoveryService {
   async createBackup(projectId: string, signal?: AbortSignal, exportMode: RecoveryManifest["exportMode"] = "full-fidelity") {
     return this.withSlot(async () => {
       this.requireProject(projectId);
+      this.reclaimExpiredDeliveries();
+      if (exportMode === "full-fidelity") this.requireFullFidelity(projectId);
       const work = this.allocateSpool("backup", projectId);
       const stage = work.path;
       let deliveryId: string | undefined, verified = false, capturedFingerprint: string | undefined;
       try {
         mkdirSync(join(stage, "rows"));
-        const captured = this.capture(projectId, stage, exportMode, signal);
+        const captured = await this.capture(projectId, stage, exportMode, signal);
         const { manifest } = captured;
         capturedFingerprint = manifest.fingerprint;
         await this.afterCapture?.(manifest);
@@ -243,12 +315,14 @@ export class V3RecoveryService {
           }
           for (const object of manifest.objects) {
             signal?.throwIfAborted();
-            const bytes = this.store.archiveObject(projectId, object);
-            await writer.append(objectName(object), bytes.length, [bytes], signal);
+            const source = this.store.archiveObjectPath(projectId, object);
+            await writer.append(objectName(object), object.bytes, readVerifiedObject(source, object.bytes, object.digest, signal), signal);
           }
           size = await writer.finish();
         } finally { await file.close(); }
+        const seal = await currentFileSeal(path, size);
         const target = await this.verify(path, stage, signal);
+        if (exportMode === "full-fidelity" && target.omissions.length) throw new ArchiveFormatError("full-fidelity capture has unavailable source material");
         if (target.manifest.fingerprint !== manifest.fingerprint) throw new ArchiveFormatError("captured state differs from restored state");
         for await (const chunk of createReadStream(path, { highWaterMark: archiveChunkBytes, signal })) hashes.update(chunk);
         const record: V3Receipt = {
@@ -257,11 +331,13 @@ export class V3RecoveryService {
           expiresAt: Date.now() + ttl, verificationPolicy: compatiblePolicy, exportMode,
         };
         signal?.throwIfAborted();
+        if (await currentFileSeal(path, size) !== seal) throw new ArchiveFormatError("verified archive changed before receipt");
         await flushDirectory(delivery.path);
         await flushDirectory(this.root);
         transaction(this.database, () => {
           this.database.prepare("INSERT INTO recovery_v3_backups VALUES (?,?,?,?,?)")
             .run(record.backupId, projectId, record.capturedRevision, record.fingerprint, JSON.stringify(record));
+          this.database.prepare("INSERT INTO recovery_v3_delivery_state(id,seal) VALUES (?,?)").run(record.backupId, seal);
           this.database.prepare("DELETE FROM recovery_v3_spools WHERE id=?").run(record.backupId);
         });
         verified = true;
@@ -282,46 +358,57 @@ export class V3RecoveryService {
     });
   }
 
-  status(projectId: string) {
+  async status(projectId: string, signal?: AbortSignal) {
     this.requireProject(projectId);
-    const state = transaction(this.database, () => {
-      const revision = this.database.prepare("SELECT revision FROM recovery_v3_revisions WHERE project_id=?").get(projectId)!.revision as number;
-      const records = (this.database.prepare("SELECT record_json FROM recovery_v3_backups WHERE project_id=? ORDER BY revision DESC,id")
-        .all(projectId) as Array<{ record_json: string }>).map((row) => JSON.parse(row.record_json) as V3Receipt);
-      const objects = this.inventory(projectId);
+    this.reclaimExpiredDeliveries();
+    const state = await this.readSnapshot(async (reader) => {
+      const revision = this.revision(projectId, reader)!;
+      const saved = reader.prepare(`SELECT b.record_json,d.seal FROM recovery_v3_backups b
+        LEFT JOIN recovery_v3_delivery_state d ON d.id=b.id WHERE b.project_id=? ORDER BY b.revision DESC,b.id`).all(projectId);
+      const records = saved.map((row) => JSON.parse(String(row.record_json)) as V3Receipt);
+      const seals = new Map(saved.flatMap((row, index) => typeof row.seal === "string" ? [[records[index]!.backupId, row.seal] as const] : []));
+      const redacted = this.redactedOriginals(projectId, reader);
+      const omissions = fidelityOmissions(reader, projectId, redacted.length > 0);
+      const objects = this.inventory(projectId, reader);
       const eligible = records.find((record) => record.capturedRevision === revision && record.verificationPolicy === compatiblePolicy && record.exportMode === "full-fidelity");
-      const rows = this.repository.rowSource(projectId);
-      const fingerprint = eligible?.fingerprint ?? logicalFingerprint({ projectId, objects, exportMode: "full-fidelity", redactedOriginals: this.redactedOriginals(projectId),
-        verificationPolicy: compatiblePolicy, tables: recoveryTables.map((table) => {
-          const source = table === "binary-roles" ? this.edges(projectId) : table in rows.tables
-            ? rows.tables[table as keyof typeof rows.tables] : rows.studio![table as keyof NonNullable<typeof rows.studio>];
-          const hash = createHash("sha256");
-          let records = 0, total = 0;
-          for (const row of source) {
-            const text = semanticRow(table, table === "artifact_versions" ? imageEnvelope(row) : row) + "\n";
-            const bytes = Buffer.byteLength(text);
-            total += bytes;
-            if (bytes > maxRecordBytes || total > maxMetadataBytes || ++records > 200_000) throw new ArchiveFormatError("semantic rows exceed bounds");
-            hash.update(text);
-          }
-          return { table, bytes: 0, sha256: "", semanticSha256: hash.digest("hex"), records };
-        }) });
-      // Coverage must fail visibly when promised local material is lost, even at the same revision.
-      let damaged = false;
-      for (const object of objects) {
-        try { this.store.archiveObject(projectId, object); }
-        catch { damaged = true; break; }
+      const cached = this.fingerprints.get(projectId);
+      let fingerprint = eligible?.fingerprint ?? (cached?.revision === revision ? cached.fingerprint : undefined);
+      if (!fingerprint) {
+        const tables = await this.semanticTables(projectId, reader, signal);
+        fingerprint = logicalFingerprint({ projectId, objects, exportMode: "full-fidelity", redactedOriginals: redacted, verificationPolicy: compatiblePolicy, tables });
+        this.remember(this.fingerprints, projectId, { revision, fingerprint });
       }
-      return { records, fingerprint, damaged };
+      return { records, fingerprint, revision, objects, seals, omissions };
     });
+    const damaged = await this.materialDamaged(projectId, state.objects, signal);
+    const downloadStates = new Map<string, string>();
+    for (const record of state.records) {
+      if (record.expiresAt <= Date.now()) { downloadStates.set(record.backupId, "expired"); continue; }
+      try {
+        const path = join(this.spoolPath(record.backupId, "delivery"), "backup.zip");
+        const seal = await currentFileSeal(path, record.bytes);
+        if (!state.seals.has(record.backupId)) {
+          const checked = await verifyFile(path, record.bytes, record.archiveSha256, signal);
+          this.database.prepare(`INSERT OR IGNORE INTO recovery_v3_delivery_state(id,seal) VALUES (?,?)`).run(record.backupId, checked);
+        } else if (state.seals.get(record.backupId) !== seal) {
+          downloadStates.set(record.backupId, "damaged");
+          continue;
+        }
+        downloadStates.set(record.backupId, "available");
+      } catch (error) {
+        signal?.throwIfAborted();
+        downloadStates.set(record.backupId, (error as NodeJS.ErrnoException).code === "ENOENT" ? "missing" : "damaged");
+      }
+    }
+    const changed = this.revision(projectId) !== state.revision;
     const legacy = new RecoveryRepository(this.database);
     const reminders = legacy.getState(projectId);
     const priorLegacy = legacy.latestVerifiedBackup(projectId);
-    const covered = state.records.find((record) => record.fingerprint === state.fingerprint && record.verificationPolicy === compatiblePolicy && record.exportMode === "full-fidelity");
+    const covered = !changed && !damaged && !state.omissions.length ? state.records.find((record) => record.fingerprint === state.fingerprint && record.verificationPolicy === compatiblePolicy && record.exportMode === "full-fidelity") : undefined;
     const failure = this.database.prepare("SELECT failed_at,code FROM recovery_v3_failures WHERE project_id=? AND fingerprint=?")
       .get(projectId, state.fingerprint);
     const latest = state.records.find((record) => record.exportMode === "full-fidelity");
-    const freshness = state.damaged ? "backup-verification-failed" : covered ? "current" : failure ? "backup-verification-failed"
+    const freshness = changed ? "unknown" : state.omissions.length ? "incomplete-source-material" : damaged ? "backup-verification-failed" : covered ? "current" : failure ? "backup-verification-failed"
       : latest ? "changes-since-backup" : priorLegacy ? "schema-upgrade-since-backup" : "never-backed-up";
     const dismissed = reminders?.reminderDismissedForFingerprint === state.fingerprint;
     const snoozedUntil = reminders?.reminderSnoozedUntil ?? null;
@@ -330,14 +417,14 @@ export class V3RecoveryService {
       portableProjectFingerprint: record.fingerprint, restoredSemanticFingerprint: record.fingerprint,
       sourceChangeFingerprint: record.fingerprint, portableArchiveByteCount: record.bytes, portableArchiveSha256: record.archiveSha256,
       sourceSqliteSchemaVersion: 24, verificationStatus: "verified", verificationMethod: compatiblePolicy,
-      verificationMethodVersion: 3, applicationVersion: null, downloadAvailable: record.expiresAt > Date.now(),
+      verificationMethodVersion: 3, applicationVersion: null, downloadState: downloadStates.get(record.backupId), downloadAvailable: downloadStates.get(record.backupId) === "available",
       verificationDiagnostics: [{ code: "isolated_v3_restore_verified", message: "Canonical rows, binary roles and material were verified in an isolated restore." }],
     });
-    return { projectId, streamingBackup: true, currentProjectFingerprint: state.fingerprint, currentSchemaVersion: 24, supportedSchemaVersion: 24, freshness,
+    return { projectId, streamingBackup: true, fullFidelity: { eligible: !changed && state.omissions.length === 0, omissions: state.omissions }, currentProjectFingerprint: state.fingerprint, currentSchemaVersion: 24, supportedSchemaVersion: 24, freshness,
       latestVerifiedBackup: latest ? display(latest) : priorLegacy ?? null,
       coverageBackupId: covered?.backupId ?? null, reminder: { visible: freshness !== "current" && !dismissed && !(snoozedUntil && Date.parse(snoozedUntil) > Date.now()),
         dismissedForCurrentVersion: dismissed, snoozedUntil },
-      lastVerificationFailure: state.damaged ? { at: new Date().toISOString(), code: "recovery_v3_committed_material_damaged" }
+      lastVerificationFailure: damaged ? { at: new Date().toISOString(), code: "recovery_v3_committed_material_damaged" }
         : failure && (!covered || String(failure.failed_at) > covered.verifiedAt) ? { at: String(failure.failed_at), code: String(failure.code) } : null,
       backups: [...state.records.map(display), ...legacy.listBackups(projectId)],
       restores: [...this.database.prepare("SELECT result_json FROM recovery_v3_installs WHERE project_id=? AND result_json IS NOT NULL ORDER BY rowid DESC")
@@ -349,9 +436,57 @@ export class V3RecoveryService {
         }), ...legacy.listRestores(projectId)] };
   }
 
-  reminder(projectId: string, action: string, days = 7) {
+  private async semanticTables(projectId: string, reader: StoryDatabase, signal?: AbortSignal) {
+    const rows = new PortableProjectRepository(reader).rowSource(projectId);
+    const tables: RecoveryShard[] = [];
+    let nextYield = performance.now() + 8, total = 0;
+    for (const table of recoveryTables) {
+      const source = table === "binary-roles" ? this.edges(projectId, reader) : table in rows.tables
+        ? rows.tables[table as keyof typeof rows.tables] : rows.studio![table as keyof NonNullable<typeof rows.studio>];
+      const hash = createHash("sha256");
+      let records = 0;
+      for (const row of source) {
+        signal?.throwIfAborted();
+        const text = semanticRow(table, table === "artifact_versions" ? imageEnvelope(row) : row) + "\n";
+        const bytes = Buffer.byteLength(text);
+        total += bytes;
+        if (bytes > maxRecordBytes || total > maxMetadataBytes || ++records > 200_000) throw new ArchiveFormatError("semantic rows exceed bounds");
+        hash.update(text);
+        if (performance.now() >= nextYield) {
+          await setImmediate();
+          nextYield = performance.now() + 8;
+        }
+      }
+      tables.push({ table, bytes: 0, sha256: "", semanticSha256: hash.digest("hex"), records });
+    }
+    return tables;
+  }
+
+  private async materialDamaged(projectId: string, objects: RecoveryObject[], signal?: AbortSignal) {
+    const checked = this.integrity.get(projectId);
+    const recheck = !checked || Date.now() - checked.checkedAt >= integrityRecheckMs;
+    const seals = new Map<string, string>();
+    try {
+      for (const object of objects) {
+        signal?.throwIfAborted();
+        const path = this.store.archiveObjectPath(projectId, object);
+        const stamp = await currentFileSeal(path, object.bytes);
+        const seal = !recheck && checked.seals.get(object.digest) === stamp
+          ? stamp : await verifyFile(path, object.bytes, object.digest, signal);
+        seals.set(object.digest, seal);
+      }
+      this.remember(this.integrity, projectId, { seals, checkedAt: recheck ? Date.now() : checked.checkedAt });
+      return false;
+    } catch {
+      signal?.throwIfAborted();
+      this.integrity.delete(projectId);
+      return true;
+    }
+  }
+
+  async reminder(projectId: string, action: string, days = 7) {
     const recovery = new RecoveryRepository(this.database);
-    const status = this.status(projectId);
+    const status = await this.status(projectId);
     if (action === "dismiss-current") recovery.setReminder(projectId, { dismissedForFingerprint: status.currentProjectFingerprint, snoozedUntil: null });
     else if (action === "reset") recovery.setReminder(projectId, { dismissedForFingerprint: null, snoozedUntil: null });
     else if (action === "snooze" && Number.isInteger(days) && days >= 1 && days <= 7) {
@@ -360,17 +495,29 @@ export class V3RecoveryService {
     return this.status(projectId);
   }
 
-  attachment(projectId: string, backupId: string) {
+  async attachment(projectId: string, backupId: string, signal?: AbortSignal) {
     this.requireProject(projectId);
-    const saved = this.database.prepare("SELECT record_json FROM recovery_v3_backups WHERE id=? AND project_id=?")
-      .get(uuid.parse(backupId), projectId);
+    const saved = this.database.prepare(`SELECT b.record_json,d.seal FROM recovery_v3_backups b
+      LEFT JOIN recovery_v3_delivery_state d ON d.id=b.id WHERE b.id=? AND b.project_id=?`).get(uuid.parse(backupId), projectId);
     if (!saved) throw new V3OperationError("recovery_v3_attachment_unavailable", "This download is unavailable.");
     const record = JSON.parse(String(saved.record_json)) as V3Receipt;
-    const path = join(this.root, record.backupId, "backup.zip");
-    if (record.expiresAt <= Date.now() || statSync(path, { throwIfNoEntry: false })?.size !== record.bytes) {
-      throw new V3OperationError("recovery_v3_attachment_unavailable", "This download is unavailable or has expired.");
+    if (record.expiresAt <= Date.now()) {
+      this.reclaimExpiredDeliveries();
+      throw new V3OperationError("recovery_v3_attachment_unavailable", "This download has expired.");
     }
-    return { record, stream: createReadStream(path, { highWaterMark: archiveChunkBytes }) };
+    try {
+      const directory = this.spoolPath(record.backupId, "delivery");
+      if (realpathSync(directory) !== directory) throw new Error("recovery_attachment_ownership");
+      const path = join(directory, "backup.zip");
+      if (typeof saved.seal === "string" && saved.seal !== await currentFileSeal(path, record.bytes)) {
+        throw new Error("recovery_attachment_changed");
+      }
+      const { stream } = await openVerifiedAttachment(path, record.bytes, record.archiveSha256, signal);
+      return { record, stream };
+    } catch (error) {
+      signal?.throwIfAborted();
+      throw new V3OperationError("recovery_v3_attachment_unavailable", "The verified attachment is missing or damaged.", { cause: error });
+    }
   }
 
   async upload(source: AsyncIterable<Buffer>, options: { restore?: { operationId: string; archiveSha256: string; projectId: string }; truncated: () => boolean; signal?: AbortSignal }) {
@@ -405,7 +552,7 @@ export class V3RecoveryService {
           if (previous?.result_json) return JSON.parse(String(previous.result_json)) as RestoreResult;
         }
         const stage = await this.verify(path, directory, options.signal);
-        if (!options.restore) return { archiveSha256, manifest: stage.manifest, projectName: stage.projectName,
+        if (!options.restore) return { archiveSha256, manifest: stage.manifest, projectName: stage.projectName, omissions: stage.omissions,
           conflict: !!this.repository.projectName(stage.manifest.projectId) };
         if (options.restore.projectId !== stage.manifest.projectId) throw new V3OperationError("recovery_v3_wrong_target", "The preview belongs to another project.");
         options.signal?.throwIfAborted();
@@ -432,7 +579,7 @@ export class V3RecoveryService {
       const spool = this.allocateSpool("backup", projectId);
       try {
         const revision = () => this.database.prepare("SELECT revision FROM recovery_v3_revisions WHERE project_id=?").get(projectId)?.revision;
-        const captured = transaction(this.database, () => ({ revision: revision(), objects: this.inventory(projectId) }));
+        const captured = artworkReadSnapshot(this.database, () => ({ revision: revision(), objects: this.inventory(projectId) }));
         const bytes = captured.objects.reduce((total, object) => total + object.bytes, 0);
         await this.space(Math.ceil(2.36 * bytes));
         const directory = join(spool.path, "objects");
@@ -440,12 +587,31 @@ export class V3RecoveryService {
         for (const object of captured.objects) {
           const path = objectPath(spool.path, object.digest);
           await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-          const bytes = this.store.archiveObject(projectId, object);
+          const source = this.store.archiveObjectPath(projectId, object);
           const file = await open(path, "wx", 0o600);
-          try { await writeAt(file, bytes, 0); await file.sync(); } finally { await file.close(); }
+          try {
+            let position = 0;
+            for await (const bytes of readVerifiedObject(source, object.bytes, object.digest)) {
+              await writeAt(file, bytes, position);
+              position += bytes.length;
+            }
+            await file.sync();
+          } finally { await file.close(); }
+        }
+        // Work in short read transactions. The final writer transaction requires
+        // this exact revision, so a concurrent edit cannot publish stale proofs.
+        const findFiles = this.database.prepare(`SELECT rowid,artifact_id,artifact_type,version,schema_version,content_json FROM artifact_versions NOT INDEXED
+          WHERE project_id=? AND artifact_type='image-file' AND rowid>? ORDER BY rowid LIMIT 1`);
+        for (let cursor = 0;;) {
+          const row = findFiles.get(projectId, cursor) as InlineImageRow | undefined;
+          if (!row) break;
+          this.assertInlineImage(row);
+          cursor = row.rowid;
+          await setImmediate();
         }
         await flushObjectTree(spool.path, captured.objects);
-        return new ProjectRepository(this.database).duplicate(projectId, name, validatePortableAuthoringProject, prepareStudioHistoryDuplicate, {
+        return new ProjectRepository(this.database).duplicate(projectId, name,
+          (database, id) => validatePortableAuthoringProject(database, id, { imageHistoryValidated: true }), prepareStudioHistoryDuplicate, {
           namespace, directory, replay,
           checkCapture: () => {
             if (revision() !== captured.revision) throw new V3OperationError("recovery_v3_duplicate_source_changed", "The project changed during duplication. Retry for a fresh snapshot.");
@@ -482,25 +648,45 @@ export class V3RecoveryService {
         await extract(reader, objectName(object), path, object.bytes, object.digest, signal);
       }
       await flushObjectTree(directory, manifest.objects);
-      const stage = { manifest, directory, projectName: "" };
+      const stage: VerifiedStage = { manifest, directory, projectName: "", omissions: [] };
       const qualification = this.store.recoveryStoragePolicy().qualification ? ArtworkStoragePilot.createQualification(directory) : undefined;
       const isolatedPath = join(directory, "isolated.sqlite");
       const database = qualification?.open() ?? openDatabase(isolatedPath);
       try {
         database.exec("PRAGMA cache_size=-8192; PRAGMA temp_store=FILE");
         const repository = new PortableProjectRepository(database);
-        transaction(database, () => repository.importRowsInTransaction(this.rows(stage), (database, projectId) => validatePortableAuthoringProject(database, projectId, { imageHistoryValidated: true })));
+        await this.verifyInlineImages(stage, signal);
+        transaction(database, () => repository.importRowsInTransaction(this.rows(stage),
+          (database, projectId) => validatePortableAuthoringProject(database, projectId, { imageHistoryValidated: true }), { inlineFilesVerified: true }));
         this.checkClosure(database, stage);
         await this.verifyOriginalMedia(database, stage, signal);
         this.verifyRows(database, stage);
         if (database.prepare("PRAGMA quick_check").get()?.quick_check !== "ok") throw new ArchiveFormatError("isolated database integrity");
         stage.projectName = repository.projectName(manifest.projectId)!;
+        stage.omissions = fidelityOmissions(database, manifest.projectId, manifest.redactedOriginals.length > 0);
         return stage;
       } finally {
         database.close();
         await rm(qualification?.directory ?? isolatedPath, { force: true, recursive: Boolean(qualification) });
       }
     } finally { await reader.close(); }
+  }
+
+  private assertInlineImage(row: Omit<InlineImageRow, "rowid">) {
+    assertImageFileArtifact(row, JSON.parse(row.content_json));
+  }
+
+  private async verifyInlineImages(stage: VerifiedStage, signal?: AbortSignal) {
+    const shard = stage.manifest.tables.find(({ table }) => table === "artifact_versions")!;
+    for (const row of readRows(shardPath(stage.directory, shard))) {
+      signal?.throwIfAborted();
+      if (row.artifact_type !== "image-file") continue;
+      const hydrated = materializeImageEnvelope(row, (sha256) => readFileSync(objectPath(stage.directory, sha256)));
+      this.assertInlineImage(hydrated as Omit<InlineImageRow, "rowid">);
+      // Allow zlib/PNG stream cleanup and GC between objects. A synchronous
+      // full-history loop retains native buffers owned by queued callbacks.
+      await setImmediate();
+    }
   }
 
   private rows(stage: VerifiedStage): PortableProjectRowSource {
@@ -614,7 +800,8 @@ export class V3RecoveryService {
         const namespace = String(claim.namespace);
         checkStage();
         this.store.discardUnpublishedArchiveInTransaction(namespace);
-        this.repository.importRowsInTransaction(this.rows(stage), (database, projectId) => validatePortableAuthoringProject(database, projectId, { imageHistoryValidated: true }));
+        this.repository.importRowsInTransaction(this.rows(stage),
+          (database, projectId) => validatePortableAuthoringProject(database, projectId, { imageHistoryValidated: true }), { inlineFilesVerified: true });
         checkStage();
         this.store.promoteArchiveInTransaction(projectId, namespace, join(stage.directory, "objects"), stage.manifest.objects, this.readEdges(stage));
         const redaction = this.database.prepare("INSERT INTO artwork_binary_redactions VALUES (?,?)");

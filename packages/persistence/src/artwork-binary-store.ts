@@ -64,8 +64,8 @@ export class ArtworkStoragePilot {
   static create(parent: string, closedFixture?: string, fault?: FaultHook) {
     return this.createWorkspace(parent, false, closedFixture, fault);
   }
-  static createQualification(parent: string) {
-    return this.createWorkspace(parent, true);
+  static createQualification(parent: string, closedFixture?: string) {
+    return this.createWorkspace(parent, true, closedFixture);
   }
   private static createWorkspace(parent: string, qualification: boolean, closedFixture?: string, fault?: FaultHook) {
     const directory = mkdtempSync(join(realpathSync(parent), qualification ? "creator-artwork-pilot-qualification-" : "creator-artwork-pilot-"));
@@ -532,14 +532,33 @@ export class ArtworkBinaryStore {
   }
   // The archive worker is available only on a guarded pilot connection.
   recoveryRoot() { return dirname(this.root); }
+  openRecoveryReader() {
+    const directory = this.recoveryRoot(), path = join(directory, "creator.sqlite");
+    requirePilotWorkspace(directory);
+    const entry = lstatSync(path);
+    if (!entry.isFile() || entry.nlink !== 1) throw new ArtworkStorageError("ownership", "unsafe pilot database path");
+    const reader = new DatabaseSync(path, { readOnly: true });
+    try {
+      reader.exec("PRAGMA query_only=ON; PRAGMA cache_size=-8192; PRAGMA temp_store=FILE; PRAGMA busy_timeout=2000");
+      return reader;
+    } catch (error) {
+      reader.close();
+      throw error;
+    }
+  }
+
   recoveryStoragePolicy() {
     return { retainedBytes: artworkStoragePolicy(this.database).projectFileBytes, qualification: isArtworkQualification(this.database) };
   }
 
-  archiveObject(projectId: string, object: ObjectInfo) {
+  archiveObjectPath(projectId: string, object: ObjectInfo) {
     const registered = this.object(projectId, object.digest);
     if (registered?.bytes !== object.bytes) throw new ArtworkStorageError("missing", "archive inventory differs from registry");
-    return regularBytes(this.path(projectId, object.digest), registered, "archive");
+    return this.path(projectId, object.digest);
+  }
+
+  archiveObject(projectId: string, object: ObjectInfo) {
+    return regularBytes(this.archiveObjectPath(projectId, object), object, "archive");
   }
 
   // The caller owns the prevalidated flat extraction spool and holds the destination transaction.

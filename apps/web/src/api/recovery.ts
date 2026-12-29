@@ -19,6 +19,9 @@ export interface BackupRecord {
   restoredSemanticFingerprint: string;
   verificationDiagnostics: Array<{ code: string; message: string }>;
   sourceChangeFingerprint: string;
+  downloadAvailable?: boolean;
+  downloadState?: "available" | "expired" | "damaged" | "missing";
+  exportMode?: "full-fidelity" | "privacy-redacted";
 }
 
 export interface RestoreRecord {
@@ -36,14 +39,17 @@ export interface RestoreRecord {
   diagnostics: Array<{ code: string; message: string }>;
 }
 
+export type FidelityOmission = "redacted-originals" | "redacted-artwork-provenance" | "unavailable-source-evidence" | "redacted-authoring-history";
+
 export interface RecoveryStatus {
   projectId: string;
   streamingBackup?: boolean;
+  fullFidelity?: { eligible: boolean; omissions: FidelityOmission[] };
   coverageBackupId?: string | null;
   currentProjectFingerprint: string;
   currentSchemaVersion: number;
   supportedSchemaVersion: number;
-  freshness: "never-backed-up" | "current" | "changes-since-backup" | "schema-upgrade-since-backup" | "backup-verification-failed" | "unknown";
+  freshness: "never-backed-up" | "current" | "changes-since-backup" | "schema-upgrade-since-backup" | "backup-verification-failed" | "incomplete-source-material" | "unknown";
   latestVerifiedBackup: BackupRecord | null;
   reminder: { visible: boolean; dismissedForCurrentVersion: boolean; snoozedUntil: string | null };
   lastVerificationFailure: { at: string; code: string } | null;
@@ -52,7 +58,7 @@ export interface RecoveryStatus {
 }
 
 export interface BackupPreview {
-  streamed?: { archiveSha256: string; operationId: string };
+  streamed?: { archiveSha256: string; operationId: string; omissions: FidelityOmission[] };
   record: Pick<BackupRecord, "backupId" | "projectId" | "portableProjectFingerprint">;
 
   manifest: {
@@ -140,6 +146,7 @@ async function backupUpload<T>(
 
 interface StreamedPreview {
   archiveSha256: string;
+  omissions?: FidelityOmission[];
   manifest: { projectId: string; backupId: string; fingerprint: string; exportMode: "full-fidelity" | "privacy-redacted"; tables: Array<{ table: string; records: number }> };
   projectName: string;
   conflict: boolean;
@@ -165,9 +172,9 @@ export async function previewProjectBackup(file: File): Promise<BackupPreview> {
   const result = await json<StreamedPreview>(await fetch("/api/recovery/streaming-backups/preview", { method: "POST", body: data }));
   const { manifest } = result;
   return {
-    streamed: { archiveSha256: result.archiveSha256, operationId: crypto.randomUUID() },
+    streamed: { archiveSha256: result.archiveSha256, operationId: crypto.randomUUID(), omissions: result.omissions ?? [] },
     record: { projectId: manifest.projectId, backupId: manifest.backupId, portableProjectFingerprint: manifest.fingerprint },
-    manifest: { projectId: manifest.projectId, projectFingerprint: manifest.fingerprint, historyMode: manifest.exportMode === "privacy-redacted" ? "Privacy-redacted ZIP64" : "Full-fidelity ZIP64",
+    manifest: { projectId: manifest.projectId, projectFingerprint: manifest.fingerprint, historyMode: manifest.exportMode === "privacy-redacted" ? "Privacy-redacted ZIP64" : result.omissions?.length ? "Incomplete ZIP64 capture" : "Full-fidelity ZIP64",
       counts: Object.fromEntries(manifest.tables.map(({ table, records }) => [table, records])),
       exclusions: ["Browser-local player saves", "Credentials and application preferences", "Temporary files and derived indexes"] },
     projectName: result.projectName, conflict: result.conflict,

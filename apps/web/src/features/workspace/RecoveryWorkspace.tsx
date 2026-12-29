@@ -10,6 +10,7 @@ import {
   runDatabaseQuickCheck,
   updateBackupReminder,
   type BackupPreview,
+  type FidelityOmission,
   type NativeHistoryRecoveryPreview,
   type RecoveryStatus,
 } from "../../api/recovery.js";
@@ -64,14 +65,16 @@ export function RecoveryWorkspace({ projectId, onProjectDeleted, onProjectRestor
       <h2>Current protection</h2>
       {!status ? <p>Loading backup state…</p> : <>
         <p className={status.freshness === "current" ? "status good" : "warning"}>{freshnessText(status)}</p>
+        {status.fullFidelity && <Omissions omissions={status.fullFidelity.omissions} />}
         <dl className="simulation-metadata">
           <div><dt>Current semantic fingerprint</dt><dd>{status.currentProjectFingerprint}</dd></div>
           <div><dt>SQLite schema</dt><dd>v{status.currentSchemaVersion} · supported v{status.supportedSchemaVersion}</dd></div>
           <div><dt>Latest verified backup</dt><dd>{status.latestVerifiedBackup ? `${status.latestVerifiedBackup.backupId} · ${formatTime(status.latestVerifiedBackup.verifiedAt)}` : "None"}</dd></div>
           <div><dt>Verification state</dt><dd>{status.latestVerifiedBackup ? "Verified by isolated restore" : "No verified protection recorded"}</dd></div>
+          {status.latestVerifiedBackup?.downloadState && <div><dt>Server attachment</dt><dd>{attachmentText[status.latestVerifiedBackup.downloadState]}</dd></div>}
         </dl>
         <div className="artifact-actions">
-          <button className="primary" disabled={busy} onClick={() => void perform(async () => {
+          <button className="primary" disabled={busy || status.fullFidelity?.eligible === false} onClick={() => void perform(async () => {
             setMessage("Generating the backup and validating an isolated restored copy...");
             const result = await createAndDownloadVerifiedBackup(projectId);
             await refresh();
@@ -115,6 +118,10 @@ export function RecoveryWorkspace({ projectId, onProjectDeleted, onProjectRestor
         <strong>{record.backupId}</strong>
         <small>{formatTime(record.verifiedAt)} · {record.portableArchiveByteCount.toLocaleString()} bytes · schema v{record.sourceSqliteSchemaVersion}</small>
         <code>{record.portableProjectFingerprint}</code>
+        {record.exportMode === "privacy-redacted" && <small>Privacy-redacted capture</small>}
+        {record.downloadState === "available"
+          ? <a href={`/api/projects/${encodeURIComponent(projectId)}/recovery/backups/${encodeURIComponent(record.backupId)}/download`}>Download verified archive</a>
+          : record.downloadState && <small>Server attachment {attachmentText[record.downloadState].toLowerCase()}</small>}
       </article>)}
     </section>}
 
@@ -216,6 +223,7 @@ function BackupRestorePanel({ busy, setBusy, setMessage, onRestored, compact = f
       })}>Recover with quarantine</button>
     </div>
     {preview && <>
+      {preview.streamed && <Omissions omissions={preview.streamed.omissions} />}
       <dl className="simulation-metadata">
         <div><dt>Project</dt><dd>{preview.projectName} ({preview.record.projectId})</dd></div>
         <div><dt>Verification</dt><dd>Verified by isolated restore</dd></div>
@@ -264,6 +272,23 @@ function RecoveryMessage({ message, busy }: { message: string; busy: boolean }) 
     <p>{message}</p><p>No project was overwritten and the original data remains unchanged. {next}</p></div>;
 }
 
+const attachmentText = {
+  available: "Available for integrity-checked download",
+  expired: "Expired",
+  damaged: "Damaged",
+  missing: "Missing",
+};
+
+function Omissions({ omissions }: { omissions: FidelityOmission[] }) {
+  const descriptions: Record<FidelityOmission, string> = {
+    "redacted-originals": "Some exact artwork originals were removed by privacy redaction.",
+    "redacted-artwork-provenance": "Some artwork source metadata was removed by privacy redaction.",
+    "unavailable-source-evidence": "Some authoring source evidence is unavailable.",
+    "redacted-authoring-history": "Some authoring history was removed by privacy redaction.",
+  };
+  return omissions.length ? <ul>{omissions.map((kind) => <li key={kind}>{descriptions[kind]}</li>)}</ul> : null;
+}
+
 function freshnessText(status: RecoveryStatus): string {
   switch (status.freshness) {
     case "current": return status.streamingBackup && status.coverageBackupId !== status.latestVerifiedBackup?.backupId
@@ -272,6 +297,7 @@ function freshnessText(status: RecoveryStatus): string {
     case "changes-since-backup": return "The project has meaningful changes since its latest verified backup.";
     case "schema-upgrade-since-backup": return "The project meaning matches, but the application or database schema changed since backup verification.";
     case "backup-verification-failed": return "The latest backup attempt for this project version failed verification and is not protection.";
+    case "incomplete-source-material": return "This project is missing retained material required for full-fidelity backup protection.";
     case "never-backed-up": return "No verified backup is recorded for this project.";
     default: return "Current backup protection could not be determined.";
   }

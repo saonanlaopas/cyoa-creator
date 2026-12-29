@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { closeSync, openSync, readSync, writeSync } from "node:fs";
 import { z } from "zod";
+import { setImmediate } from "node:timers/promises";
 import { IMAGE_ASSET_LIMITS } from "@story-to-cyoa/domain";
 import { PORTABLE_PROJECT_TABLES, STUDIO_PORTABLE_TABLES, type PortableRow } from "@story-to-cyoa/persistence";
 import { archiveChunkBytes, ArchiveFormatError, archiveEntryLimit } from "./zip64.js";
@@ -91,12 +92,13 @@ export function semanticRow(table: RecoveryTable, row: PortableRow) {
   return canonicalRow(row);
 }
 
-export function spoolRows(path: string, table: RecoveryTable, rows: Iterable<PortableRow>, budget: number): RecoveryShard {
+export async function spoolRows(path: string, table: RecoveryTable, rows: Iterable<PortableRow>, budget: number, signal?: AbortSignal): Promise<RecoveryShard> {
   const fd = openSync(path, "wx", 0o600);
   const hash = createHash("sha256"), semantic = createHash("sha256");
-  let bytes = 0, records = 0;
+  let bytes = 0, records = 0, nextYield = performance.now() + 8;
   try {
     for (const row of rows) {
+      signal?.throwIfAborted();
       const text = canonicalRow(row) + "\n";
       const line = Buffer.from(text);
       bytes += line.length;
@@ -108,6 +110,10 @@ export function spoolRows(path: string, table: RecoveryTable, rows: Iterable<Por
       }
       hash.update(line);
       semantic.update(semanticRow(table, row) + "\n");
+      if (performance.now() >= nextYield) {
+        await setImmediate();
+        nextYield = performance.now() + 8;
+      }
     }
   } finally { closeSync(fd); }
   return { table, bytes, records, sha256: hash.digest("hex"), semanticSha256: semantic.digest("hex") };

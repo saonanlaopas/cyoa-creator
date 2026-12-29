@@ -15,7 +15,7 @@ export function registerRecoveryRoutes(
 
   app.get<{ Params: ProjectParams }>("/api/projects/:projectId/recovery", async (request, reply) => {
     try {
-      if (v3?.active(request.params.projectId)) { assertRecoveryPilotRequest(request); return v3.status(request.params.projectId); }
+      if (v3?.active(request.params.projectId)) { assertRecoveryPilotRequest(request); return await v3.status(request.params.projectId, connectionSignal(reply)); }
       return service.status(request.params.projectId);
     }
     catch (error) { return sendRecoveryError(reply, error); }
@@ -46,7 +46,7 @@ export function registerRecoveryRoutes(
         if (!request.body?.action) throw new RecoveryOperationError("reminder_action_required", "A reminder action is required.");
         if (v3?.active(request.params.projectId)) {
           assertRecoveryPilotRequest(request);
-          return v3.reminder(request.params.projectId, request.body.action, request.body.days);
+          return await v3.reminder(request.params.projectId, request.body.action, request.body.days);
         }
         return service.updateReminder(request.params.projectId, { action: request.body.action, days: request.body.days });
       } catch (error) { return sendRecoveryError(reply, error); }
@@ -55,7 +55,7 @@ export function registerRecoveryRoutes(
 
   app.get<{ Params: ProjectParams }>("/api/projects/:projectId/recovery/deletion-preview", async (request, reply) => {
     try {
-      if (v3?.active(request.params.projectId)) { assertRecoveryPilotRequest(request); return v3.status(request.params.projectId); }
+      if (v3?.active(request.params.projectId)) { assertRecoveryPilotRequest(request); return await v3.status(request.params.projectId, connectionSignal(reply)); }
       return service.deletionPreview(request.params.projectId);
     }
     catch (error) { return sendRecoveryError(reply, error); }
@@ -67,7 +67,7 @@ export function registerRecoveryRoutes(
       try {
         if (v3?.active(request.params.projectId)) {
           assertRecoveryPilotRequest(request);
-          const status = v3.status(request.params.projectId);
+          const status = await v3.status(request.params.projectId, connectionSignal(reply));
           if (request.body?.projectId !== request.params.projectId || request.body.projectFingerprint !== status.currentProjectFingerprint) {
             throw new V3OperationError("delete_confirmation_stale", "The disposable project changed. Refresh its deletion preview.");
           }
@@ -111,7 +111,7 @@ export function registerRecoveryRoutes(
     app.get<{ Params: ProjectParams & { id: string } }>("/api/projects/:projectId/recovery/backups/:id/download", async (request, reply) => {
       try {
         assertRecoveryPilotRequest(request);
-        const { stream, record } = v3.attachment(request.params.projectId, request.params.id);
+        const { stream, record } = await v3.attachment(request.params.projectId, request.params.id, connectionSignal(reply));
         return reply.header("content-type", "application/zip")
           .header("content-length", record.bytes)
           .header("content-disposition", `attachment; filename="${record.projectId}.cyoa-backup.zip"`)

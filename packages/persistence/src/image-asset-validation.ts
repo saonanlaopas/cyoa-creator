@@ -107,13 +107,15 @@ export function assertImageProjectBudget(database: StoryDatabase, projectId: str
 function previous(database: StoryDatabase, projectId: string, key: string, version: number) {
   return database.prepare("SELECT * FROM artifact_versions WHERE project_id=? AND artifact_id=? AND version=?").get(projectId, key, version - 1) as AssetRow | undefined;
 }
-export function assertImageArtifact(database: StoryDatabase, row: AssetRow, value: unknown): void {
+export function assertImageFileArtifact(row: Pick<AssetRow, "artifact_id" | "artifact_type" | "schema_version" | "version">, value: unknown) {
   if (row.schema_version !== 1) throw new Error("image_schema_unsupported");
-  if (row.artifact_type === "image-file") {
-    const file = validateImageFile(value);
-    if (row.artifact_id !== imageFileKey(file.sha256) || row.version !== 1) throw new Error("image_file_identity_invalid");
-    return;
-  }
+  const file = validateImageFile(value);
+  if (row.artifact_type !== "image-file" || row.artifact_id !== imageFileKey(file.sha256) || row.version !== 1) throw new Error("image_file_identity_invalid");
+}
+
+export function assertImageArtifact(database: StoryDatabase, row: AssetRow, value: unknown): void {
+  if (row.artifact_type === "image-file") return assertImageFileArtifact(row, value);
+  if (row.schema_version !== 1) throw new Error("image_schema_unsupported");
   const asset = ImageAssetSchema.parse(value), prior = previous(database, row.project_id, row.artifact_id, row.version);
   if (row.artifact_type !== "image-asset" || row.artifact_id !== imageAssetKey(asset.assetId) || sourceCanonicalJson(asset) !== sourceCanonicalJson(value)
     || asset.baseVersionId !== (prior?.id ?? null) || (row.version > 1) !== Boolean(prior)) throw new Error("image_asset_lineage_invalid");
@@ -129,8 +131,10 @@ export function assertImageArtifact(database: StoryDatabase, row: AssetRow, valu
     if (file.sha256 !== hash || thumbnail && (file.width > IMAGE_ASSET_LIMITS.thumbnailSide || file.height > IMAGE_ASSET_LIMITS.thumbnailSide || file.bytes > IMAGE_ASSET_LIMITS.thumbnailBytes)) throw new Error("image_thumbnail_invalid");
   }
 }
-export function validateImageAssets(database: StoryDatabase, projectId: string): void {
-  const rows = database.prepare("SELECT * FROM artifact_versions NOT INDEXED WHERE project_id=? AND (artifact_type IN ('image-file','image-asset') OR artifact_id LIKE 'image-file:%' OR artifact_id LIKE 'image-asset:%') ORDER BY rowid").iterate(projectId) as Iterable<AssetRow>;
+export function validateImageAssets(database: StoryDatabase, projectId: string, options: { inlineFilesVerified?: true } = {}): void {
+  const rows = database.prepare(`SELECT * FROM artifact_versions NOT INDEXED WHERE project_id=?
+    AND (artifact_type IN ('image-file','image-asset') OR artifact_id LIKE 'image-file:%' OR artifact_id LIKE 'image-asset:%')
+    ${options.inlineFilesVerified ? "AND artifact_type<>'image-file'" : ""} ORDER BY rowid`).iterate(projectId) as Iterable<AssetRow>;
   const bindings = { character: new Set<string>(), location: new Set<string>() };
   for (const row of rows) {
     const value = JSON.parse(row.content_json);

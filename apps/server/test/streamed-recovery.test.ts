@@ -1,15 +1,18 @@
 import { afterEach, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createReadStream, existsSync } from "node:fs";
 import { mkdtemp, open, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
-import { ArtworkStoragePilot, artworkBinaryStore, encodeAssetPng, ImageAssetRepository, ProjectRepository } from "@story-to-cyoa/persistence";
+import { ArtifactRepository, ArtworkStoragePilot, artworkBinaryStore, encodeAssetPng, ImageAssetRepository, PortableProjectRepository, ProjectRepository } from "@story-to-cyoa/persistence";
 import { AssetLibraryService } from "../src/services/asset-library-service.js";
 import { V3RecoveryService } from "../src/services/recovery/v3-service.js";
+import { validatePortableAuthoringProject } from "../src/services/portable-project-validator.js";
+import { unavailableSource } from "@story-to-cyoa/domain";
+import { smallSource } from "../../../packages/persistence/test/source-analysis-fixture.js";
 import { Zip64SpoolReader, Zip64SpoolWriter } from "../src/services/recovery/zip64.js";
 import { buildApp } from "../src/app.js";
 import { imageMetadata } from "../../../e2e/helpers/image-assets.js";
@@ -95,7 +98,7 @@ it("streams a verified Creator backup attachment and restores the exact original
   expect(await restored.upload(chunks(), { truncated: () => false, restore: confirm })).toEqual(result);
   expect(artworkBinaryStore(target)!.readOriginal(project.id, approved.assetId, approved.versionId)).toEqual(source);
   expect(new ImageAssetRepository(target).version(project.id, approved.versionId)).toEqual(new ImageAssetRepository(database).version(project.id, approved.versionId));
-  expect(restored.status(project.id).currentProjectFingerprint).toBe(record.fingerprint);
+  expect((await restored.status(project.id)).currentProjectFingerprint).toBe(record.fingerprint);
 }, 30_000);
 
 it("keeps current coverage when an older verified capture completes last and supports a semantic revert", async () => {
@@ -113,12 +116,12 @@ it("keeps current coverage when an older verified capture completes last and sup
     await started.promise;
     database.prepare("UPDATE projects SET name='Changed harbor' WHERE id=?").run(project.id);
     const second = await service.createBackup(project.id);
-    expect(service.status(project.id)).toMatchObject({ freshness: "current", latestVerifiedBackup: { backupId: second.record.backupId } });
+    expect((await service.status(project.id))).toMatchObject({ freshness: "current", latestVerifiedBackup: { backupId: second.record.backupId } });
     unblock.resolve();
     const older = await first;
-    expect(service.status(project.id)).toMatchObject({ freshness: "current", latestVerifiedBackup: { backupId: second.record.backupId } });
+    expect((await service.status(project.id))).toMatchObject({ freshness: "current", latestVerifiedBackup: { backupId: second.record.backupId } });
     database.prepare("UPDATE projects SET name=?,updated_at=? WHERE id=?").run(project.name, new Date().toISOString(), project.id);
-    expect(service.status(project.id)).toMatchObject({ freshness: "current", coverageBackupId: older.record.backupId });
+    expect((await service.status(project.id))).toMatchObject({ freshness: "current", coverageBackupId: older.record.backupId });
   } finally { unblock.resolve(); await first.catch(() => {}); }
 }, 30_000);
 
@@ -167,10 +170,12 @@ it("creates a distinct privacy-redacted archive, preserves the display, and excl
   const shared = await new AssetLibraryService(database).upload({
     projectId: project.id, operationId: randomUUID(), approved: true, metadata: imageMetadata,
   }, Buffer.from(canonical.base64, "base64"), "shared-disposable.png", "image/png");
+  new ArtifactRepository(database).saveArtifact({ projectId: project.id, artifactId: "source",
+    artifactType: "source", content: smallSource });
   const full = await service.createBackup(project.id);
   const redacted = await service.createBackup(project.id, undefined, "privacy-redacted");
   expect(redacted.record.fingerprint).not.toBe(full.record.fingerprint);
-  expect(service.status(project.id)).toMatchObject({ freshness: "current", coverageBackupId: full.record.backupId });
+  expect((await service.status(project.id))).toMatchObject({ freshness: "current", coverageBackupId: full.record.backupId });
   const path = join(artworkBinaryStore(database)!.recoveryRoot(), "recovery-v3", redacted.record.backupId, "backup.zip");
   const zip = await Zip64SpoolReader.open(path, 192 * 1024 * 1024);
   try {
@@ -200,7 +205,9 @@ it("creates a distinct privacy-redacted archive, preserves the display, and excl
   expect(artworkBinaryStore(target)!.originalAvailability(project.id, shared.versionId)).toBe("redacted");
   expect(() => artworkBinaryStore(target)!.readOriginal(project.id, shared.assetId, shared.versionId)).toThrow("image_binary_original_unavailable");
   expect(new ImageAssetRepository(target).file(project.id, canonical.sha256).base64).toBe(canonical.base64);
-  expect(imported.status(project.id).freshness).toBe("never-backed-up");
+  await expect(imported.createBackup(project.id)).rejects.toMatchObject({ code: "recovery_v3_full_fidelity_unavailable" });
+  expect((await imported.status(project.id))).toMatchObject({ freshness: "incomplete-source-material",
+    coverageBackupId: null, fullFidelity: { eligible: false, omissions: expect.arrayContaining(["redacted-originals", "unavailable-source-evidence"]) } });
 }, 30_000);
 
 it.each(["before-restore-commit", "restore-committed"])("recovers from real process exit at %s", async (boundary) => {
@@ -265,10 +272,11 @@ it("keeps a current backup after an interrupted newer attempt and separates veri
     throw Object.assign(new Error("disposable injected write failure"), { code: "ENOSPC" });
   });
   await expect(fails.createBackup(project.id)).rejects.toMatchObject({ code: "ENOSPC" });
-  expect(service.status(project.id)).toMatchObject({ freshness: "current", coverageBackupId: baseline.record.backupId });
+  expect((await service.status(project.id))).toMatchObject({ freshness: "current", coverageBackupId: baseline.record.backupId });
   database.prepare("UPDATE recovery_v3_backups SET record_json=json_set(record_json,'$.expiresAt',0) WHERE id=?").run(baseline.record.backupId);
-  expect(() => service.attachment(project.id, baseline.record.backupId)).toThrow("expired");
-  expect(service.status(project.id)).toMatchObject({ freshness: "current", latestVerifiedBackup: { downloadAvailable: false } });
+  await expect(service.attachment(project.id, baseline.record.backupId)).rejects.toThrow("expired");
+  expect(existsSync(join(artworkBinaryStore(database)!.recoveryRoot(), "recovery-v3", baseline.record.backupId))).toBe(false);
+  expect((await service.status(project.id))).toMatchObject({ freshness: "current", latestVerifiedBackup: { downloadAvailable: false } });
   expect(database.prepare("SELECT COUNT(*) count FROM recovery_v3_spools").get()).toMatchObject({ count: 0 });
 });
 
@@ -293,3 +301,62 @@ it("recovers an exact restore retry after SQLite reaches a disposable database p
   target.exec("PRAGMA max_page_count=1073741823");
   await expect(restore()).resolves.toMatchObject({ projectId: project.id, restoreId: input.operationId });
 }, 30_000);
+
+it("reports corrupt and missing verified attachments separately from historical verification", async () => {
+  const { database, pilot, project } = await fixture();
+  const app = buildApp({ artworkStoragePilot: pilot });
+  cleanups.push(() => app.close());
+  const prefix = `/api/projects/${project.id}/recovery`;
+  const backup = (await app.inject({ method: "POST", url: `${prefix}/backups` })).json();
+  const path = join(artworkBinaryStore(database)!.recoveryRoot(), "recovery-v3", backup.record.backupId, "backup.zip");
+  const file = await open(path, "r+");
+  try { await file.write(Buffer.from("X"), 0, 1, 0); } finally { await file.close(); }
+  const corrupt = await app.inject(backup.downloadUrl);
+  const corruptStatus = (await app.inject(prefix)).json();
+  await rm(path);
+  const missing = await app.inject(backup.downloadUrl);
+  const missingStatus = (await app.inject(prefix)).json();
+  expect([corrupt.statusCode, missing.statusCode]).toEqual([404, 404]);
+  for (const status of [corruptStatus, missingStatus]) {
+    expect(status).toMatchObject({ freshness: "current", latestVerifiedBackup: { verificationStatus: "verified", downloadAvailable: false } });
+  }
+});
+
+it("keeps legacy artwork without originals eligible and requires exact reattachment of authoring source", async () => {
+  const root = await folder(), database = ArtworkStoragePilot.create(root).open();
+  cleanups.push(() => database.close());
+  const project = new ProjectRepository(database).create("Legacy source coverage", randomUUID(), "long-form", false);
+  const image = await sharp({ create: { width: 2, height: 2, channels: 3, background: "#b6276f" } }).png().toBuffer();
+  const legacy = await new AssetLibraryService(database).upload({ projectId: project.id, operationId: randomUUID(),
+    approved: true, metadata: imageMetadata }, image, "unretained.png", "image/png");
+  const store = artworkBinaryStore(database)!;
+  store.beginMigration(project.id);
+  while (store.copyMigrationBatch(project.id, 2)) { /* Disposable legacy source. */ }
+  store.finishMigration(project.id);
+  expect(store.originalAvailability(project.id, legacy.versionId)).toBe("legacy-unavailable");
+  const source = new ArtifactRepository(database).saveArtifact({ projectId: project.id, artifactId: "source",
+    artifactType: "source", content: unavailableSource(smallSource) });
+  const service = new V3RecoveryService(database);
+  expect(await service.status(project.id)).toMatchObject({ fullFidelity: { eligible: false, omissions: ["unavailable-source-evidence"] } });
+  await expect(service.createBackup(project.id)).rejects.toMatchObject({ code: "recovery_v3_full_fidelity_unavailable" });
+  new PortableProjectRepository(database).reattachSource(project.id, source.id, smallSource, validatePortableAuthoringProject);
+  const { record } = await service.createBackup(project.id);
+  expect(await service.status(project.id)).toMatchObject({ freshness: "current", coverageBackupId: record.backupId,
+    fullFidelity: { eligible: true, omissions: [] } });
+}, 30_000);
+
+it("does not certify status after same-size committed binary corruption or deletion", async () => {
+  const { database, project, source } = await fixture();
+  const service = new V3RecoveryService(database);
+  await service.createBackup(project.id);
+  expect(await service.status(project.id)).toMatchObject({ freshness: "current" });
+  const store = artworkBinaryStore(database)!;
+  const digest = createHash("sha256").update(source).digest("hex");
+  const path = store.archiveObjectPath(project.id, { digest, bytes: source.length });
+  const file = await open(path, "r+");
+  try { await file.write(Buffer.from("X"), 0, 1, 0); } finally { await file.close(); }
+  expect(await service.status(project.id)).toMatchObject({ freshness: "backup-verification-failed", coverageBackupId: null,
+    lastVerificationFailure: { code: "recovery_v3_committed_material_damaged" } });
+  await rm(path);
+  expect(await service.status(project.id)).toMatchObject({ freshness: "backup-verification-failed", coverageBackupId: null });
+});

@@ -245,7 +245,8 @@ export class PortableProjectRepository {
     transaction(this.database, () => this.importRowsInTransaction(bundle, validateProject));
   }
 
-  importRowsInTransaction(bundle: PortableProjectRowSource, validateProject: PortableProjectValidator): void {
+  importRowsInTransaction(bundle: PortableProjectRowSource, validateProject: PortableProjectValidator,
+    options: { inlineFilesVerified?: true } = {}): void {
     if (this.database.prepare("SELECT 1 FROM projects WHERE id = ?").get(bundle.projectId)) {
       throw new Error("portable_project_conflict: a project with this stable ID already exists");
     }
@@ -286,7 +287,7 @@ export class PortableProjectRepository {
     const violations = this.database.prepare("PRAGMA foreign_key_check").all() as unknown[];
     if (violations.length) throw new Error("portable_project_lineage_invalid: foreign-key validation failed");
     this.validateExactLineage(bundle.projectId);
-    validateImageAssets(this.database, bundle.projectId);
+    validateImageAssets(this.database, bundle.projectId, options);
     validateIllustratedScenes(this.database, bundle.projectId);
     validateWorldHistory(this.database, bundle.projectId);
     validateSourceAnalysisDatabase(this.database, bundle.projectId);
