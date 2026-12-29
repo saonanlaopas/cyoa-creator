@@ -1,0 +1,7394 @@
+{
+  "codeBase": "d15b7baa8794cbf56449e0c88aaa7074b71ea35e",
+  "environment": {
+    "platform": "Linux",
+    "kernel": "6.18.64",
+    "architecture": "x86_64",
+    "chromium": [
+      "151.0.7922.34"
+    ],
+    "linuxCgroupCpuMax": "200000 100000",
+    "linuxCgroupMemoryMax": "8589934592",
+    "browserTreeRssSampleIntervalMs": 125,
+    "desktopViewport": [
+      1280,
+      900
+    ],
+    "mobileEmulatedViewport": [
+      390,
+      844
+    ]
+  },
+  "fixture": {
+    "matched": 120,
+    "count": 2048,
+    "formats": [
+      {
+        "name": "matched-folder",
+        "carrier": "folder",
+        "artObjects": 185,
+        "artReferences": 361,
+        "bundleFingerprint": "d0a135bf4f9bb2f4468096643a2f7853",
+        "binaryBytes": 46267732,
+        "gameplayBytes": 141270,
+        "catalogBytes": 68525,
+        "startupBytes": 691354,
+        "extractedBytes": 62440917
+      },
+      {
+        "name": "matched-http",
+        "carrier": "http",
+        "artObjects": 185,
+        "artReferences": 361,
+        "bundleFingerprint": "d0a135bf4f9bb2f4468096643a2f7853",
+        "binaryBytes": 46267732,
+        "gameplayBytes": 141270,
+        "catalogBytes": 68523,
+        "startupBytes": 691353,
+        "extractedBytes": 46959085
+      },
+      {
+        "name": "large-folder",
+        "carrier": "folder",
+        "artObjects": 2113,
+        "artReferences": 6145,
+        "bundleFingerprint": "46066936343087f51ac0daf48149e19c",
+        "binaryBytes": 686817612,
+        "gameplayBytes": 2370498,
+        "catalogBytes": 945385,
+        "startupBytes": 3797442,
+        "extractedBytes": 920231113
+      },
+      {
+        "name": "large-http",
+        "carrier": "http",
+        "artObjects": 2113,
+        "artReferences": 6145,
+        "bundleFingerprint": "46066936343087f51ac0daf48149e19c",
+        "binaryBytes": 686817612,
+        "gameplayBytes": 2370498,
+        "catalogBytes": 945383,
+        "startupBytes": 3797441,
+        "extractedBytes": 690615053
+      }
+    ],
+    "legacy": [
+      {
+        "format": "standalone",
+        "buildMs": 2511.147,
+        "packageBytes": 83008444,
+        "extractedBytes": 83008444,
+        "bundleFingerprint": "8902d580268fc3b01a0a62dd548af2c3"
+      },
+      {
+        "format": "static",
+        "buildMs": 5080.746,
+        "packageBytes": 47813007,
+        "extractedBytes": 62376308,
+        "bundleFingerprint": "8902d580268fc3b01a0a62dd548af2c3"
+      },
+      {
+        "format": "compact",
+        "buildMs": 8848.006,
+        "packageBytes": 47834757,
+        "extractedBytes": 62526934,
+        "bundleFingerprint": "8902d580268fc3b01a0a62dd548af2c3"
+      }
+    ],
+    "largeV1Rejection": "IllustratedPresentation v1 has at most 200 artwork rows. Large deferred fixture intentionally does not construct a v1 inline projection.",
+    "startupPayloadId": "cyoa-publication-payload",
+    "deferredPlayerSha256ByCarrier": {
+      "matched-folder": "5a968006e4d93b9b16359d71b9bf78a086ccb971960190a60e4b6428cb20c9b2",
+      "matched-http": "5a968006e4d93b9b16359d71b9bf78a086ccb971960190a60e4b6428cb20c9b2",
+      "large-folder": "5a968006e4d93b9b16359d71b9bf78a086ccb971960190a60e4b6428cb20c9b2",
+      "large-http": "5a968006e4d93b9b16359d71b9bf78a086ccb971960190a60e4b6428cb20c9b2"
+    }
+  },
+  "profileSummaries": {
+    "standalone/desktop": {
+      "launches": 3,
+      "controlsMs": {
+        "count": 3,
+        "minimum": 3175.079,
+        "median": 3786.347,
+        "p95NearestRank": 4447.37,
+        "maximum": 4447.37
+      },
+      "firstSceneDecodedMs": {
+        "count": 3,
+        "minimum": 3200.319,
+        "median": 3814.389,
+        "p95NearestRank": 4472.141,
+        "maximum": 4472.141
+      },
+      "choiceToGameplayMs": {
+        "count": 48,
+        "minimum": 66.264,
+        "median": 105.203,
+        "p95NearestRank": 152.594,
+        "maximum": 202.934
+      },
+      "choiceToDecodedArtworkMs": {
+        "count": 48,
+        "minimum": 69.351,
+        "median": 109.516,
+        "p95NearestRank": 158.628,
+        "maximum": 208.483
+      },
+      "peakBrowserTreeKiB": {
+        "count": 3,
+        "minimum": 871984,
+        "median": 894336,
+        "p95NearestRank": 903000,
+        "maximum": 903000
+      },
+      "firstSceneUsedJsHeapBytes": {
+        "count": 3,
+        "minimum": 66145076,
+        "median": 66326676,
+        "p95NearestRank": 66361248,
+        "maximum": 66361248
+      },
+      "startupDeferredRequests": [
+        0
+      ],
+      "totalDeferredRequests": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p95NearestRank": 0,
+        "maximum": 0
+      },
+      "externalRequests": 0
+    },
+    "standalone/mobile": {
+      "launches": 3,
+      "controlsMs": {
+        "count": 3,
+        "minimum": 3186.492,
+        "median": 3389.688,
+        "p95NearestRank": 4855.469,
+        "maximum": 4855.469
+      },
+      "firstSceneDecodedMs": {
+        "count": 3,
+        "minimum": 3225.608,
+        "median": 3429.093,
+        "p95NearestRank": 4876.864,
+        "maximum": 4876.864
+      },
+      "choiceToGameplayMs": {
+        "count": 48,
+        "minimum": 68.899,
+        "median": 93.705,
+        "p95NearestRank": 130.745,
+        "maximum": 147.227
+      },
+      "choiceToDecodedArtworkMs": {
+        "count": 48,
+        "minimum": 71.912,
+        "median": 98.687,
+        "p95NearestRank": 149.945,
+        "maximum": 164.696
+      },
+      "peakBrowserTreeKiB": {
+        "count": 3,
+        "minimum": 858888,
+        "median": 893096,
+        "p95NearestRank": 902032,
+        "maximum": 902032
+      },
+      "firstSceneUsedJsHeapBytes": {
+        "count": 3,
+        "minimum": 66768588,
+        "median": 68631700,
+        "p95NearestRank": 68634600,
+        "maximum": 68634600
+      },
+      "startupDeferredRequests": [
+        0
+      ],
+      "totalDeferredRequests": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p95NearestRank": 0,
+        "maximum": 0
+      },
+      "externalRequests": 0
+    },
+    "static/desktop": {
+      "launches": 3,
+      "controlsMs": {
+        "count": 3,
+        "minimum": 2399.153,
+        "median": 2939.564,
+        "p95NearestRank": 4295.907,
+        "maximum": 4295.907
+      },
+      "firstSceneDecodedMs": {
+        "count": 3,
+        "minimum": 2422.792,
+        "median": 2964.083,
+        "p95NearestRank": 4324.676,
+        "maximum": 4324.676
+      },
+      "choiceToGameplayMs": {
+        "count": 48,
+        "minimum": 75.02,
+        "median": 98.129,
+        "p95NearestRank": 143.274,
+        "maximum": 177.611
+      },
+      "choiceToDecodedArtworkMs": {
+        "count": 48,
+        "minimum": 81.133,
+        "median": 103.666,
+        "p95NearestRank": 147.601,
+        "maximum": 181.267
+      },
+      "peakBrowserTreeKiB": {
+        "count": 3,
+        "minimum": 671604,
+        "median": 672252,
+        "p95NearestRank": 672852,
+        "maximum": 672852
+      },
+      "firstSceneUsedJsHeapBytes": {
+        "count": 3,
+        "minimum": 66146024,
+        "median": 66146476,
+        "p95NearestRank": 66154944,
+        "maximum": 66154944
+      },
+      "startupDeferredRequests": [
+        0
+      ],
+      "totalDeferredRequests": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p95NearestRank": 0,
+        "maximum": 0
+      },
+      "externalRequests": 0
+    },
+    "static/mobile": {
+      "launches": 3,
+      "controlsMs": {
+        "count": 3,
+        "minimum": 2661.716,
+        "median": 4013.235,
+        "p95NearestRank": 4056.918,
+        "maximum": 4056.918
+      },
+      "firstSceneDecodedMs": {
+        "count": 3,
+        "minimum": 2722.644,
+        "median": 4047.659,
+        "p95NearestRank": 4081.369,
+        "maximum": 4081.369
+      },
+      "choiceToGameplayMs": {
+        "count": 48,
+        "minimum": 75.911,
+        "median": 96.53,
+        "p95NearestRank": 135.707,
+        "maximum": 152.245
+      },
+      "choiceToDecodedArtworkMs": {
+        "count": 48,
+        "minimum": 78.588,
+        "median": 105.657,
+        "p95NearestRank": 140.682,
+        "maximum": 164.769
+      },
+      "peakBrowserTreeKiB": {
+        "count": 3,
+        "minimum": 652040,
+        "median": 652896,
+        "p95NearestRank": 653816,
+        "maximum": 653816
+      },
+      "firstSceneUsedJsHeapBytes": {
+        "count": 3,
+        "minimum": 67874100,
+        "median": 68636168,
+        "p95NearestRank": 68637632,
+        "maximum": 68637632
+      },
+      "startupDeferredRequests": [
+        0
+      ],
+      "totalDeferredRequests": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p95NearestRank": 0,
+        "maximum": 0
+      },
+      "externalRequests": 0
+    },
+    "compact/desktop": {
+      "launches": 3,
+      "controlsMs": {
+        "count": 3,
+        "minimum": 3100.116,
+        "median": 4507.721,
+        "p95NearestRank": 4591.685,
+        "maximum": 4591.685
+      },
+      "firstSceneDecodedMs": {
+        "count": 3,
+        "minimum": 3143.225,
+        "median": 4534.058,
+        "p95NearestRank": 4614.028,
+        "maximum": 4614.028
+      },
+      "choiceToGameplayMs": {
+        "count": 48,
+        "minimum": 72.829,
+        "median": 97.1,
+        "p95NearestRank": 126.392,
+        "maximum": 223.388
+      },
+      "choiceToDecodedArtworkMs": {
+        "count": 48,
+        "minimum": 82.35,
+        "median": 103.691,
+        "p95NearestRank": 148.322,
+        "maximum": 230.623
+      },
+      "peakBrowserTreeKiB": {
+        "count": 3,
+        "minimum": 866824,
+        "median": 872460,
+        "p95NearestRank": 874740,
+        "maximum": 874740
+      },
+      "firstSceneUsedJsHeapBytes": {
+        "count": 3,
+        "minimum": 70591852,
+        "median": 71471752,
+        "p95NearestRank": 74048616,
+        "maximum": 74048616
+      },
+      "startupDeferredRequests": [
+        0
+      ],
+      "totalDeferredRequests": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p95NearestRank": 0,
+        "maximum": 0
+      },
+      "externalRequests": 0
+    },
+    "compact/mobile": {
+      "launches": 3,
+      "controlsMs": {
+        "count": 3,
+        "minimum": 3234.992,
+        "median": 4516.443,
+        "p95NearestRank": 5024.664,
+        "maximum": 5024.664
+      },
+      "firstSceneDecodedMs": {
+        "count": 3,
+        "minimum": 3256.788,
+        "median": 4539.725,
+        "p95NearestRank": 5049.858,
+        "maximum": 5049.858
+      },
+      "choiceToGameplayMs": {
+        "count": 48,
+        "minimum": 73.786,
+        "median": 96.083,
+        "p95NearestRank": 154.963,
+        "maximum": 290.931
+      },
+      "choiceToDecodedArtworkMs": {
+        "count": 48,
+        "minimum": 77.057,
+        "median": 99.084,
+        "p95NearestRank": 158.988,
+        "maximum": 294.269
+      },
+      "peakBrowserTreeKiB": {
+        "count": 3,
+        "minimum": 866520,
+        "median": 869460,
+        "p95NearestRank": 870108,
+        "maximum": 870108
+      },
+      "firstSceneUsedJsHeapBytes": {
+        "count": 3,
+        "minimum": 71489348,
+        "median": 72489420,
+        "p95NearestRank": 75073784,
+        "maximum": 75073784
+      },
+      "startupDeferredRequests": [
+        0
+      ],
+      "totalDeferredRequests": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p95NearestRank": 0,
+        "maximum": 0
+      },
+      "externalRequests": 0
+    },
+    "matched-folder/desktop": {
+      "launches": 3,
+      "controlsMs": {
+        "count": 3,
+        "minimum": 436.674,
+        "median": 446.254,
+        "p95NearestRank": 567.403,
+        "maximum": 567.403
+      },
+      "firstSceneDecodedMs": {
+        "count": 3,
+        "minimum": 475.341,
+        "median": 501.781,
+        "p95NearestRank": 603.507,
+        "maximum": 603.507
+      },
+      "choiceToGameplayMs": {
+        "count": 48,
+        "minimum": 114.992,
+        "median": 168.229,
+        "p95NearestRank": 232.679,
+        "maximum": 302.605
+      },
+      "choiceToDecodedArtworkMs": {
+        "count": 48,
+        "minimum": 120.703,
+        "median": 206.886,
+        "p95NearestRank": 311.138,
+        "maximum": 396.922
+      },
+      "peakBrowserTreeKiB": {
+        "count": 3,
+        "minimum": 515092,
+        "median": 519648,
+        "p95NearestRank": 532440,
+        "maximum": 532440
+      },
+      "firstSceneUsedJsHeapBytes": {
+        "count": 3,
+        "minimum": 4783280,
+        "median": 4788584,
+        "p95NearestRank": 4841240,
+        "maximum": 4841240
+      },
+      "startupDeferredRequests": [
+        3
+      ],
+      "totalDeferredRequests": {
+        "count": 3,
+        "minimum": 61,
+        "median": 61,
+        "p95NearestRank": 62,
+        "maximum": 62
+      },
+      "externalRequests": 0
+    },
+    "matched-folder/mobile": {
+      "launches": 3,
+      "controlsMs": {
+        "count": 3,
+        "minimum": 386.858,
+        "median": 401.51,
+        "p95NearestRank": 557.253,
+        "maximum": 557.253
+      },
+      "firstSceneDecodedMs": {
+        "count": 3,
+        "minimum": 437.052,
+        "median": 468.978,
+        "p95NearestRank": 680.765,
+        "maximum": 680.765
+      },
+      "choiceToGameplayMs": {
+        "count": 48,
+        "minimum": 117.067,
+        "median": 163.054,
+        "p95NearestRank": 243.022,
+        "maximum": 318.205
+      },
+      "choiceToDecodedArtworkMs": {
+        "count": 48,
+        "minimum": 125.588,
+        "median": 195.262,
+        "p95NearestRank": 281.959,
+        "maximum": 348.104
+      },
+      "peakBrowserTreeKiB": {
+        "count": 3,
+        "minimum": 487628,
+        "median": 493756,
+        "p95NearestRank": 521392,
+        "maximum": 521392
+      },
+      "firstSceneUsedJsHeapBytes": {
+        "count": 3,
+        "minimum": 4806268,
+        "median": 4812140,
+        "p95NearestRank": 6696672,
+        "maximum": 6696672
+      },
+      "startupDeferredRequests": [
+        3,
+        4
+      ],
+      "totalDeferredRequests": {
+        "count": 3,
+        "minimum": 61,
+        "median": 61,
+        "p95NearestRank": 62,
+        "maximum": 62
+      },
+      "externalRequests": 0
+    },
+    "matched-http/desktop": {
+      "launches": 3,
+      "controlsMs": {
+        "count": 3,
+        "minimum": 386.248,
+        "median": 466.453,
+        "p95NearestRank": 479.309,
+        "maximum": 479.309
+      },
+      "firstSceneDecodedMs": {
+        "count": 3,
+        "minimum": 411.506,
+        "median": 490.558,
+        "p95NearestRank": 505.188,
+        "maximum": 505.188
+      },
+      "choiceToGameplayMs": {
+        "count": 48,
+        "minimum": 81.077,
+        "median": 114.449,
+        "p95NearestRank": 171.319,
+        "maximum": 216.733
+      },
+      "choiceToDecodedArtworkMs": {
+        "count": 48,
+        "minimum": 87.644,
+        "median": 122.842,
+        "p95NearestRank": 201.525,
+        "maximum": 294.496
+      },
+      "peakBrowserTreeKiB": {
+        "count": 3,
+        "minimum": 459628,
+        "median": 461144,
+        "p95NearestRank": 465408,
+        "maximum": 465408
+      },
+      "firstSceneUsedJsHeapBytes": {
+        "count": 3,
+        "minimum": 6316392,
+        "median": 6470652,
+        "p95NearestRank": 7117440,
+        "maximum": 7117440
+      },
+      "startupDeferredRequests": [
+        3
+      ],
+      "totalDeferredRequests": {
+        "count": 3,
+        "minimum": 61,
+        "median": 61,
+        "p95NearestRank": 61,
+        "maximum": 61
+      },
+      "externalRequests": 0
+    },
+    "matched-http/mobile": {
+      "launches": 3,
+      "controlsMs": {
+        "count": 3,
+        "minimum": 373.199,
+        "median": 439.922,
+        "p95NearestRank": 478.831,
+        "maximum": 478.831
+      },
+      "firstSceneDecodedMs": {
+        "count": 3,
+        "minimum": 395.015,
+        "median": 471.84,
+        "p95NearestRank": 507.513,
+        "maximum": 507.513
+      },
+      "choiceToGameplayMs": {
+        "count": 48,
+        "minimum": 78.247,
+        "median": 109.395,
+        "p95NearestRank": 163.925,
+        "maximum": 209.322
+      },
+      "choiceToDecodedArtworkMs": {
+        "count": 48,
+        "minimum": 82.657,
+        "median": 120.626,
+        "p95NearestRank": 184.11,
+        "maximum": 215.342
+      },
+      "peakBrowserTreeKiB": {
+        "count": 3,
+        "minimum": 433740,
+        "median": 435380,
+        "p95NearestRank": 439036,
+        "maximum": 439036
+      },
+      "firstSceneUsedJsHeapBytes": {
+        "count": 3,
+        "minimum": 6560416,
+        "median": 6947196,
+        "p95NearestRank": 6987328,
+        "maximum": 6987328
+      },
+      "startupDeferredRequests": [
+        3
+      ],
+      "totalDeferredRequests": {
+        "count": 3,
+        "minimum": 61,
+        "median": 61,
+        "p95NearestRank": 61,
+        "maximum": 61
+      },
+      "externalRequests": 0
+    },
+    "large-folder/desktop": {
+      "launches": 3,
+      "controlsMs": {
+        "count": 3,
+        "minimum": 1094.608,
+        "median": 1108.5,
+        "p95NearestRank": 1220.672,
+        "maximum": 1220.672
+      },
+      "firstSceneDecodedMs": {
+        "count": 3,
+        "minimum": 1124.195,
+        "median": 1159.064,
+        "p95NearestRank": 1250.813,
+        "maximum": 1250.813
+      },
+      "choiceToGameplayMs": {
+        "count": 48,
+        "minimum": 114.695,
+        "median": 158.343,
+        "p95NearestRank": 232.372,
+        "maximum": 260.128
+      },
+      "choiceToDecodedArtworkMs": {
+        "count": 48,
+        "minimum": 124.987,
+        "median": 197.678,
+        "p95NearestRank": 271.839,
+        "maximum": 309.282
+      },
+      "peakBrowserTreeKiB": {
+        "count": 3,
+        "minimum": 546992,
+        "median": 549820,
+        "p95NearestRank": 554256,
+        "maximum": 554256
+      },
+      "firstSceneUsedJsHeapBytes": {
+        "count": 3,
+        "minimum": 10116776,
+        "median": 13548432,
+        "p95NearestRank": 25811984,
+        "maximum": 25811984
+      },
+      "startupDeferredRequests": [
+        3
+      ],
+      "totalDeferredRequests": {
+        "count": 3,
+        "minimum": 62,
+        "median": 62,
+        "p95NearestRank": 62,
+        "maximum": 62
+      },
+      "externalRequests": 0
+    },
+    "large-folder/mobile": {
+      "launches": 3,
+      "controlsMs": {
+        "count": 3,
+        "minimum": 1138.874,
+        "median": 1140.486,
+        "p95NearestRank": 1188.965,
+        "maximum": 1188.965
+      },
+      "firstSceneDecodedMs": {
+        "count": 3,
+        "minimum": 1179.059,
+        "median": 1180.817,
+        "p95NearestRank": 1227.12,
+        "maximum": 1227.12
+      },
+      "choiceToGameplayMs": {
+        "count": 48,
+        "minimum": 115.74,
+        "median": 173.19,
+        "p95NearestRank": 231.378,
+        "maximum": 263.731
+      },
+      "choiceToDecodedArtworkMs": {
+        "count": 48,
+        "minimum": 125.466,
+        "median": 205.075,
+        "p95NearestRank": 267.921,
+        "maximum": 287.011
+      },
+      "peakBrowserTreeKiB": {
+        "count": 3,
+        "minimum": 528732,
+        "median": 533328,
+        "p95NearestRank": 542216,
+        "maximum": 542216
+      },
+      "firstSceneUsedJsHeapBytes": {
+        "count": 3,
+        "minimum": 25733852,
+        "median": 25948708,
+        "p95NearestRank": 26947068,
+        "maximum": 26947068
+      },
+      "startupDeferredRequests": [
+        3
+      ],
+      "totalDeferredRequests": {
+        "count": 3,
+        "minimum": 61,
+        "median": 61,
+        "p95NearestRank": 62,
+        "maximum": 62
+      },
+      "externalRequests": 0
+    },
+    "large-http/desktop": {
+      "launches": 3,
+      "controlsMs": {
+        "count": 3,
+        "minimum": 1103.376,
+        "median": 1124.63,
+        "p95NearestRank": 1168.415,
+        "maximum": 1168.415
+      },
+      "firstSceneDecodedMs": {
+        "count": 3,
+        "minimum": 1131.18,
+        "median": 1153.847,
+        "p95NearestRank": 1204.956,
+        "maximum": 1204.956
+      },
+      "choiceToGameplayMs": {
+        "count": 48,
+        "minimum": 76.633,
+        "median": 119.31,
+        "p95NearestRank": 186.153,
+        "maximum": 197.383
+      },
+      "choiceToDecodedArtworkMs": {
+        "count": 48,
+        "minimum": 89.495,
+        "median": 128.549,
+        "p95NearestRank": 201.574,
+        "maximum": 205.253
+      },
+      "peakBrowserTreeKiB": {
+        "count": 3,
+        "minimum": 519108,
+        "median": 519700,
+        "p95NearestRank": 524928,
+        "maximum": 524928
+      },
+      "firstSceneUsedJsHeapBytes": {
+        "count": 3,
+        "minimum": 8827604,
+        "median": 8838932,
+        "p95NearestRank": 9311728,
+        "maximum": 9311728
+      },
+      "startupDeferredRequests": [
+        3
+      ],
+      "totalDeferredRequests": {
+        "count": 3,
+        "minimum": 61,
+        "median": 61,
+        "p95NearestRank": 61,
+        "maximum": 61
+      },
+      "externalRequests": 0
+    },
+    "large-http/mobile": {
+      "launches": 3,
+      "controlsMs": {
+        "count": 3,
+        "minimum": 1074.967,
+        "median": 1143.205,
+        "p95NearestRank": 1209.236,
+        "maximum": 1209.236
+      },
+      "firstSceneDecodedMs": {
+        "count": 3,
+        "minimum": 1101.836,
+        "median": 1166.625,
+        "p95NearestRank": 1236.814,
+        "maximum": 1236.814
+      },
+      "choiceToGameplayMs": {
+        "count": 48,
+        "minimum": 79.517,
+        "median": 117.946,
+        "p95NearestRank": 171.586,
+        "maximum": 263.63
+      },
+      "choiceToDecodedArtworkMs": {
+        "count": 48,
+        "minimum": 82.768,
+        "median": 126.983,
+        "p95NearestRank": 184.927,
+        "maximum": 265.883
+      },
+      "peakBrowserTreeKiB": {
+        "count": 3,
+        "minimum": 509960,
+        "median": 510980,
+        "p95NearestRank": 512884,
+        "maximum": 512884
+      },
+      "firstSceneUsedJsHeapBytes": {
+        "count": 3,
+        "minimum": 10616808,
+        "median": 11773632,
+        "p95NearestRank": 11778976,
+        "maximum": 11778976
+      },
+      "startupDeferredRequests": [
+        3
+      ],
+      "totalDeferredRequests": {
+        "count": 3,
+        "minimum": 61,
+        "median": 61,
+        "p95NearestRank": 61,
+        "maximum": 61
+      },
+      "externalRequests": 0
+    }
+  },
+  "pairedRawRuns": [
+    {
+      "kind": "play",
+      "name": "standalone",
+      "viewport": "desktop",
+      "round": 1,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 3786.347,
+      "illustratedMs": 3814.389,
+      "usedSize": 66145076,
+      "totalSize": 107298816,
+      "embedderHeapUsedSize": 1531976,
+      "backingStorageSize": 1023780,
+      "peakBrowserTreeKiB": 894336,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 0,
+      "startupDeferredAttempted": 0,
+      "deferredRequests": 0,
+      "transitions": [
+        {
+          "gameplayMs": 97.664,
+          "artMs": 103.075
+        },
+        {
+          "gameplayMs": 112.711,
+          "artMs": 117.967
+        },
+        {
+          "gameplayMs": 103.983,
+          "artMs": 109.821
+        },
+        {
+          "gameplayMs": 199.141,
+          "artMs": 206.603
+        },
+        {
+          "gameplayMs": 106.985,
+          "artMs": 110.921
+        },
+        {
+          "gameplayMs": 119.046,
+          "artMs": 122.081
+        },
+        {
+          "gameplayMs": 90.084,
+          "artMs": 97.681
+        },
+        {
+          "gameplayMs": 133.301,
+          "artMs": 137.132
+        },
+        {
+          "gameplayMs": 75.65,
+          "artMs": 79.067
+        },
+        {
+          "gameplayMs": 89.755,
+          "artMs": 94.982
+        },
+        {
+          "gameplayMs": 122.997,
+          "artMs": 127.065
+        },
+        {
+          "gameplayMs": 105.522,
+          "artMs": 111.356
+        },
+        {
+          "gameplayMs": 126.301,
+          "artMs": 131.159
+        },
+        {
+          "gameplayMs": 98.454,
+          "artMs": 104.826
+        },
+        {
+          "gameplayMs": 118.584,
+          "artMs": 124.574
+        },
+        {
+          "gameplayMs": 123.508,
+          "artMs": 129.066
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": null
+    },
+    {
+      "kind": "play",
+      "name": "standalone",
+      "viewport": "mobile",
+      "round": 1,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 4855.469,
+      "illustratedMs": 4876.864,
+      "usedSize": 66768588,
+      "totalSize": 136396800,
+      "embedderHeapUsedSize": 1749616,
+      "backingStorageSize": 886293,
+      "peakBrowserTreeKiB": 858888,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 0,
+      "startupDeferredAttempted": 0,
+      "deferredRequests": 0,
+      "transitions": [
+        {
+          "gameplayMs": 85.229,
+          "artMs": 88.425
+        },
+        {
+          "gameplayMs": 103.387,
+          "artMs": 107.775
+        },
+        {
+          "gameplayMs": 100.795,
+          "artMs": 105.132
+        },
+        {
+          "gameplayMs": 88.296,
+          "artMs": 91.692
+        },
+        {
+          "gameplayMs": 90.561,
+          "artMs": 94.285
+        },
+        {
+          "gameplayMs": 89.957,
+          "artMs": 95.172
+        },
+        {
+          "gameplayMs": 85.078,
+          "artMs": 91.86
+        },
+        {
+          "gameplayMs": 104.688,
+          "artMs": 164.696
+        },
+        {
+          "gameplayMs": 147.227,
+          "artMs": 152.178
+        },
+        {
+          "gameplayMs": 79.335,
+          "artMs": 82.784
+        },
+        {
+          "gameplayMs": 107.294,
+          "artMs": 112.561
+        },
+        {
+          "gameplayMs": 76.163,
+          "artMs": 81.076
+        },
+        {
+          "gameplayMs": 114.158,
+          "artMs": 123.849
+        },
+        {
+          "gameplayMs": 77.949,
+          "artMs": 81.494
+        },
+        {
+          "gameplayMs": 82.09,
+          "artMs": 84.263
+        },
+        {
+          "gameplayMs": 103.229,
+          "artMs": 106.096
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": null
+    },
+    {
+      "kind": "play",
+      "name": "standalone",
+      "viewport": "desktop",
+      "round": 2,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 4447.37,
+      "illustratedMs": 4472.141,
+      "usedSize": 66361248,
+      "totalSize": 136134656,
+      "embedderHeapUsedSize": 1508040,
+      "backingStorageSize": 1023862,
+      "peakBrowserTreeKiB": 871984,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 0,
+      "startupDeferredAttempted": 0,
+      "deferredRequests": 0,
+      "transitions": [
+        {
+          "gameplayMs": 94.715,
+          "artMs": 101.859
+        },
+        {
+          "gameplayMs": 202.934,
+          "artMs": 208.483
+        },
+        {
+          "gameplayMs": 99.379,
+          "artMs": 102.07
+        },
+        {
+          "gameplayMs": 80.676,
+          "artMs": 83.77
+        },
+        {
+          "gameplayMs": 138.681,
+          "artMs": 143.936
+        },
+        {
+          "gameplayMs": 99.77,
+          "artMs": 102.237
+        },
+        {
+          "gameplayMs": 92.46,
+          "artMs": 95.116
+        },
+        {
+          "gameplayMs": 88.704,
+          "artMs": 92.85
+        },
+        {
+          "gameplayMs": 99.388,
+          "artMs": 102.312
+        },
+        {
+          "gameplayMs": 93.253,
+          "artMs": 97.575
+        },
+        {
+          "gameplayMs": 114.463,
+          "artMs": 130.91
+        },
+        {
+          "gameplayMs": 84.576,
+          "artMs": 92.639
+        },
+        {
+          "gameplayMs": 105.689,
+          "artMs": 109.212
+        },
+        {
+          "gameplayMs": 93.01,
+          "artMs": 95.163
+        },
+        {
+          "gameplayMs": 105.679,
+          "artMs": 110.462
+        },
+        {
+          "gameplayMs": 130.418,
+          "artMs": 133.343
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": null
+    },
+    {
+      "kind": "play",
+      "name": "standalone",
+      "viewport": "mobile",
+      "round": 2,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 3389.688,
+      "illustratedMs": 3429.093,
+      "usedSize": 68631700,
+      "totalSize": 108044288,
+      "embedderHeapUsedSize": 2207576,
+      "backingStorageSize": 894341,
+      "peakBrowserTreeKiB": 893096,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 0,
+      "startupDeferredAttempted": 0,
+      "deferredRequests": 0,
+      "transitions": [
+        {
+          "gameplayMs": 77.375,
+          "artMs": 80.664
+        },
+        {
+          "gameplayMs": 91.727,
+          "artMs": 94.958
+        },
+        {
+          "gameplayMs": 93.309,
+          "artMs": 97.368
+        },
+        {
+          "gameplayMs": 130.745,
+          "artMs": 134.167
+        },
+        {
+          "gameplayMs": 82.862,
+          "artMs": 85.649
+        },
+        {
+          "gameplayMs": 113.571,
+          "artMs": 116.071
+        },
+        {
+          "gameplayMs": 86.319,
+          "artMs": 93.667
+        },
+        {
+          "gameplayMs": 112.28,
+          "artMs": 116.181
+        },
+        {
+          "gameplayMs": 68.899,
+          "artMs": 71.912
+        },
+        {
+          "gameplayMs": 92.16,
+          "artMs": 95.128
+        },
+        {
+          "gameplayMs": 110.087,
+          "artMs": 114.898
+        },
+        {
+          "gameplayMs": 106.672,
+          "artMs": 110.17
+        },
+        {
+          "gameplayMs": 93.889,
+          "artMs": 100.005
+        },
+        {
+          "gameplayMs": 85.174,
+          "artMs": 93.039
+        },
+        {
+          "gameplayMs": 113.288,
+          "artMs": 117.793
+        },
+        {
+          "gameplayMs": 108.791,
+          "artMs": 116.289
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": null
+    },
+    {
+      "kind": "play",
+      "name": "standalone",
+      "viewport": "desktop",
+      "round": 3,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 3175.079,
+      "illustratedMs": 3200.319,
+      "usedSize": 66326676,
+      "totalSize": 108871680,
+      "embedderHeapUsedSize": 1509032,
+      "backingStorageSize": 1023780,
+      "peakBrowserTreeKiB": 903000,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 0,
+      "startupDeferredAttempted": 0,
+      "deferredRequests": 0,
+      "transitions": [
+        {
+          "gameplayMs": 72.704,
+          "artMs": 78.85
+        },
+        {
+          "gameplayMs": 93.774,
+          "artMs": 98.763
+        },
+        {
+          "gameplayMs": 112.622,
+          "artMs": 117.129
+        },
+        {
+          "gameplayMs": 118.505,
+          "artMs": 129.396
+        },
+        {
+          "gameplayMs": 79.513,
+          "artMs": 87.548
+        },
+        {
+          "gameplayMs": 115.729,
+          "artMs": 118.163
+        },
+        {
+          "gameplayMs": 152.594,
+          "artMs": 156.42
+        },
+        {
+          "gameplayMs": 82.815,
+          "artMs": 87.552
+        },
+        {
+          "gameplayMs": 93.619,
+          "artMs": 97.141
+        },
+        {
+          "gameplayMs": 114.738,
+          "artMs": 127.439
+        },
+        {
+          "gameplayMs": 104.884,
+          "artMs": 107.56
+        },
+        {
+          "gameplayMs": 83.836,
+          "artMs": 87.033
+        },
+        {
+          "gameplayMs": 111.866,
+          "artMs": 158.628
+        },
+        {
+          "gameplayMs": 66.264,
+          "artMs": 69.351
+        },
+        {
+          "gameplayMs": 109.978,
+          "artMs": 112.74
+        },
+        {
+          "gameplayMs": 112.632,
+          "artMs": 115.655
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": null
+    },
+    {
+      "kind": "play",
+      "name": "standalone",
+      "viewport": "mobile",
+      "round": 3,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 3186.492,
+      "illustratedMs": 3225.608,
+      "usedSize": 68634600,
+      "totalSize": 107782144,
+      "embedderHeapUsedSize": 2206344,
+      "backingStorageSize": 894341,
+      "peakBrowserTreeKiB": 902032,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 0,
+      "startupDeferredAttempted": 0,
+      "deferredRequests": 0,
+      "transitions": [
+        {
+          "gameplayMs": 74.418,
+          "artMs": 76.875
+        },
+        {
+          "gameplayMs": 93.522,
+          "artMs": 96.642
+        },
+        {
+          "gameplayMs": 119.022,
+          "artMs": 125.495
+        },
+        {
+          "gameplayMs": 85.795,
+          "artMs": 91.052
+        },
+        {
+          "gameplayMs": 87.518,
+          "artMs": 89.968
+        },
+        {
+          "gameplayMs": 99.789,
+          "artMs": 104.147
+        },
+        {
+          "gameplayMs": 115.364,
+          "artMs": 140.695
+        },
+        {
+          "gameplayMs": 90.204,
+          "artMs": 93.219
+        },
+        {
+          "gameplayMs": 97.362,
+          "artMs": 100.464
+        },
+        {
+          "gameplayMs": 83.272,
+          "artMs": 86.692
+        },
+        {
+          "gameplayMs": 103.665,
+          "artMs": 106.356
+        },
+        {
+          "gameplayMs": 146.527,
+          "artMs": 149.945
+        },
+        {
+          "gameplayMs": 106.742,
+          "artMs": 110.004
+        },
+        {
+          "gameplayMs": 76.694,
+          "artMs": 79.103
+        },
+        {
+          "gameplayMs": 100.327,
+          "artMs": 127.816
+        },
+        {
+          "gameplayMs": 97.44,
+          "artMs": 100.335
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": null
+    },
+    {
+      "kind": "play",
+      "name": "static",
+      "viewport": "desktop",
+      "round": 1,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 2939.564,
+      "illustratedMs": 2964.083,
+      "usedSize": 66154944,
+      "totalSize": 107823104,
+      "embedderHeapUsedSize": 1488272,
+      "backingStorageSize": 1023837,
+      "peakBrowserTreeKiB": 672252,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 0,
+      "startupDeferredAttempted": 0,
+      "deferredRequests": 0,
+      "transitions": [
+        {
+          "gameplayMs": 101.99,
+          "artMs": 106.236
+        },
+        {
+          "gameplayMs": 138.18,
+          "artMs": 140.516
+        },
+        {
+          "gameplayMs": 85.471,
+          "artMs": 91.403
+        },
+        {
+          "gameplayMs": 126.472,
+          "artMs": 128.974
+        },
+        {
+          "gameplayMs": 93.49,
+          "artMs": 100.99
+        },
+        {
+          "gameplayMs": 110.186,
+          "artMs": 116.925
+        },
+        {
+          "gameplayMs": 106.763,
+          "artMs": 110.538
+        },
+        {
+          "gameplayMs": 88.267,
+          "artMs": 92.0
+        },
+        {
+          "gameplayMs": 150.932,
+          "artMs": 153.612
+        },
+        {
+          "gameplayMs": 84.661,
+          "artMs": 88.037
+        },
+        {
+          "gameplayMs": 108.854,
+          "artMs": 111.44
+        },
+        {
+          "gameplayMs": 95.914,
+          "artMs": 99.318
+        },
+        {
+          "gameplayMs": 116.785,
+          "artMs": 119.434
+        },
+        {
+          "gameplayMs": 119.879,
+          "artMs": 122.94
+        },
+        {
+          "gameplayMs": 95.216,
+          "artMs": 99.45
+        },
+        {
+          "gameplayMs": 95.54,
+          "artMs": 101.568
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": null
+    },
+    {
+      "kind": "play",
+      "name": "static",
+      "viewport": "mobile",
+      "round": 1,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 4013.235,
+      "illustratedMs": 4047.659,
+      "usedSize": 67874100,
+      "totalSize": 135307264,
+      "embedderHeapUsedSize": 2109264,
+      "backingStorageSize": 894397,
+      "peakBrowserTreeKiB": 652896,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 0,
+      "startupDeferredAttempted": 0,
+      "deferredRequests": 0,
+      "transitions": [
+        {
+          "gameplayMs": 89.529,
+          "artMs": 92.567
+        },
+        {
+          "gameplayMs": 112.357,
+          "artMs": 116.756
+        },
+        {
+          "gameplayMs": 121.116,
+          "artMs": 135.786
+        },
+        {
+          "gameplayMs": 144.135,
+          "artMs": 148.994
+        },
+        {
+          "gameplayMs": 83.019,
+          "artMs": 90.91
+        },
+        {
+          "gameplayMs": 93.479,
+          "artMs": 96.721
+        },
+        {
+          "gameplayMs": 122.664,
+          "artMs": 126.188
+        },
+        {
+          "gameplayMs": 97.941,
+          "artMs": 100.729
+        },
+        {
+          "gameplayMs": 83.577,
+          "artMs": 86.793
+        },
+        {
+          "gameplayMs": 75.911,
+          "artMs": 78.588
+        },
+        {
+          "gameplayMs": 126.723,
+          "artMs": 137.26
+        },
+        {
+          "gameplayMs": 94.417,
+          "artMs": 102.905
+        },
+        {
+          "gameplayMs": 104.15,
+          "artMs": 108.007
+        },
+        {
+          "gameplayMs": 118.545,
+          "artMs": 121.738
+        },
+        {
+          "gameplayMs": 77.788,
+          "artMs": 86.305
+        },
+        {
+          "gameplayMs": 113.387,
+          "artMs": 115.948
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": null
+    },
+    {
+      "kind": "play",
+      "name": "static",
+      "viewport": "desktop",
+      "round": 2,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 4295.907,
+      "illustratedMs": 4324.676,
+      "usedSize": 66146024,
+      "totalSize": 135086080,
+      "embedderHeapUsedSize": 1487408,
+      "backingStorageSize": 1023919,
+      "peakBrowserTreeKiB": 671604,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 0,
+      "startupDeferredAttempted": 0,
+      "deferredRequests": 0,
+      "transitions": [
+        {
+          "gameplayMs": 85.068,
+          "artMs": 96.063
+        },
+        {
+          "gameplayMs": 76.78,
+          "artMs": 92.225
+        },
+        {
+          "gameplayMs": 119.581,
+          "artMs": 123.191
+        },
+        {
+          "gameplayMs": 88.894,
+          "artMs": 92.214
+        },
+        {
+          "gameplayMs": 88.696,
+          "artMs": 96.739
+        },
+        {
+          "gameplayMs": 100.19,
+          "artMs": 103.957
+        },
+        {
+          "gameplayMs": 134.524,
+          "artMs": 137.885
+        },
+        {
+          "gameplayMs": 115.332,
+          "artMs": 120.537
+        },
+        {
+          "gameplayMs": 80.068,
+          "artMs": 83.444
+        },
+        {
+          "gameplayMs": 75.02,
+          "artMs": 81.133
+        },
+        {
+          "gameplayMs": 113.133,
+          "artMs": 116.668
+        },
+        {
+          "gameplayMs": 121.339,
+          "artMs": 124.4
+        },
+        {
+          "gameplayMs": 130.98,
+          "artMs": 135.235
+        },
+        {
+          "gameplayMs": 96.044,
+          "artMs": 99.363
+        },
+        {
+          "gameplayMs": 132.133,
+          "artMs": 136.379
+        },
+        {
+          "gameplayMs": 177.611,
+          "artMs": 181.267
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": null
+    },
+    {
+      "kind": "play",
+      "name": "static",
+      "viewport": "mobile",
+      "round": 2,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 2661.716,
+      "illustratedMs": 2722.644,
+      "usedSize": 68637632,
+      "totalSize": 107520000,
+      "embedderHeapUsedSize": 2116584,
+      "backingStorageSize": 894399,
+      "peakBrowserTreeKiB": 652040,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 0,
+      "startupDeferredAttempted": 0,
+      "deferredRequests": 0,
+      "transitions": [
+        {
+          "gameplayMs": 95.118,
+          "artMs": 98.779
+        },
+        {
+          "gameplayMs": 90.141,
+          "artMs": 93.749
+        },
+        {
+          "gameplayMs": 120.019,
+          "artMs": 123.428
+        },
+        {
+          "gameplayMs": 88.566,
+          "artMs": 93.967
+        },
+        {
+          "gameplayMs": 80.625,
+          "artMs": 83.118
+        },
+        {
+          "gameplayMs": 103.512,
+          "artMs": 107.47
+        },
+        {
+          "gameplayMs": 94.096,
+          "artMs": 97.449
+        },
+        {
+          "gameplayMs": 101.916,
+          "artMs": 105.521
+        },
+        {
+          "gameplayMs": 85.843,
+          "artMs": 88.968
+        },
+        {
+          "gameplayMs": 121.608,
+          "artMs": 125.211
+        },
+        {
+          "gameplayMs": 135.707,
+          "artMs": 140.682
+        },
+        {
+          "gameplayMs": 132.413,
+          "artMs": 136.365
+        },
+        {
+          "gameplayMs": 124.219,
+          "artMs": 128.117
+        },
+        {
+          "gameplayMs": 84.624,
+          "artMs": 113.07
+        },
+        {
+          "gameplayMs": 152.245,
+          "artMs": 164.769
+        },
+        {
+          "gameplayMs": 118.933,
+          "artMs": 122.376
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": null
+    },
+    {
+      "kind": "play",
+      "name": "static",
+      "viewport": "desktop",
+      "round": 3,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 2399.153,
+      "illustratedMs": 2422.792,
+      "usedSize": 66146476,
+      "totalSize": 107823104,
+      "embedderHeapUsedSize": 1480344,
+      "backingStorageSize": 1023836,
+      "peakBrowserTreeKiB": 672852,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 0,
+      "startupDeferredAttempted": 0,
+      "deferredRequests": 0,
+      "transitions": [
+        {
+          "gameplayMs": 124.814,
+          "artMs": 140.14
+        },
+        {
+          "gameplayMs": 86.261,
+          "artMs": 90.075
+        },
+        {
+          "gameplayMs": 91.001,
+          "artMs": 94.394
+        },
+        {
+          "gameplayMs": 80.198,
+          "artMs": 82.754
+        },
+        {
+          "gameplayMs": 122.235,
+          "artMs": 125.904
+        },
+        {
+          "gameplayMs": 90.165,
+          "artMs": 97.807
+        },
+        {
+          "gameplayMs": 95.346,
+          "artMs": 99.453
+        },
+        {
+          "gameplayMs": 92.407,
+          "artMs": 95.227
+        },
+        {
+          "gameplayMs": 118.287,
+          "artMs": 121.322
+        },
+        {
+          "gameplayMs": 77.192,
+          "artMs": 82.782
+        },
+        {
+          "gameplayMs": 104.729,
+          "artMs": 107.482
+        },
+        {
+          "gameplayMs": 82.126,
+          "artMs": 85.332
+        },
+        {
+          "gameplayMs": 96.067,
+          "artMs": 103.375
+        },
+        {
+          "gameplayMs": 94.872,
+          "artMs": 98.255
+        },
+        {
+          "gameplayMs": 143.274,
+          "artMs": 147.601
+        },
+        {
+          "gameplayMs": 116.478,
+          "artMs": 120.609
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": null
+    },
+    {
+      "kind": "play",
+      "name": "static",
+      "viewport": "mobile",
+      "round": 3,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 4056.918,
+      "illustratedMs": 4081.369,
+      "usedSize": 68636168,
+      "totalSize": 135045120,
+      "embedderHeapUsedSize": 2064144,
+      "backingStorageSize": 894396,
+      "peakBrowserTreeKiB": 653816,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 0,
+      "startupDeferredAttempted": 0,
+      "deferredRequests": 0,
+      "transitions": [
+        {
+          "gameplayMs": 89.067,
+          "artMs": 92.949
+        },
+        {
+          "gameplayMs": 89.361,
+          "artMs": 91.732
+        },
+        {
+          "gameplayMs": 88.115,
+          "artMs": 92.068
+        },
+        {
+          "gameplayMs": 78.238,
+          "artMs": 81.545
+        },
+        {
+          "gameplayMs": 79.847,
+          "artMs": 83.48
+        },
+        {
+          "gameplayMs": 92.016,
+          "artMs": 134.151
+        },
+        {
+          "gameplayMs": 81.843,
+          "artMs": 85.746
+        },
+        {
+          "gameplayMs": 103.86,
+          "artMs": 107.324
+        },
+        {
+          "gameplayMs": 85.468,
+          "artMs": 88.042
+        },
+        {
+          "gameplayMs": 76.69,
+          "artMs": 79.953
+        },
+        {
+          "gameplayMs": 108.995,
+          "artMs": 111.76
+        },
+        {
+          "gameplayMs": 77.224,
+          "artMs": 80.659
+        },
+        {
+          "gameplayMs": 110.704,
+          "artMs": 113.336
+        },
+        {
+          "gameplayMs": 100.245,
+          "artMs": 105.792
+        },
+        {
+          "gameplayMs": 122.895,
+          "artMs": 126.454
+        },
+        {
+          "gameplayMs": 105.37,
+          "artMs": 107.448
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": null
+    },
+    {
+      "kind": "play",
+      "name": "compact",
+      "viewport": "desktop",
+      "round": 1,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 4591.685,
+      "illustratedMs": 4614.028,
+      "usedSize": 71471752,
+      "totalSize": 141135872,
+      "embedderHeapUsedSize": 2399912,
+      "backingStorageSize": 63318692,
+      "peakBrowserTreeKiB": 874740,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 0,
+      "startupDeferredAttempted": 0,
+      "deferredRequests": 0,
+      "transitions": [
+        {
+          "gameplayMs": 92.685,
+          "artMs": 96.052
+        },
+        {
+          "gameplayMs": 93.138,
+          "artMs": 96.604
+        },
+        {
+          "gameplayMs": 111.717,
+          "artMs": 114.773
+        },
+        {
+          "gameplayMs": 94.499,
+          "artMs": 99.187
+        },
+        {
+          "gameplayMs": 119.077,
+          "artMs": 128.688
+        },
+        {
+          "gameplayMs": 97.047,
+          "artMs": 105.355
+        },
+        {
+          "gameplayMs": 79.625,
+          "artMs": 82.35
+        },
+        {
+          "gameplayMs": 105.559,
+          "artMs": 114.11
+        },
+        {
+          "gameplayMs": 72.829,
+          "artMs": 82.636
+        },
+        {
+          "gameplayMs": 82.989,
+          "artMs": 86.046
+        },
+        {
+          "gameplayMs": 92.611,
+          "artMs": 96.79
+        },
+        {
+          "gameplayMs": 82.121,
+          "artMs": 85.658
+        },
+        {
+          "gameplayMs": 97.154,
+          "artMs": 100.793
+        },
+        {
+          "gameplayMs": 126.392,
+          "artMs": 130.296
+        },
+        {
+          "gameplayMs": 97.268,
+          "artMs": 99.547
+        },
+        {
+          "gameplayMs": 106.533,
+          "artMs": 108.889
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": null
+    },
+    {
+      "kind": "play",
+      "name": "compact",
+      "viewport": "mobile",
+      "round": 1,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 5024.664,
+      "illustratedMs": 5049.858,
+      "usedSize": 72489420,
+      "totalSize": 141963264,
+      "embedderHeapUsedSize": 2270032,
+      "backingStorageSize": 63318696,
+      "peakBrowserTreeKiB": 870108,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 0,
+      "startupDeferredAttempted": 0,
+      "deferredRequests": 0,
+      "transitions": [
+        {
+          "gameplayMs": 77.804,
+          "artMs": 80.574
+        },
+        {
+          "gameplayMs": 73.786,
+          "artMs": 77.057
+        },
+        {
+          "gameplayMs": 98.34,
+          "artMs": 100.676
+        },
+        {
+          "gameplayMs": 78.91,
+          "artMs": 81.718
+        },
+        {
+          "gameplayMs": 290.931,
+          "artMs": 294.269
+        },
+        {
+          "gameplayMs": 96.184,
+          "artMs": 99.045
+        },
+        {
+          "gameplayMs": 88.989,
+          "artMs": 91.328
+        },
+        {
+          "gameplayMs": 115.272,
+          "artMs": 118.383
+        },
+        {
+          "gameplayMs": 82.07,
+          "artMs": 84.196
+        },
+        {
+          "gameplayMs": 86.936,
+          "artMs": 89.936
+        },
+        {
+          "gameplayMs": 116.266,
+          "artMs": 122.581
+        },
+        {
+          "gameplayMs": 84.497,
+          "artMs": 86.719
+        },
+        {
+          "gameplayMs": 107.643,
+          "artMs": 114.78
+        },
+        {
+          "gameplayMs": 88.547,
+          "artMs": 91.334
+        },
+        {
+          "gameplayMs": 118.057,
+          "artMs": 120.909
+        },
+        {
+          "gameplayMs": 117.378,
+          "artMs": 119.802
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": null
+    },
+    {
+      "kind": "play",
+      "name": "compact",
+      "viewport": "desktop",
+      "round": 2,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 4507.721,
+      "illustratedMs": 4534.058,
+      "usedSize": 74048616,
+      "totalSize": 141135872,
+      "embedderHeapUsedSize": 2406080,
+      "backingStorageSize": 63318692,
+      "peakBrowserTreeKiB": 866824,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 0,
+      "startupDeferredAttempted": 0,
+      "deferredRequests": 0,
+      "transitions": [
+        {
+          "gameplayMs": 84.365,
+          "artMs": 94.009
+        },
+        {
+          "gameplayMs": 90.591,
+          "artMs": 93.315
+        },
+        {
+          "gameplayMs": 103.939,
+          "artMs": 106.751
+        },
+        {
+          "gameplayMs": 81.732,
+          "artMs": 121.034
+        },
+        {
+          "gameplayMs": 101.697,
+          "artMs": 104.754
+        },
+        {
+          "gameplayMs": 85.622,
+          "artMs": 88.674
+        },
+        {
+          "gameplayMs": 87.751,
+          "artMs": 91.365
+        },
+        {
+          "gameplayMs": 105.485,
+          "artMs": 109.786
+        },
+        {
+          "gameplayMs": 84.993,
+          "artMs": 87.129
+        },
+        {
+          "gameplayMs": 82.774,
+          "artMs": 85.344
+        },
+        {
+          "gameplayMs": 118.662,
+          "artMs": 123.553
+        },
+        {
+          "gameplayMs": 106.071,
+          "artMs": 109.834
+        },
+        {
+          "gameplayMs": 101.086,
+          "artMs": 111.586
+        },
+        {
+          "gameplayMs": 114.809,
+          "artMs": 117.263
+        },
+        {
+          "gameplayMs": 97.979,
+          "artMs": 136.057
+        },
+        {
+          "gameplayMs": 105.939,
+          "artMs": 166.99
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": null
+    },
+    {
+      "kind": "play",
+      "name": "compact",
+      "viewport": "mobile",
+      "round": 2,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 4516.443,
+      "illustratedMs": 4539.725,
+      "usedSize": 75073784,
+      "totalSize": 142278656,
+      "embedderHeapUsedSize": 2265144,
+      "backingStorageSize": 63318696,
+      "peakBrowserTreeKiB": 869460,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 0,
+      "startupDeferredAttempted": 0,
+      "deferredRequests": 0,
+      "transitions": [
+        {
+          "gameplayMs": 88.559,
+          "artMs": 91.441
+        },
+        {
+          "gameplayMs": 74.325,
+          "artMs": 77.519
+        },
+        {
+          "gameplayMs": 92.372,
+          "artMs": 95.558
+        },
+        {
+          "gameplayMs": 101.391,
+          "artMs": 107.274
+        },
+        {
+          "gameplayMs": 150.618,
+          "artMs": 153.491
+        },
+        {
+          "gameplayMs": 102.68,
+          "artMs": 106.22
+        },
+        {
+          "gameplayMs": 89.488,
+          "artMs": 91.775
+        },
+        {
+          "gameplayMs": 110.008,
+          "artMs": 113.085
+        },
+        {
+          "gameplayMs": 154.963,
+          "artMs": 158.988
+        },
+        {
+          "gameplayMs": 90.157,
+          "artMs": 95.095
+        },
+        {
+          "gameplayMs": 96.791,
+          "artMs": 101.22
+        },
+        {
+          "gameplayMs": 173.488,
+          "artMs": 175.863
+        },
+        {
+          "gameplayMs": 135.92,
+          "artMs": 147.59
+        },
+        {
+          "gameplayMs": 103.252,
+          "artMs": 106.274
+        },
+        {
+          "gameplayMs": 101.507,
+          "artMs": 106.974
+        },
+        {
+          "gameplayMs": 110.415,
+          "artMs": 114.483
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": null
+    },
+    {
+      "kind": "play",
+      "name": "compact",
+      "viewport": "desktop",
+      "round": 3,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 3100.116,
+      "illustratedMs": 3143.225,
+      "usedSize": 70591852,
+      "totalSize": 118329344,
+      "embedderHeapUsedSize": 2407864,
+      "backingStorageSize": 63318692,
+      "peakBrowserTreeKiB": 872460,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 0,
+      "startupDeferredAttempted": 0,
+      "deferredRequests": 0,
+      "transitions": [
+        {
+          "gameplayMs": 104.193,
+          "artMs": 108.762
+        },
+        {
+          "gameplayMs": 99.68,
+          "artMs": 103.072
+        },
+        {
+          "gameplayMs": 95.31,
+          "artMs": 98.109
+        },
+        {
+          "gameplayMs": 94.484,
+          "artMs": 103.8
+        },
+        {
+          "gameplayMs": 100.604,
+          "artMs": 114.12
+        },
+        {
+          "gameplayMs": 80.944,
+          "artMs": 84.487
+        },
+        {
+          "gameplayMs": 107.256,
+          "artMs": 115.755
+        },
+        {
+          "gameplayMs": 89.298,
+          "artMs": 103.581
+        },
+        {
+          "gameplayMs": 106.923,
+          "artMs": 113.519
+        },
+        {
+          "gameplayMs": 93.241,
+          "artMs": 96.483
+        },
+        {
+          "gameplayMs": 95.251,
+          "artMs": 102.456
+        },
+        {
+          "gameplayMs": 83.154,
+          "artMs": 88.931
+        },
+        {
+          "gameplayMs": 139.995,
+          "artMs": 148.322
+        },
+        {
+          "gameplayMs": 88.916,
+          "artMs": 91.386
+        },
+        {
+          "gameplayMs": 223.388,
+          "artMs": 230.623
+        },
+        {
+          "gameplayMs": 103.122,
+          "artMs": 106.88
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": null
+    },
+    {
+      "kind": "play",
+      "name": "compact",
+      "viewport": "mobile",
+      "round": 3,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 3234.992,
+      "illustratedMs": 3256.788,
+      "usedSize": 71489348,
+      "totalSize": 117542912,
+      "embedderHeapUsedSize": 2265240,
+      "backingStorageSize": 63318696,
+      "peakBrowserTreeKiB": 866520,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 0,
+      "startupDeferredAttempted": 0,
+      "deferredRequests": 0,
+      "transitions": [
+        {
+          "gameplayMs": 97.897,
+          "artMs": 100.466
+        },
+        {
+          "gameplayMs": 152.358,
+          "artMs": 154.89
+        },
+        {
+          "gameplayMs": 95.968,
+          "artMs": 114.331
+        },
+        {
+          "gameplayMs": 81.737,
+          "artMs": 84.316
+        },
+        {
+          "gameplayMs": 82.093,
+          "artMs": 84.595
+        },
+        {
+          "gameplayMs": 80.35,
+          "artMs": 83.653
+        },
+        {
+          "gameplayMs": 78.623,
+          "artMs": 93.327
+        },
+        {
+          "gameplayMs": 96.29,
+          "artMs": 99.122
+        },
+        {
+          "gameplayMs": 83.97,
+          "artMs": 87.814
+        },
+        {
+          "gameplayMs": 74.166,
+          "artMs": 77.205
+        },
+        {
+          "gameplayMs": 120.95,
+          "artMs": 125.929
+        },
+        {
+          "gameplayMs": 83.191,
+          "artMs": 87.058
+        },
+        {
+          "gameplayMs": 106.056,
+          "artMs": 109.486
+        },
+        {
+          "gameplayMs": 80.746,
+          "artMs": 84.592
+        },
+        {
+          "gameplayMs": 86.692,
+          "artMs": 89.362
+        },
+        {
+          "gameplayMs": 95.983,
+          "artMs": 98.987
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": null
+    },
+    {
+      "kind": "play",
+      "name": "matched-folder",
+      "viewport": "desktop",
+      "round": 1,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 446.254,
+      "illustratedMs": 501.781,
+      "usedSize": 4783280,
+      "totalSize": 16105472,
+      "embedderHeapUsedSize": 1469720,
+      "backingStorageSize": 912771,
+      "peakBrowserTreeKiB": 519648,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 3,
+      "startupDeferredAttempted": 3,
+      "deferredRequests": 62,
+      "transitions": [
+        {
+          "gameplayMs": 302.605,
+          "artMs": 374.488
+        },
+        {
+          "gameplayMs": 125.642,
+          "artMs": 140.016
+        },
+        {
+          "gameplayMs": 211.773,
+          "artMs": 266.402
+        },
+        {
+          "gameplayMs": 146.85,
+          "artMs": 196.241
+        },
+        {
+          "gameplayMs": 224.274,
+          "artMs": 396.922
+        },
+        {
+          "gameplayMs": 207.635,
+          "artMs": 216.365
+        },
+        {
+          "gameplayMs": 168.793,
+          "artMs": 204.367
+        },
+        {
+          "gameplayMs": 178.204,
+          "artMs": 205.545
+        },
+        {
+          "gameplayMs": 182.353,
+          "artMs": 217.808
+        },
+        {
+          "gameplayMs": 150.868,
+          "artMs": 206.961
+        },
+        {
+          "gameplayMs": 167.881,
+          "artMs": 204.636
+        },
+        {
+          "gameplayMs": 160.764,
+          "artMs": 190.801
+        },
+        {
+          "gameplayMs": 185.631,
+          "artMs": 243.059
+        },
+        {
+          "gameplayMs": 171.9,
+          "artMs": 210.424
+        },
+        {
+          "gameplayMs": 232.679,
+          "artMs": 266.04
+        },
+        {
+          "gameplayMs": 222.553,
+          "artMs": 255.148
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": {
+        "attempted": 59,
+        "verified": 58,
+        "failed": 0,
+        "canceled": 1,
+        "evicted": 50,
+        "hits": 11,
+        "prefetches": 6,
+        "payloadBytes": 10216345,
+        "maximumActive": 2,
+        "maximumCached": 8,
+        "maximumDecodedEstimate": 12539904
+      }
+    },
+    {
+      "kind": "play",
+      "name": "matched-folder",
+      "viewport": "mobile",
+      "round": 1,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 557.253,
+      "illustratedMs": 680.765,
+      "usedSize": 6696672,
+      "totalSize": 19226624,
+      "embedderHeapUsedSize": 1508440,
+      "backingStorageSize": 1561489,
+      "peakBrowserTreeKiB": 493756,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 4,
+      "startupDeferredAttempted": 4,
+      "deferredRequests": 61,
+      "transitions": [
+        {
+          "gameplayMs": 120.666,
+          "artMs": 125.588
+        },
+        {
+          "gameplayMs": 135.031,
+          "artMs": 144.371
+        },
+        {
+          "gameplayMs": 318.205,
+          "artMs": 348.104
+        },
+        {
+          "gameplayMs": 144.217,
+          "artMs": 162.602
+        },
+        {
+          "gameplayMs": 141.914,
+          "artMs": 178.71
+        },
+        {
+          "gameplayMs": 162.039,
+          "artMs": 182.912
+        },
+        {
+          "gameplayMs": 145.63,
+          "artMs": 167.405
+        },
+        {
+          "gameplayMs": 209.766,
+          "artMs": 251.366
+        },
+        {
+          "gameplayMs": 131.462,
+          "artMs": 164.783
+        },
+        {
+          "gameplayMs": 124.843,
+          "artMs": 170.072
+        },
+        {
+          "gameplayMs": 171.375,
+          "artMs": 203.23
+        },
+        {
+          "gameplayMs": 161.722,
+          "artMs": 194.499
+        },
+        {
+          "gameplayMs": 281.446,
+          "artMs": 317.797
+        },
+        {
+          "gameplayMs": 178.988,
+          "artMs": 183.81
+        },
+        {
+          "gameplayMs": 158.455,
+          "artMs": 186.401
+        },
+        {
+          "gameplayMs": 187.265,
+          "artMs": 209.39
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": {
+        "attempted": 58,
+        "verified": 58,
+        "failed": 0,
+        "canceled": 0,
+        "evicted": 50,
+        "hits": 10,
+        "prefetches": 4,
+        "payloadBytes": 10216345,
+        "maximumActive": 2,
+        "maximumCached": 8,
+        "maximumDecodedEstimate": 12539904
+      }
+    },
+    {
+      "kind": "play",
+      "name": "matched-folder",
+      "viewport": "desktop",
+      "round": 2,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 567.403,
+      "illustratedMs": 603.507,
+      "usedSize": 4788584,
+      "totalSize": 16105472,
+      "embedderHeapUsedSize": 1461616,
+      "backingStorageSize": 912771,
+      "peakBrowserTreeKiB": 532440,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 3,
+      "startupDeferredAttempted": 3,
+      "deferredRequests": 61,
+      "transitions": [
+        {
+          "gameplayMs": 140.623,
+          "artMs": 143.154
+        },
+        {
+          "gameplayMs": 114.992,
+          "artMs": 120.703
+        },
+        {
+          "gameplayMs": 174.365,
+          "artMs": 217.29
+        },
+        {
+          "gameplayMs": 172.991,
+          "artMs": 213.59
+        },
+        {
+          "gameplayMs": 155.439,
+          "artMs": 196.708
+        },
+        {
+          "gameplayMs": 149.233,
+          "artMs": 178.06
+        },
+        {
+          "gameplayMs": 152.497,
+          "artMs": 180.017
+        },
+        {
+          "gameplayMs": 181.614,
+          "artMs": 240.825
+        },
+        {
+          "gameplayMs": 143.757,
+          "artMs": 177.715
+        },
+        {
+          "gameplayMs": 154.794,
+          "artMs": 187.563
+        },
+        {
+          "gameplayMs": 177.598,
+          "artMs": 210.703
+        },
+        {
+          "gameplayMs": 272.114,
+          "artMs": 311.138
+        },
+        {
+          "gameplayMs": 181.003,
+          "artMs": 224.469
+        },
+        {
+          "gameplayMs": 154.621,
+          "artMs": 198.798
+        },
+        {
+          "gameplayMs": 168.381,
+          "artMs": 195.188
+        },
+        {
+          "gameplayMs": 205.656,
+          "artMs": 237.451
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": {
+        "attempted": 58,
+        "verified": 58,
+        "failed": 0,
+        "canceled": 0,
+        "evicted": 50,
+        "hits": 8,
+        "prefetches": 2,
+        "payloadBytes": 10216345,
+        "maximumActive": 2,
+        "maximumCached": 8,
+        "maximumDecodedEstimate": 10293504
+      }
+    },
+    {
+      "kind": "play",
+      "name": "matched-folder",
+      "viewport": "mobile",
+      "round": 2,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 386.858,
+      "illustratedMs": 437.052,
+      "usedSize": 4812140,
+      "totalSize": 17416192,
+      "embedderHeapUsedSize": 1483104,
+      "backingStorageSize": 912757,
+      "peakBrowserTreeKiB": 521392,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 3,
+      "startupDeferredAttempted": 3,
+      "deferredRequests": 61,
+      "transitions": [
+        {
+          "gameplayMs": 132.704,
+          "artMs": 141.183
+        },
+        {
+          "gameplayMs": 174.515,
+          "artMs": 190.295
+        },
+        {
+          "gameplayMs": 200.951,
+          "artMs": 237.826
+        },
+        {
+          "gameplayMs": 143.273,
+          "artMs": 180.353
+        },
+        {
+          "gameplayMs": 141.597,
+          "artMs": 173.166
+        },
+        {
+          "gameplayMs": 171.651,
+          "artMs": 196.026
+        },
+        {
+          "gameplayMs": 155.951,
+          "artMs": 180.71
+        },
+        {
+          "gameplayMs": 173.528,
+          "artMs": 209.79
+        },
+        {
+          "gameplayMs": 117.067,
+          "artMs": 146.136
+        },
+        {
+          "gameplayMs": 197.084,
+          "artMs": 230.79
+        },
+        {
+          "gameplayMs": 199.964,
+          "artMs": 245.103
+        },
+        {
+          "gameplayMs": 150.656,
+          "artMs": 196.048
+        },
+        {
+          "gameplayMs": 243.022,
+          "artMs": 281.959
+        },
+        {
+          "gameplayMs": 163.804,
+          "artMs": 200.558
+        },
+        {
+          "gameplayMs": 180.487,
+          "artMs": 213.731
+        },
+        {
+          "gameplayMs": 197.645,
+          "artMs": 239.013
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": {
+        "attempted": 58,
+        "verified": 58,
+        "failed": 0,
+        "canceled": 0,
+        "evicted": 50,
+        "hits": 8,
+        "prefetches": 2,
+        "payloadBytes": 10216345,
+        "maximumActive": 2,
+        "maximumCached": 8,
+        "maximumDecodedEstimate": 12539904
+      }
+    },
+    {
+      "kind": "play",
+      "name": "matched-folder",
+      "viewport": "desktop",
+      "round": 3,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 436.674,
+      "illustratedMs": 475.341,
+      "usedSize": 4841240,
+      "totalSize": 15626240,
+      "embedderHeapUsedSize": 1495192,
+      "backingStorageSize": 912771,
+      "peakBrowserTreeKiB": 515092,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 3,
+      "startupDeferredAttempted": 3,
+      "deferredRequests": 61,
+      "transitions": [
+        {
+          "gameplayMs": 130.729,
+          "artMs": 139.247
+        },
+        {
+          "gameplayMs": 148.606,
+          "artMs": 160.469
+        },
+        {
+          "gameplayMs": 220.672,
+          "artMs": 274.59
+        },
+        {
+          "gameplayMs": 154.425,
+          "artMs": 193.545
+        },
+        {
+          "gameplayMs": 137.987,
+          "artMs": 177.08
+        },
+        {
+          "gameplayMs": 162.717,
+          "artMs": 200.232
+        },
+        {
+          "gameplayMs": 164.137,
+          "artMs": 190.002
+        },
+        {
+          "gameplayMs": 223.068,
+          "artMs": 260.988
+        },
+        {
+          "gameplayMs": 212.529,
+          "artMs": 229.768
+        },
+        {
+          "gameplayMs": 157.212,
+          "artMs": 212.022
+        },
+        {
+          "gameplayMs": 182.303,
+          "artMs": 213.476
+        },
+        {
+          "gameplayMs": 167.72,
+          "artMs": 192.911
+        },
+        {
+          "gameplayMs": 210.277,
+          "artMs": 255.598
+        },
+        {
+          "gameplayMs": 165.914,
+          "artMs": 208.649
+        },
+        {
+          "gameplayMs": 167.701,
+          "artMs": 193.073
+        },
+        {
+          "gameplayMs": 168.077,
+          "artMs": 206.811
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": {
+        "attempted": 58,
+        "verified": 58,
+        "failed": 0,
+        "canceled": 0,
+        "evicted": 50,
+        "hits": 9,
+        "prefetches": 3,
+        "payloadBytes": 10216345,
+        "maximumActive": 2,
+        "maximumCached": 8,
+        "maximumDecodedEstimate": 12539904
+      }
+    },
+    {
+      "kind": "play",
+      "name": "matched-folder",
+      "viewport": "mobile",
+      "round": 3,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 401.51,
+      "illustratedMs": 468.978,
+      "usedSize": 4806268,
+      "totalSize": 15843328,
+      "embedderHeapUsedSize": 1463728,
+      "backingStorageSize": 912757,
+      "peakBrowserTreeKiB": 487628,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 3,
+      "startupDeferredAttempted": 3,
+      "deferredRequests": 62,
+      "transitions": [
+        {
+          "gameplayMs": 125.783,
+          "artMs": 128.931
+        },
+        {
+          "gameplayMs": 129.861,
+          "artMs": 137.917
+        },
+        {
+          "gameplayMs": 201.553,
+          "artMs": 251.475
+        },
+        {
+          "gameplayMs": 172.626,
+          "artMs": 208.818
+        },
+        {
+          "gameplayMs": 147.943,
+          "artMs": 180.383
+        },
+        {
+          "gameplayMs": 162.303,
+          "artMs": 229.998
+        },
+        {
+          "gameplayMs": 154.03,
+          "artMs": 187.454
+        },
+        {
+          "gameplayMs": 171.093,
+          "artMs": 207.819
+        },
+        {
+          "gameplayMs": 144.04,
+          "artMs": 185.622
+        },
+        {
+          "gameplayMs": 182.717,
+          "artMs": 196.94
+        },
+        {
+          "gameplayMs": 186.102,
+          "artMs": 231.999
+        },
+        {
+          "gameplayMs": 162.165,
+          "artMs": 187.842
+        },
+        {
+          "gameplayMs": 235.967,
+          "artMs": 277.177
+        },
+        {
+          "gameplayMs": 211.159,
+          "artMs": 221.21
+        },
+        {
+          "gameplayMs": 142.023,
+          "artMs": 193.177
+        },
+        {
+          "gameplayMs": 236.248,
+          "artMs": 268.932
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": {
+        "attempted": 58,
+        "verified": 58,
+        "failed": 0,
+        "canceled": 0,
+        "evicted": 50,
+        "hits": 9,
+        "prefetches": 3,
+        "payloadBytes": 10216345,
+        "maximumActive": 2,
+        "maximumCached": 8,
+        "maximumDecodedEstimate": 12539904
+      }
+    },
+    {
+      "kind": "play",
+      "name": "matched-http",
+      "viewport": "desktop",
+      "round": 1,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 466.453,
+      "illustratedMs": 490.558,
+      "usedSize": 6316392,
+      "totalSize": 11649024,
+      "embedderHeapUsedSize": 2836264,
+      "backingStorageSize": 1471831,
+      "peakBrowserTreeKiB": 461144,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 3,
+      "startupDeferredAttempted": 3,
+      "deferredRequests": 61,
+      "transitions": [
+        {
+          "gameplayMs": 90.623,
+          "artMs": 94.366
+        },
+        {
+          "gameplayMs": 108.542,
+          "artMs": 111.601
+        },
+        {
+          "gameplayMs": 103.007,
+          "artMs": 108.78
+        },
+        {
+          "gameplayMs": 103.474,
+          "artMs": 105.948
+        },
+        {
+          "gameplayMs": 107.106,
+          "artMs": 118.6
+        },
+        {
+          "gameplayMs": 108.293,
+          "artMs": 113.07
+        },
+        {
+          "gameplayMs": 113.328,
+          "artMs": 116.248
+        },
+        {
+          "gameplayMs": 118.91,
+          "artMs": 131.953
+        },
+        {
+          "gameplayMs": 108.511,
+          "artMs": 112.013
+        },
+        {
+          "gameplayMs": 134.926,
+          "artMs": 144.729
+        },
+        {
+          "gameplayMs": 114.012,
+          "artMs": 135.448
+        },
+        {
+          "gameplayMs": 131.364,
+          "artMs": 140.553
+        },
+        {
+          "gameplayMs": 151.935,
+          "artMs": 156.364
+        },
+        {
+          "gameplayMs": 139.498,
+          "artMs": 294.496
+        },
+        {
+          "gameplayMs": 131.965,
+          "artMs": 139.37
+        },
+        {
+          "gameplayMs": 136.393,
+          "artMs": 161.213
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": {
+        "attempted": 58,
+        "verified": 58,
+        "failed": 0,
+        "canceled": 0,
+        "evicted": 50,
+        "hits": 9,
+        "prefetches": 3,
+        "payloadBytes": 10216345,
+        "maximumActive": 2,
+        "maximumCached": 8,
+        "maximumDecodedEstimate": 10293504
+      }
+    },
+    {
+      "kind": "play",
+      "name": "matched-http",
+      "viewport": "mobile",
+      "round": 1,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 373.199,
+      "illustratedMs": 395.015,
+      "usedSize": 6987328,
+      "totalSize": 10862592,
+      "embedderHeapUsedSize": 2846816,
+      "backingStorageSize": 1471834,
+      "peakBrowserTreeKiB": 439036,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 3,
+      "startupDeferredAttempted": 3,
+      "deferredRequests": 61,
+      "transitions": [
+        {
+          "gameplayMs": 84.998,
+          "artMs": 87.165
+        },
+        {
+          "gameplayMs": 98.64,
+          "artMs": 101.702
+        },
+        {
+          "gameplayMs": 79.621,
+          "artMs": 91.733
+        },
+        {
+          "gameplayMs": 110.555,
+          "artMs": 143.45
+        },
+        {
+          "gameplayMs": 96.439,
+          "artMs": 105.075
+        },
+        {
+          "gameplayMs": 99.777,
+          "artMs": 104.745
+        },
+        {
+          "gameplayMs": 111.919,
+          "artMs": 121.909
+        },
+        {
+          "gameplayMs": 166.226,
+          "artMs": 168.98
+        },
+        {
+          "gameplayMs": 113.671,
+          "artMs": 119.342
+        },
+        {
+          "gameplayMs": 95.746,
+          "artMs": 126.846
+        },
+        {
+          "gameplayMs": 108.235,
+          "artMs": 117.643
+        },
+        {
+          "gameplayMs": 125.65,
+          "artMs": 129.886
+        },
+        {
+          "gameplayMs": 105.497,
+          "artMs": 113.121
+        },
+        {
+          "gameplayMs": 120.006,
+          "artMs": 127.723
+        },
+        {
+          "gameplayMs": 134.989,
+          "artMs": 140.283
+        },
+        {
+          "gameplayMs": 123.975,
+          "artMs": 142.164
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": {
+        "attempted": 58,
+        "verified": 58,
+        "failed": 0,
+        "canceled": 0,
+        "evicted": 50,
+        "hits": 8,
+        "prefetches": 2,
+        "payloadBytes": 10216345,
+        "maximumActive": 2,
+        "maximumCached": 8,
+        "maximumDecodedEstimate": 10293504
+      }
+    },
+    {
+      "kind": "play",
+      "name": "matched-http",
+      "viewport": "desktop",
+      "round": 2,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 386.248,
+      "illustratedMs": 411.506,
+      "usedSize": 7117440,
+      "totalSize": 11386880,
+      "embedderHeapUsedSize": 2847792,
+      "backingStorageSize": 1471831,
+      "peakBrowserTreeKiB": 465408,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 3,
+      "startupDeferredAttempted": 3,
+      "deferredRequests": 61,
+      "transitions": [
+        {
+          "gameplayMs": 107.466,
+          "artMs": 111.269
+        },
+        {
+          "gameplayMs": 95.025,
+          "artMs": 105.354
+        },
+        {
+          "gameplayMs": 85.359,
+          "artMs": 88.163
+        },
+        {
+          "gameplayMs": 216.733,
+          "artMs": 238.583
+        },
+        {
+          "gameplayMs": 110.547,
+          "artMs": 117.044
+        },
+        {
+          "gameplayMs": 115.995,
+          "artMs": 126.227
+        },
+        {
+          "gameplayMs": 114.886,
+          "artMs": 121.796
+        },
+        {
+          "gameplayMs": 92.085,
+          "artMs": 110.358
+        },
+        {
+          "gameplayMs": 88.852,
+          "artMs": 103.454
+        },
+        {
+          "gameplayMs": 130.482,
+          "artMs": 134.625
+        },
+        {
+          "gameplayMs": 102.181,
+          "artMs": 116.58
+        },
+        {
+          "gameplayMs": 165.949,
+          "artMs": 183.491
+        },
+        {
+          "gameplayMs": 123.927,
+          "artMs": 128.807
+        },
+        {
+          "gameplayMs": 117.582,
+          "artMs": 123.887
+        },
+        {
+          "gameplayMs": 133.075,
+          "artMs": 140.431
+        },
+        {
+          "gameplayMs": 114.976,
+          "artMs": 119.007
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": {
+        "attempted": 58,
+        "verified": 58,
+        "failed": 0,
+        "canceled": 0,
+        "evicted": 50,
+        "hits": 8,
+        "prefetches": 2,
+        "payloadBytes": 10216345,
+        "maximumActive": 2,
+        "maximumCached": 8,
+        "maximumDecodedEstimate": 10293504
+      }
+    },
+    {
+      "kind": "play",
+      "name": "matched-http",
+      "viewport": "mobile",
+      "round": 2,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 439.922,
+      "illustratedMs": 471.84,
+      "usedSize": 6947196,
+      "totalSize": 10862592,
+      "embedderHeapUsedSize": 2840952,
+      "backingStorageSize": 1471833,
+      "peakBrowserTreeKiB": 433740,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 3,
+      "startupDeferredAttempted": 3,
+      "deferredRequests": 61,
+      "transitions": [
+        {
+          "gameplayMs": 209.322,
+          "artMs": 215.342
+        },
+        {
+          "gameplayMs": 98.023,
+          "artMs": 101.331
+        },
+        {
+          "gameplayMs": 94.493,
+          "artMs": 98.325
+        },
+        {
+          "gameplayMs": 98.436,
+          "artMs": 103.815
+        },
+        {
+          "gameplayMs": 137.704,
+          "artMs": 149.781
+        },
+        {
+          "gameplayMs": 94.438,
+          "artMs": 99.098
+        },
+        {
+          "gameplayMs": 114.38,
+          "artMs": 131.13
+        },
+        {
+          "gameplayMs": 157.266,
+          "artMs": 170.263
+        },
+        {
+          "gameplayMs": 103.543,
+          "artMs": 118.947
+        },
+        {
+          "gameplayMs": 102.216,
+          "artMs": 106.111
+        },
+        {
+          "gameplayMs": 131.92,
+          "artMs": 149.806
+        },
+        {
+          "gameplayMs": 163.925,
+          "artMs": 192.855
+        },
+        {
+          "gameplayMs": 114.762,
+          "artMs": 119.176
+        },
+        {
+          "gameplayMs": 124.837,
+          "artMs": 131.919
+        },
+        {
+          "gameplayMs": 135.844,
+          "artMs": 142.425
+        },
+        {
+          "gameplayMs": 112.447,
+          "artMs": 118.927
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": {
+        "attempted": 58,
+        "verified": 58,
+        "failed": 0,
+        "canceled": 0,
+        "evicted": 50,
+        "hits": 8,
+        "prefetches": 2,
+        "payloadBytes": 10216345,
+        "maximumActive": 2,
+        "maximumCached": 8,
+        "maximumDecodedEstimate": 10293504
+      }
+    },
+    {
+      "kind": "play",
+      "name": "matched-http",
+      "viewport": "desktop",
+      "round": 3,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 479.309,
+      "illustratedMs": 505.188,
+      "usedSize": 6470652,
+      "totalSize": 10600448,
+      "embedderHeapUsedSize": 2972456,
+      "backingStorageSize": 1471831,
+      "peakBrowserTreeKiB": 459628,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 3,
+      "startupDeferredAttempted": 3,
+      "deferredRequests": 61,
+      "transitions": [
+        {
+          "gameplayMs": 105.727,
+          "artMs": 110.417
+        },
+        {
+          "gameplayMs": 81.077,
+          "artMs": 87.644
+        },
+        {
+          "gameplayMs": 90.546,
+          "artMs": 103.005
+        },
+        {
+          "gameplayMs": 102.414,
+          "artMs": 111.25
+        },
+        {
+          "gameplayMs": 142.311,
+          "artMs": 150.961
+        },
+        {
+          "gameplayMs": 131.171,
+          "artMs": 136.825
+        },
+        {
+          "gameplayMs": 171.319,
+          "artMs": 199.396
+        },
+        {
+          "gameplayMs": 120.518,
+          "artMs": 124.895
+        },
+        {
+          "gameplayMs": 109.058,
+          "artMs": 114.885
+        },
+        {
+          "gameplayMs": 107.408,
+          "artMs": 114.826
+        },
+        {
+          "gameplayMs": 103.121,
+          "artMs": 105.788
+        },
+        {
+          "gameplayMs": 101.007,
+          "artMs": 124.024
+        },
+        {
+          "gameplayMs": 193.447,
+          "artMs": 201.525
+        },
+        {
+          "gameplayMs": 126.774,
+          "artMs": 137.194
+        },
+        {
+          "gameplayMs": 125.762,
+          "artMs": 138.516
+        },
+        {
+          "gameplayMs": 122.76,
+          "artMs": 127.739
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": {
+        "attempted": 58,
+        "verified": 58,
+        "failed": 0,
+        "canceled": 0,
+        "evicted": 50,
+        "hits": 8,
+        "prefetches": 2,
+        "payloadBytes": 10216345,
+        "maximumActive": 2,
+        "maximumCached": 8,
+        "maximumDecodedEstimate": 12539904
+      }
+    },
+    {
+      "kind": "play",
+      "name": "matched-http",
+      "viewport": "mobile",
+      "round": 3,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 478.831,
+      "illustratedMs": 507.513,
+      "usedSize": 6560416,
+      "totalSize": 10338304,
+      "embedderHeapUsedSize": 2975176,
+      "backingStorageSize": 1471835,
+      "peakBrowserTreeKiB": 435380,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 3,
+      "startupDeferredAttempted": 3,
+      "deferredRequests": 61,
+      "transitions": [
+        {
+          "gameplayMs": 87.4,
+          "artMs": 89.315
+        },
+        {
+          "gameplayMs": 84.802,
+          "artMs": 90.093
+        },
+        {
+          "gameplayMs": 81.37,
+          "artMs": 92.046
+        },
+        {
+          "gameplayMs": 87.313,
+          "artMs": 93.986
+        },
+        {
+          "gameplayMs": 78.247,
+          "artMs": 82.657
+        },
+        {
+          "gameplayMs": 100.801,
+          "artMs": 123.982
+        },
+        {
+          "gameplayMs": 152.672,
+          "artMs": 168.952
+        },
+        {
+          "gameplayMs": 102.301,
+          "artMs": 128.413
+        },
+        {
+          "gameplayMs": 91.482,
+          "artMs": 104.517
+        },
+        {
+          "gameplayMs": 92.006,
+          "artMs": 110.193
+        },
+        {
+          "gameplayMs": 114.447,
+          "artMs": 126.638
+        },
+        {
+          "gameplayMs": 124.151,
+          "artMs": 127.393
+        },
+        {
+          "gameplayMs": 107.355,
+          "artMs": 114.946
+        },
+        {
+          "gameplayMs": 149.125,
+          "artMs": 152.615
+        },
+        {
+          "gameplayMs": 148.244,
+          "artMs": 161.139
+        },
+        {
+          "gameplayMs": 162.669,
+          "artMs": 184.11
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": {
+        "attempted": 58,
+        "verified": 58,
+        "failed": 0,
+        "canceled": 0,
+        "evicted": 50,
+        "hits": 8,
+        "prefetches": 2,
+        "payloadBytes": 10216345,
+        "maximumActive": 2,
+        "maximumCached": 8,
+        "maximumDecodedEstimate": 12539904
+      }
+    },
+    {
+      "kind": "play",
+      "name": "large-folder",
+      "viewport": "desktop",
+      "round": 1,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 1220.672,
+      "illustratedMs": 1250.813,
+      "usedSize": 13548432,
+      "totalSize": 51556352,
+      "embedderHeapUsedSize": 2420088,
+      "backingStorageSize": 757540,
+      "peakBrowserTreeKiB": 546992,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 3,
+      "startupDeferredAttempted": 3,
+      "deferredRequests": 62,
+      "transitions": [
+        {
+          "gameplayMs": 136.343,
+          "artMs": 141.653
+        },
+        {
+          "gameplayMs": 142.706,
+          "artMs": 150.916
+        },
+        {
+          "gameplayMs": 175.452,
+          "artMs": 239.685
+        },
+        {
+          "gameplayMs": 150.5,
+          "artMs": 196.76
+        },
+        {
+          "gameplayMs": 127.379,
+          "artMs": 170.594
+        },
+        {
+          "gameplayMs": 182.319,
+          "artMs": 230.856
+        },
+        {
+          "gameplayMs": 205.921,
+          "artMs": 249.877
+        },
+        {
+          "gameplayMs": 218.345,
+          "artMs": 256.468
+        },
+        {
+          "gameplayMs": 133.041,
+          "artMs": 195.727
+        },
+        {
+          "gameplayMs": 173.943,
+          "artMs": 228.426
+        },
+        {
+          "gameplayMs": 201.691,
+          "artMs": 252.781
+        },
+        {
+          "gameplayMs": 156.802,
+          "artMs": 205.526
+        },
+        {
+          "gameplayMs": 260.128,
+          "artMs": 309.282
+        },
+        {
+          "gameplayMs": 236.983,
+          "artMs": 294.896
+        },
+        {
+          "gameplayMs": 195.889,
+          "artMs": 228.681
+        },
+        {
+          "gameplayMs": 208.686,
+          "artMs": 251.993
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": {
+        "attempted": 59,
+        "verified": 58,
+        "failed": 0,
+        "canceled": 1,
+        "evicted": 50,
+        "hits": 8,
+        "prefetches": 3,
+        "payloadBytes": 10216345,
+        "maximumActive": 2,
+        "maximumCached": 8,
+        "maximumDecodedEstimate": 12539904
+      }
+    },
+    {
+      "kind": "play",
+      "name": "large-folder",
+      "viewport": "mobile",
+      "round": 1,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 1138.874,
+      "illustratedMs": 1179.059,
+      "usedSize": 25733852,
+      "totalSize": 57032704,
+      "embedderHeapUsedSize": 3014312,
+      "backingStorageSize": 1623365,
+      "peakBrowserTreeKiB": 542216,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 3,
+      "startupDeferredAttempted": 3,
+      "deferredRequests": 61,
+      "transitions": [
+        {
+          "gameplayMs": 122.598,
+          "artMs": 128.14
+        },
+        {
+          "gameplayMs": 129.667,
+          "artMs": 132.794
+        },
+        {
+          "gameplayMs": 225.194,
+          "artMs": 267.921
+        },
+        {
+          "gameplayMs": 115.74,
+          "artMs": 147.848
+        },
+        {
+          "gameplayMs": 159.524,
+          "artMs": 195.799
+        },
+        {
+          "gameplayMs": 231.378,
+          "artMs": 262.153
+        },
+        {
+          "gameplayMs": 153.881,
+          "artMs": 179.413
+        },
+        {
+          "gameplayMs": 187.171,
+          "artMs": 259.965
+        },
+        {
+          "gameplayMs": 137.429,
+          "artMs": 172.037
+        },
+        {
+          "gameplayMs": 184.038,
+          "artMs": 212.886
+        },
+        {
+          "gameplayMs": 170.576,
+          "artMs": 199.792
+        },
+        {
+          "gameplayMs": 155.151,
+          "artMs": 173.864
+        },
+        {
+          "gameplayMs": 188.837,
+          "artMs": 233.273
+        },
+        {
+          "gameplayMs": 133.692,
+          "artMs": 155.425
+        },
+        {
+          "gameplayMs": 187.08,
+          "artMs": 234.503
+        },
+        {
+          "gameplayMs": 195.962,
+          "artMs": 240.577
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": {
+        "attempted": 58,
+        "verified": 58,
+        "failed": 0,
+        "canceled": 0,
+        "evicted": 50,
+        "hits": 8,
+        "prefetches": 2,
+        "payloadBytes": 10216345,
+        "maximumActive": 2,
+        "maximumCached": 8,
+        "maximumDecodedEstimate": 12539904
+      }
+    },
+    {
+      "kind": "play",
+      "name": "large-folder",
+      "viewport": "desktop",
+      "round": 2,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 1094.608,
+      "illustratedMs": 1124.195,
+      "usedSize": 10116776,
+      "totalSize": 49967104,
+      "embedderHeapUsedSize": 2306640,
+      "backingStorageSize": 757554,
+      "peakBrowserTreeKiB": 549820,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 3,
+      "startupDeferredAttempted": 3,
+      "deferredRequests": 62,
+      "transitions": [
+        {
+          "gameplayMs": 156.29,
+          "artMs": 161.674
+        },
+        {
+          "gameplayMs": 120.942,
+          "artMs": 124.987
+        },
+        {
+          "gameplayMs": 185.327,
+          "artMs": 209.578
+        },
+        {
+          "gameplayMs": 124.655,
+          "artMs": 165.514
+        },
+        {
+          "gameplayMs": 114.695,
+          "artMs": 198.595
+        },
+        {
+          "gameplayMs": 149.857,
+          "artMs": 176.807
+        },
+        {
+          "gameplayMs": 156.324,
+          "artMs": 191.183
+        },
+        {
+          "gameplayMs": 170.935,
+          "artMs": 204.513
+        },
+        {
+          "gameplayMs": 216.728,
+          "artMs": 257.378
+        },
+        {
+          "gameplayMs": 139.739,
+          "artMs": 188.358
+        },
+        {
+          "gameplayMs": 203.014,
+          "artMs": 234.471
+        },
+        {
+          "gameplayMs": 140.366,
+          "artMs": 165.023
+        },
+        {
+          "gameplayMs": 178.507,
+          "artMs": 238.78
+        },
+        {
+          "gameplayMs": 148.28,
+          "artMs": 185.178
+        },
+        {
+          "gameplayMs": 153.194,
+          "artMs": 205.987
+        },
+        {
+          "gameplayMs": 232.372,
+          "artMs": 249.409
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": {
+        "attempted": 59,
+        "verified": 58,
+        "failed": 0,
+        "canceled": 1,
+        "evicted": 50,
+        "hits": 8,
+        "prefetches": 3,
+        "payloadBytes": 10216345,
+        "maximumActive": 2,
+        "maximumCached": 8,
+        "maximumDecodedEstimate": 12539904
+      }
+    },
+    {
+      "kind": "play",
+      "name": "large-folder",
+      "viewport": "mobile",
+      "round": 2,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 1188.965,
+      "illustratedMs": 1227.12,
+      "usedSize": 25948708,
+      "totalSize": 56770560,
+      "embedderHeapUsedSize": 2729856,
+      "backingStorageSize": 1623360,
+      "peakBrowserTreeKiB": 533328,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 3,
+      "startupDeferredAttempted": 3,
+      "deferredRequests": 62,
+      "transitions": [
+        {
+          "gameplayMs": 159.315,
+          "artMs": 163.82
+        },
+        {
+          "gameplayMs": 133.108,
+          "artMs": 136.267
+        },
+        {
+          "gameplayMs": 174.666,
+          "artMs": 196.796
+        },
+        {
+          "gameplayMs": 133.244,
+          "artMs": 164.011
+        },
+        {
+          "gameplayMs": 147.444,
+          "artMs": 166.832
+        },
+        {
+          "gameplayMs": 165.136,
+          "artMs": 193.566
+        },
+        {
+          "gameplayMs": 161.194,
+          "artMs": 195.807
+        },
+        {
+          "gameplayMs": 225.905,
+          "artMs": 246.878
+        },
+        {
+          "gameplayMs": 150.252,
+          "artMs": 192.03
+        },
+        {
+          "gameplayMs": 145.65,
+          "artMs": 199.99
+        },
+        {
+          "gameplayMs": 197.187,
+          "artMs": 226.25
+        },
+        {
+          "gameplayMs": 154.789,
+          "artMs": 194.339
+        },
+        {
+          "gameplayMs": 205.696,
+          "artMs": 243.137
+        },
+        {
+          "gameplayMs": 162.562,
+          "artMs": 202.518
+        },
+        {
+          "gameplayMs": 184.633,
+          "artMs": 217.96
+        },
+        {
+          "gameplayMs": 184.623,
+          "artMs": 212.864
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": {
+        "attempted": 58,
+        "verified": 58,
+        "failed": 0,
+        "canceled": 0,
+        "evicted": 50,
+        "hits": 8,
+        "prefetches": 2,
+        "payloadBytes": 10216345,
+        "maximumActive": 2,
+        "maximumCached": 8,
+        "maximumDecodedEstimate": 12539904
+      }
+    },
+    {
+      "kind": "play",
+      "name": "large-folder",
+      "viewport": "desktop",
+      "round": 3,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 1108.5,
+      "illustratedMs": 1159.064,
+      "usedSize": 25811984,
+      "totalSize": 56246272,
+      "embedderHeapUsedSize": 2737608,
+      "backingStorageSize": 1623324,
+      "peakBrowserTreeKiB": 554256,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 3,
+      "startupDeferredAttempted": 3,
+      "deferredRequests": 62,
+      "transitions": [
+        {
+          "gameplayMs": 148.41,
+          "artMs": 153.174
+        },
+        {
+          "gameplayMs": 132.425,
+          "artMs": 135.425
+        },
+        {
+          "gameplayMs": 192.451,
+          "artMs": 227.301
+        },
+        {
+          "gameplayMs": 125.191,
+          "artMs": 189.922
+        },
+        {
+          "gameplayMs": 132.743,
+          "artMs": 160.53
+        },
+        {
+          "gameplayMs": 137.048,
+          "artMs": 175.009
+        },
+        {
+          "gameplayMs": 140.16,
+          "artMs": 175.435
+        },
+        {
+          "gameplayMs": 181.145,
+          "artMs": 232.511
+        },
+        {
+          "gameplayMs": 130.209,
+          "artMs": 186.734
+        },
+        {
+          "gameplayMs": 152.201,
+          "artMs": 196.096
+        },
+        {
+          "gameplayMs": 160.341,
+          "artMs": 199.455
+        },
+        {
+          "gameplayMs": 159.883,
+          "artMs": 182.929
+        },
+        {
+          "gameplayMs": 184.928,
+          "artMs": 222.243
+        },
+        {
+          "gameplayMs": 163.531,
+          "artMs": 195.044
+        },
+        {
+          "gameplayMs": 171.144,
+          "artMs": 195.815
+        },
+        {
+          "gameplayMs": 215.373,
+          "artMs": 271.839
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": {
+        "attempted": 58,
+        "verified": 58,
+        "failed": 0,
+        "canceled": 0,
+        "evicted": 50,
+        "hits": 8,
+        "prefetches": 2,
+        "payloadBytes": 10216345,
+        "maximumActive": 2,
+        "maximumCached": 8,
+        "maximumDecodedEstimate": 12539904
+      }
+    },
+    {
+      "kind": "play",
+      "name": "large-folder",
+      "viewport": "mobile",
+      "round": 3,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 1140.486,
+      "illustratedMs": 1180.817,
+      "usedSize": 26947068,
+      "totalSize": 55721984,
+      "embedderHeapUsedSize": 2671056,
+      "backingStorageSize": 1629977,
+      "peakBrowserTreeKiB": 528732,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 3,
+      "startupDeferredAttempted": 3,
+      "deferredRequests": 61,
+      "transitions": [
+        {
+          "gameplayMs": 125.007,
+          "artMs": 128.226
+        },
+        {
+          "gameplayMs": 121.057,
+          "artMs": 125.466
+        },
+        {
+          "gameplayMs": 177.763,
+          "artMs": 220.742
+        },
+        {
+          "gameplayMs": 171.713,
+          "artMs": 212.526
+        },
+        {
+          "gameplayMs": 152.459,
+          "artMs": 170.098
+        },
+        {
+          "gameplayMs": 199.886,
+          "artMs": 226.758
+        },
+        {
+          "gameplayMs": 185.339,
+          "artMs": 213.743
+        },
+        {
+          "gameplayMs": 204.781,
+          "artMs": 226.98
+        },
+        {
+          "gameplayMs": 147.991,
+          "artMs": 201.244
+        },
+        {
+          "gameplayMs": 183.228,
+          "artMs": 209.503
+        },
+        {
+          "gameplayMs": 190.436,
+          "artMs": 227.469
+        },
+        {
+          "gameplayMs": 180.416,
+          "artMs": 210.31
+        },
+        {
+          "gameplayMs": 207.967,
+          "artMs": 236.222
+        },
+        {
+          "gameplayMs": 179.408,
+          "artMs": 207.633
+        },
+        {
+          "gameplayMs": 263.731,
+          "artMs": 283.024
+        },
+        {
+          "gameplayMs": 252.533,
+          "artMs": 287.011
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": {
+        "attempted": 58,
+        "verified": 58,
+        "failed": 0,
+        "canceled": 0,
+        "evicted": 50,
+        "hits": 8,
+        "prefetches": 2,
+        "payloadBytes": 10216345,
+        "maximumActive": 2,
+        "maximumCached": 8,
+        "maximumDecodedEstimate": 12539904
+      }
+    },
+    {
+      "kind": "play",
+      "name": "large-http",
+      "viewport": "desktop",
+      "round": 1,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 1124.63,
+      "illustratedMs": 1153.847,
+      "usedSize": 8838932,
+      "totalSize": 48873472,
+      "embedderHeapUsedSize": 2079144,
+      "backingStorageSize": 3134366,
+      "peakBrowserTreeKiB": 519108,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 3,
+      "startupDeferredAttempted": 3,
+      "deferredRequests": 61,
+      "transitions": [
+        {
+          "gameplayMs": 115.74,
+          "artMs": 121.792
+        },
+        {
+          "gameplayMs": 97.048,
+          "artMs": 104.867
+        },
+        {
+          "gameplayMs": 119.433,
+          "artMs": 123.767
+        },
+        {
+          "gameplayMs": 90.587,
+          "artMs": 99.875
+        },
+        {
+          "gameplayMs": 101.133,
+          "artMs": 106.151
+        },
+        {
+          "gameplayMs": 122.588,
+          "artMs": 136.613
+        },
+        {
+          "gameplayMs": 118.104,
+          "artMs": 123.458
+        },
+        {
+          "gameplayMs": 140.033,
+          "artMs": 149.927
+        },
+        {
+          "gameplayMs": 108.585,
+          "artMs": 119.237
+        },
+        {
+          "gameplayMs": 170.351,
+          "artMs": 185.76
+        },
+        {
+          "gameplayMs": 135.996,
+          "artMs": 140.883
+        },
+        {
+          "gameplayMs": 119.186,
+          "artMs": 126.897
+        },
+        {
+          "gameplayMs": 128.664,
+          "artMs": 136.706
+        },
+        {
+          "gameplayMs": 161.231,
+          "artMs": 181.689
+        },
+        {
+          "gameplayMs": 136.506,
+          "artMs": 143.607
+        },
+        {
+          "gameplayMs": 186.153,
+          "artMs": 191.645
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": {
+        "attempted": 58,
+        "verified": 58,
+        "failed": 0,
+        "canceled": 0,
+        "evicted": 50,
+        "hits": 8,
+        "prefetches": 2,
+        "payloadBytes": 10216345,
+        "maximumActive": 2,
+        "maximumCached": 8,
+        "maximumDecodedEstimate": 12539904
+      }
+    },
+    {
+      "kind": "play",
+      "name": "large-http",
+      "viewport": "mobile",
+      "round": 1,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 1209.236,
+      "illustratedMs": 1236.814,
+      "usedSize": 11778976,
+      "totalSize": 49688576,
+      "embedderHeapUsedSize": 2708848,
+      "backingStorageSize": 1164369,
+      "peakBrowserTreeKiB": 509960,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 3,
+      "startupDeferredAttempted": 3,
+      "deferredRequests": 61,
+      "transitions": [
+        {
+          "gameplayMs": 90.395,
+          "artMs": 94.429
+        },
+        {
+          "gameplayMs": 94.644,
+          "artMs": 99.553
+        },
+        {
+          "gameplayMs": 103.339,
+          "artMs": 122.197
+        },
+        {
+          "gameplayMs": 171.586,
+          "artMs": 184.927
+        },
+        {
+          "gameplayMs": 93.858,
+          "artMs": 100.632
+        },
+        {
+          "gameplayMs": 100.196,
+          "artMs": 108.352
+        },
+        {
+          "gameplayMs": 128.064,
+          "artMs": 140.198
+        },
+        {
+          "gameplayMs": 118.024,
+          "artMs": 131.695
+        },
+        {
+          "gameplayMs": 88.58,
+          "artMs": 109.018
+        },
+        {
+          "gameplayMs": 105.476,
+          "artMs": 123.711
+        },
+        {
+          "gameplayMs": 110.037,
+          "artMs": 126.415
+        },
+        {
+          "gameplayMs": 118.726,
+          "artMs": 125.847
+        },
+        {
+          "gameplayMs": 117.868,
+          "artMs": 127.956
+        },
+        {
+          "gameplayMs": 163.256,
+          "artMs": 171.242
+        },
+        {
+          "gameplayMs": 140.508,
+          "artMs": 156.701
+        },
+        {
+          "gameplayMs": 142.961,
+          "artMs": 156.559
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": {
+        "attempted": 58,
+        "verified": 58,
+        "failed": 0,
+        "canceled": 0,
+        "evicted": 50,
+        "hits": 8,
+        "prefetches": 2,
+        "payloadBytes": 10216345,
+        "maximumActive": 2,
+        "maximumCached": 8,
+        "maximumDecodedEstimate": 12539904
+      }
+    },
+    {
+      "kind": "play",
+      "name": "large-http",
+      "viewport": "desktop",
+      "round": 2,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 1168.415,
+      "illustratedMs": 1204.956,
+      "usedSize": 9311728,
+      "totalSize": 49950720,
+      "embedderHeapUsedSize": 1860888,
+      "backingStorageSize": 3134204,
+      "peakBrowserTreeKiB": 519700,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 3,
+      "startupDeferredAttempted": 3,
+      "deferredRequests": 61,
+      "transitions": [
+        {
+          "gameplayMs": 104.414,
+          "artMs": 109.161
+        },
+        {
+          "gameplayMs": 94.151,
+          "artMs": 97.803
+        },
+        {
+          "gameplayMs": 93.068,
+          "artMs": 111.336
+        },
+        {
+          "gameplayMs": 194.831,
+          "artMs": 205.253
+        },
+        {
+          "gameplayMs": 108.469,
+          "artMs": 114.908
+        },
+        {
+          "gameplayMs": 148.368,
+          "artMs": 161.137
+        },
+        {
+          "gameplayMs": 143.893,
+          "artMs": 155.888
+        },
+        {
+          "gameplayMs": 112.008,
+          "artMs": 118.894
+        },
+        {
+          "gameplayMs": 137.438,
+          "artMs": 151.331
+        },
+        {
+          "gameplayMs": 113.909,
+          "artMs": 119.252
+        },
+        {
+          "gameplayMs": 125.608,
+          "artMs": 132.653
+        },
+        {
+          "gameplayMs": 119.609,
+          "artMs": 128.175
+        },
+        {
+          "gameplayMs": 133.606,
+          "artMs": 138.671
+        },
+        {
+          "gameplayMs": 113.362,
+          "artMs": 134.726
+        },
+        {
+          "gameplayMs": 137.601,
+          "artMs": 152.331
+        },
+        {
+          "gameplayMs": 142.597,
+          "artMs": 148.496
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": {
+        "attempted": 58,
+        "verified": 58,
+        "failed": 0,
+        "canceled": 0,
+        "evicted": 50,
+        "hits": 8,
+        "prefetches": 2,
+        "payloadBytes": 10216345,
+        "maximumActive": 2,
+        "maximumCached": 8,
+        "maximumDecodedEstimate": 12539904
+      }
+    },
+    {
+      "kind": "play",
+      "name": "large-http",
+      "viewport": "mobile",
+      "round": 2,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 1143.205,
+      "illustratedMs": 1166.625,
+      "usedSize": 10616808,
+      "totalSize": 50475008,
+      "embedderHeapUsedSize": 2703696,
+      "backingStorageSize": 1161553,
+      "peakBrowserTreeKiB": 512884,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 3,
+      "startupDeferredAttempted": 3,
+      "deferredRequests": 61,
+      "transitions": [
+        {
+          "gameplayMs": 91.921,
+          "artMs": 96.558
+        },
+        {
+          "gameplayMs": 166.949,
+          "artMs": 169.881
+        },
+        {
+          "gameplayMs": 104.394,
+          "artMs": 106.802
+        },
+        {
+          "gameplayMs": 263.63,
+          "artMs": 265.883
+        },
+        {
+          "gameplayMs": 104.111,
+          "artMs": 116.319
+        },
+        {
+          "gameplayMs": 108.681,
+          "artMs": 127.551
+        },
+        {
+          "gameplayMs": 169.946,
+          "artMs": 181.841
+        },
+        {
+          "gameplayMs": 186.686,
+          "artMs": 195.565
+        },
+        {
+          "gameplayMs": 117.421,
+          "artMs": 124.443
+        },
+        {
+          "gameplayMs": 118.057,
+          "artMs": 121.724
+        },
+        {
+          "gameplayMs": 127.052,
+          "artMs": 135.765
+        },
+        {
+          "gameplayMs": 114.938,
+          "artMs": 120.824
+        },
+        {
+          "gameplayMs": 138.133,
+          "artMs": 158.806
+        },
+        {
+          "gameplayMs": 110.466,
+          "artMs": 117.942
+        },
+        {
+          "gameplayMs": 125.593,
+          "artMs": 165.019
+        },
+        {
+          "gameplayMs": 129.777,
+          "artMs": 133.641
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": {
+        "attempted": 58,
+        "verified": 58,
+        "failed": 0,
+        "canceled": 0,
+        "evicted": 50,
+        "hits": 8,
+        "prefetches": 2,
+        "payloadBytes": 10216345,
+        "maximumActive": 2,
+        "maximumCached": 8,
+        "maximumDecodedEstimate": 12539904
+      }
+    },
+    {
+      "kind": "play",
+      "name": "large-http",
+      "viewport": "desktop",
+      "round": 3,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 1103.376,
+      "illustratedMs": 1131.18,
+      "usedSize": 8827604,
+      "totalSize": 50212864,
+      "embedderHeapUsedSize": 1957504,
+      "backingStorageSize": 3134352,
+      "peakBrowserTreeKiB": 524928,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 3,
+      "startupDeferredAttempted": 3,
+      "deferredRequests": 61,
+      "transitions": [
+        {
+          "gameplayMs": 197.383,
+          "artMs": 201.574
+        },
+        {
+          "gameplayMs": 76.633,
+          "artMs": 89.495
+        },
+        {
+          "gameplayMs": 109.956,
+          "artMs": 113.404
+        },
+        {
+          "gameplayMs": 110.107,
+          "artMs": 122.958
+        },
+        {
+          "gameplayMs": 150.087,
+          "artMs": 156.777
+        },
+        {
+          "gameplayMs": 107.851,
+          "artMs": 118.421
+        },
+        {
+          "gameplayMs": 115.476,
+          "artMs": 128.511
+        },
+        {
+          "gameplayMs": 102.221,
+          "artMs": 110.324
+        },
+        {
+          "gameplayMs": 90.731,
+          "artMs": 94.183
+        },
+        {
+          "gameplayMs": 117.001,
+          "artMs": 128.586
+        },
+        {
+          "gameplayMs": 130.136,
+          "artMs": 140.329
+        },
+        {
+          "gameplayMs": 134.366,
+          "artMs": 167.077
+        },
+        {
+          "gameplayMs": 110.801,
+          "artMs": 113.855
+        },
+        {
+          "gameplayMs": 111.334,
+          "artMs": 119.49
+        },
+        {
+          "gameplayMs": 159.693,
+          "artMs": 164.979
+        },
+        {
+          "gameplayMs": 166.634,
+          "artMs": 203.961
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": {
+        "attempted": 58,
+        "verified": 58,
+        "failed": 0,
+        "canceled": 0,
+        "evicted": 50,
+        "hits": 8,
+        "prefetches": 2,
+        "payloadBytes": 10216345,
+        "maximumActive": 2,
+        "maximumCached": 8,
+        "maximumDecodedEstimate": 10293504
+      }
+    },
+    {
+      "kind": "play",
+      "name": "large-http",
+      "viewport": "mobile",
+      "round": 3,
+      "browserVersion": "151.0.7922.34",
+      "interactiveMs": 1074.967,
+      "illustratedMs": 1101.836,
+      "usedSize": 11773632,
+      "totalSize": 48377856,
+      "embedderHeapUsedSize": 2709952,
+      "backingStorageSize": 1164387,
+      "peakBrowserTreeKiB": 510980,
+      "httpDelayMs": 0,
+      "httpChunkDelayMs": 0,
+      "startupDeferredRequests": 3,
+      "startupDeferredAttempted": 3,
+      "deferredRequests": 61,
+      "transitions": [
+        {
+          "gameplayMs": 79.517,
+          "artMs": 82.768
+        },
+        {
+          "gameplayMs": 96.36,
+          "artMs": 98.912
+        },
+        {
+          "gameplayMs": 146.432,
+          "artMs": 149.267
+        },
+        {
+          "gameplayMs": 97.707,
+          "artMs": 108.721
+        },
+        {
+          "gameplayMs": 102.726,
+          "artMs": 108.61
+        },
+        {
+          "gameplayMs": 90.965,
+          "artMs": 96.872
+        },
+        {
+          "gameplayMs": 117.66,
+          "artMs": 120.138
+        },
+        {
+          "gameplayMs": 121.084,
+          "artMs": 132.144
+        },
+        {
+          "gameplayMs": 110.213,
+          "artMs": 112.672
+        },
+        {
+          "gameplayMs": 113.455,
+          "artMs": 121.65
+        },
+        {
+          "gameplayMs": 143.003,
+          "artMs": 166.023
+        },
+        {
+          "gameplayMs": 132.679,
+          "artMs": 135.43
+        },
+        {
+          "gameplayMs": 131.46,
+          "artMs": 141.384
+        },
+        {
+          "gameplayMs": 131.515,
+          "artMs": 135.226
+        },
+        {
+          "gameplayMs": 132.886,
+          "artMs": 145.553
+        },
+        {
+          "gameplayMs": 159.422,
+          "artMs": 163.248
+        }
+      ],
+      "playedStateVerified": true,
+      "externalRequests": 0,
+      "loader": {
+        "attempted": 58,
+        "verified": 58,
+        "failed": 0,
+        "canceled": 0,
+        "evicted": 50,
+        "hits": 8,
+        "prefetches": 2,
+        "payloadBytes": 10216345,
+        "maximumActive": 2,
+        "maximumCached": 8,
+        "maximumDecodedEstimate": 12539904
+      }
+    }
+  ],
+  "artworkFaults": [
+    {
+      "kind": "fault",
+      "name": "large-http",
+      "sameLengthRejected": true,
+      "missingRejected": true,
+      "mapRouteAvailableWithoutArtwork": true,
+      "repairedReloadPreservedState": true,
+      "injectedServerDelayMs": 180,
+      "probe": {
+        "attempted": 7,
+        "verified": 2,
+        "failed": 3,
+        "canceled": 2,
+        "evicted": 0,
+        "hits": 0,
+        "prefetches": 1,
+        "payloadBytes": 349472,
+        "maximumActive": 2,
+        "maximumCached": 2,
+        "maximumDecodedEstimate": 983040
+      }
+    },
+    {
+      "kind": "fault",
+      "name": "large-folder",
+      "sameLengthRejected": true,
+      "missingRejected": true,
+      "mapRouteAvailableWithoutArtwork": true,
+      "repairedReloadPreservedState": true,
+      "injectedServerDelayMs": 0,
+      "probe": {
+        "attempted": 9,
+        "verified": 5,
+        "failed": 3,
+        "canceled": 1,
+        "evicted": 0,
+        "hits": 0,
+        "prefetches": 2,
+        "payloadBytes": 927015,
+        "maximumActive": 2,
+        "maximumCached": 5,
+        "maximumDecodedEstimate": 4325376
+      }
+    },
+    {
+      "kind": "rapid",
+      "name": "large-http",
+      "injectedServerDelayMs": 650,
+      "abandonedReads": 4,
+      "currentSceneVerified": true,
+      "staleArtRendered": false
+    }
+  ],
+  "offlineFileCapabilities": [
+    {
+      "browser": "151.0.7922.34",
+      "browserContextOffline": true,
+      "secureContext": true,
+      "directoryPickerExposed": true,
+      "directoryInputExposed": true,
+      "fetchLocal": "TypeError",
+      "imageLoad": 640,
+      "canvasReadback": "SecurityError",
+      "chosenFileDigestVerified": true,
+      "originalStaticDirectFileReportedError": true,
+      "legacyIllustratedProjectionAccepted200AndRejected201": true
+    }
+  ],
+  "slow": {
+    "summary": {
+      "launches": 2,
+      "controlsMs": {
+        "count": 2,
+        "minimum": 1129.038,
+        "median": 1211.913,
+        "p95NearestRank": 1294.789,
+        "maximum": 1294.789
+      },
+      "firstSceneDecodedMs": {
+        "count": 2,
+        "minimum": 1507.809,
+        "median": 1614.216,
+        "p95NearestRank": 1720.622,
+        "maximum": 1720.622
+      },
+      "choiceToGameplayMs": {
+        "count": 32,
+        "minimum": 72.088,
+        "median": 101.404,
+        "p95NearestRank": 164.458,
+        "maximum": 196.72
+      },
+      "choiceToDecodedArtworkMs": {
+        "count": 32,
+        "minimum": 274.827,
+        "median": 586.909,
+        "p95NearestRank": 818.111,
+        "maximum": 828.517
+      },
+      "peakBrowserTreeKiB": {
+        "count": 2,
+        "minimum": 501936,
+        "median": 505246.0,
+        "p95NearestRank": 508556,
+        "maximum": 508556
+      },
+      "firstSceneUsedJsHeapBytes": {
+        "count": 2,
+        "minimum": 8929276,
+        "median": 10137658.0,
+        "p95NearestRank": 11346040,
+        "maximum": 11346040
+      },
+      "startupDeferredRequests": [
+        4
+      ],
+      "totalDeferredRequests": {
+        "count": 2,
+        "minimum": 72,
+        "median": 72.0,
+        "p95NearestRank": 72,
+        "maximum": 72
+      },
+      "externalRequests": 0
+    },
+    "rawRuns": [
+      {
+        "kind": "play",
+        "name": "large-http",
+        "viewport": "desktop",
+        "round": 1,
+        "browserVersion": "151.0.7922.34",
+        "interactiveMs": 1129.038,
+        "illustratedMs": 1507.809,
+        "directorySelectionMs": null,
+        "usedSize": 8929276,
+        "totalSize": 50737152,
+        "embedderHeapUsedSize": 2234032,
+        "backingStorageSize": 1462347,
+        "peakBrowserTreeKiB": 508556,
+        "browserRssProfileThirds": [
+          {
+            "samples": 37,
+            "medianKiB": 372068,
+            "peakKiB": 407724
+          },
+          {
+            "samples": 37,
+            "medianKiB": 427820,
+            "peakKiB": 450052
+          },
+          {
+            "samples": 38,
+            "medianKiB": 467592,
+            "peakKiB": 508556
+          }
+        ],
+        "httpDelayMs": 180,
+        "httpChunkDelayMs": 30,
+        "startupDeferredRequests": 4,
+        "startupDeferredAttempted": 4,
+        "deferredRequests": 72,
+        "transitions": [
+          {
+            "gameplayMs": 78.537,
+            "artMs": 281.583
+          },
+          {
+            "gameplayMs": 88.868,
+            "artMs": 290.0
+          },
+          {
+            "gameplayMs": 73.298,
+            "artMs": 739.254
+          },
+          {
+            "gameplayMs": 90.214,
+            "artMs": 274.827
+          },
+          {
+            "gameplayMs": 91.414,
+            "artMs": 577.369
+          },
+          {
+            "gameplayMs": 75.575,
+            "artMs": 665.385
+          },
+          {
+            "gameplayMs": 102.21,
+            "artMs": 327.442
+          },
+          {
+            "gameplayMs": 105.113,
+            "artMs": 762.743
+          },
+          {
+            "gameplayMs": 84.322,
+            "artMs": 295.899
+          },
+          {
+            "gameplayMs": 92.326,
+            "artMs": 572.81
+          },
+          {
+            "gameplayMs": 108.44,
+            "artMs": 679.429
+          },
+          {
+            "gameplayMs": 104.188,
+            "artMs": 296.4
+          },
+          {
+            "gameplayMs": 114.881,
+            "artMs": 818.111
+          },
+          {
+            "gameplayMs": 126.684,
+            "artMs": 330.471
+          },
+          {
+            "gameplayMs": 100.599,
+            "artMs": 608.511
+          },
+          {
+            "gameplayMs": 164.458,
+            "artMs": 735.008
+          }
+        ],
+        "playedStateVerified": true,
+        "externalRequests": 0,
+        "loader": {
+          "attempted": 70,
+          "verified": 59,
+          "failed": 0,
+          "canceled": 10,
+          "evicted": 51,
+          "hits": 13,
+          "prefetches": 19,
+          "payloadBytes": 10450126,
+          "maximumActive": 2,
+          "maximumCached": 8,
+          "maximumDecodedEstimate": 10377216
+        }
+      },
+      {
+        "kind": "play",
+        "name": "large-http",
+        "viewport": "mobile",
+        "round": 1,
+        "browserVersion": "151.0.7922.34",
+        "interactiveMs": 1294.789,
+        "illustratedMs": 1720.622,
+        "directorySelectionMs": null,
+        "usedSize": 11346040,
+        "totalSize": 48349184,
+        "embedderHeapUsedSize": 3073448,
+        "backingStorageSize": 1538866,
+        "peakBrowserTreeKiB": 501936,
+        "browserRssProfileThirds": [
+          {
+            "samples": 38,
+            "medianKiB": 330408,
+            "peakKiB": 362612
+          },
+          {
+            "samples": 38,
+            "medianKiB": 389976,
+            "peakKiB": 418616
+          },
+          {
+            "samples": 39,
+            "medianKiB": 423896,
+            "peakKiB": 501936
+          }
+        ],
+        "httpDelayMs": 180,
+        "httpChunkDelayMs": 30,
+        "startupDeferredRequests": 4,
+        "startupDeferredAttempted": 4,
+        "deferredRequests": 72,
+        "transitions": [
+          {
+            "gameplayMs": 72.088,
+            "artMs": 282.068
+          },
+          {
+            "gameplayMs": 90.286,
+            "artMs": 302.348
+          },
+          {
+            "gameplayMs": 79.152,
+            "artMs": 742.401
+          },
+          {
+            "gameplayMs": 91.715,
+            "artMs": 296.109
+          },
+          {
+            "gameplayMs": 113.244,
+            "artMs": 596.449
+          },
+          {
+            "gameplayMs": 77.172,
+            "artMs": 654.52
+          },
+          {
+            "gameplayMs": 97.244,
+            "artMs": 310.739
+          },
+          {
+            "gameplayMs": 91.063,
+            "artMs": 779.912
+          },
+          {
+            "gameplayMs": 104.281,
+            "artMs": 294.897
+          },
+          {
+            "gameplayMs": 103.585,
+            "artMs": 676.348
+          },
+          {
+            "gameplayMs": 117.338,
+            "artMs": 313.735
+          },
+          {
+            "gameplayMs": 196.72,
+            "artMs": 720.851
+          },
+          {
+            "gameplayMs": 156.945,
+            "artMs": 828.517
+          },
+          {
+            "gameplayMs": 116.85,
+            "artMs": 310.481
+          },
+          {
+            "gameplayMs": 106.615,
+            "artMs": 608.546
+          },
+          {
+            "gameplayMs": 138.654,
+            "artMs": 709.679
+          }
+        ],
+        "playedStateVerified": true,
+        "externalRequests": 0,
+        "loader": {
+          "attempted": 70,
+          "verified": 59,
+          "failed": 0,
+          "canceled": 10,
+          "evicted": 51,
+          "hits": 13,
+          "prefetches": 19,
+          "payloadBytes": 10450126,
+          "maximumActive": 2,
+          "maximumCached": 8,
+          "maximumDecodedEstimate": 10434816
+        }
+      }
+    ]
+  },
+  "extended": {
+    "summary": {
+      "launches": 1,
+      "controlsMs": {
+        "count": 1,
+        "minimum": 1221.172,
+        "median": 1221.172,
+        "p95NearestRank": 1221.172,
+        "maximum": 1221.172
+      },
+      "firstSceneDecodedMs": {
+        "count": 1,
+        "minimum": 1250.45,
+        "median": 1250.45,
+        "p95NearestRank": 1250.45,
+        "maximum": 1250.45
+      },
+      "choiceToGameplayMs": {
+        "count": 104,
+        "minimum": 90.417,
+        "median": 172.086,
+        "p95NearestRank": 224.116,
+        "maximum": 260.279
+      },
+      "choiceToDecodedArtworkMs": {
+        "count": 104,
+        "minimum": 95.628,
+        "median": 182.67,
+        "p95NearestRank": 247.767,
+        "maximum": 265.572
+      },
+      "peakBrowserTreeKiB": {
+        "count": 1,
+        "minimum": 921744,
+        "median": 921744,
+        "p95NearestRank": 921744,
+        "maximum": 921744
+      },
+      "firstSceneUsedJsHeapBytes": {
+        "count": 1,
+        "minimum": 9440208,
+        "median": 9440208,
+        "p95NearestRank": 9440208,
+        "maximum": 9440208
+      },
+      "startupDeferredRequests": [
+        3
+      ],
+      "totalDeferredRequests": {
+        "count": 1,
+        "minimum": 325,
+        "median": 325,
+        "p95NearestRank": 325,
+        "maximum": 325
+      },
+      "externalRequests": 0
+    },
+    "rawRuns": [
+      {
+        "kind": "play",
+        "name": "large-http",
+        "viewport": "desktop",
+        "round": 1,
+        "browserVersion": "151.0.7922.34",
+        "interactiveMs": 1221.172,
+        "illustratedMs": 1250.45,
+        "directorySelectionMs": null,
+        "usedSize": 9440208,
+        "totalSize": 50999296,
+        "embedderHeapUsedSize": 2452448,
+        "backingStorageSize": 1154862,
+        "peakBrowserTreeKiB": 921744,
+        "browserRssProfileThirds": [
+          {
+            "samples": 62,
+            "medianKiB": 457064,
+            "peakKiB": 600076
+          },
+          {
+            "samples": 63,
+            "medianKiB": 678836,
+            "peakKiB": 756352
+          },
+          {
+            "samples": 63,
+            "medianKiB": 836188,
+            "peakKiB": 921744
+          }
+        ],
+        "httpDelayMs": 0,
+        "httpChunkDelayMs": 0,
+        "startupDeferredRequests": 3,
+        "startupDeferredAttempted": 3,
+        "deferredRequests": 325,
+        "transitions": [
+          {
+            "gameplayMs": 98.907,
+            "artMs": 111.585
+          },
+          {
+            "gameplayMs": 110.772,
+            "artMs": 114.121
+          },
+          {
+            "gameplayMs": 90.417,
+            "artMs": 95.628
+          },
+          {
+            "gameplayMs": 108.6,
+            "artMs": 116.19
+          },
+          {
+            "gameplayMs": 100.867,
+            "artMs": 127.89
+          },
+          {
+            "gameplayMs": 114.102,
+            "artMs": 123.712
+          },
+          {
+            "gameplayMs": 99.625,
+            "artMs": 104.415
+          },
+          {
+            "gameplayMs": 108.719,
+            "artMs": 129.897
+          },
+          {
+            "gameplayMs": 106.977,
+            "artMs": 110.394
+          },
+          {
+            "gameplayMs": 128.431,
+            "artMs": 131.554
+          },
+          {
+            "gameplayMs": 121.391,
+            "artMs": 127.324
+          },
+          {
+            "gameplayMs": 130.115,
+            "artMs": 144.212
+          },
+          {
+            "gameplayMs": 101.808,
+            "artMs": 129.607
+          },
+          {
+            "gameplayMs": 147.239,
+            "artMs": 159.262
+          },
+          {
+            "gameplayMs": 149.022,
+            "artMs": 154.898
+          },
+          {
+            "gameplayMs": 144.1,
+            "artMs": 157.229
+          },
+          {
+            "gameplayMs": 171.969,
+            "artMs": 188.948
+          },
+          {
+            "gameplayMs": 185.927,
+            "artMs": 212.399
+          },
+          {
+            "gameplayMs": 148.727,
+            "artMs": 163.104
+          },
+          {
+            "gameplayMs": 144.215,
+            "artMs": 147.211
+          },
+          {
+            "gameplayMs": 143.732,
+            "artMs": 147.8
+          },
+          {
+            "gameplayMs": 145.865,
+            "artMs": 148.574
+          },
+          {
+            "gameplayMs": 144.792,
+            "artMs": 151.816
+          },
+          {
+            "gameplayMs": 151.653,
+            "artMs": 168.391
+          },
+          {
+            "gameplayMs": 150.541,
+            "artMs": 157.119
+          },
+          {
+            "gameplayMs": 197.027,
+            "artMs": 247.767
+          },
+          {
+            "gameplayMs": 133.019,
+            "artMs": 158.415
+          },
+          {
+            "gameplayMs": 149.437,
+            "artMs": 158.685
+          },
+          {
+            "gameplayMs": 142.167,
+            "artMs": 167.309
+          },
+          {
+            "gameplayMs": 151.874,
+            "artMs": 156.032
+          },
+          {
+            "gameplayMs": 136.551,
+            "artMs": 140.215
+          },
+          {
+            "gameplayMs": 159.196,
+            "artMs": 164.894
+          },
+          {
+            "gameplayMs": 142.554,
+            "artMs": 157.02
+          },
+          {
+            "gameplayMs": 135.009,
+            "artMs": 159.494
+          },
+          {
+            "gameplayMs": 224.116,
+            "artMs": 250.687
+          },
+          {
+            "gameplayMs": 138.467,
+            "artMs": 164.589
+          },
+          {
+            "gameplayMs": 147.943,
+            "artMs": 171.252
+          },
+          {
+            "gameplayMs": 150.887,
+            "artMs": 160.312
+          },
+          {
+            "gameplayMs": 169.17,
+            "artMs": 172.658
+          },
+          {
+            "gameplayMs": 168.59,
+            "artMs": 182.37
+          },
+          {
+            "gameplayMs": 205.626,
+            "artMs": 218.915
+          },
+          {
+            "gameplayMs": 173.535,
+            "artMs": 183.791
+          },
+          {
+            "gameplayMs": 157.019,
+            "artMs": 161.587
+          },
+          {
+            "gameplayMs": 148.624,
+            "artMs": 167.671
+          },
+          {
+            "gameplayMs": 128.843,
+            "artMs": 146.181
+          },
+          {
+            "gameplayMs": 182.399,
+            "artMs": 187.27
+          },
+          {
+            "gameplayMs": 183.602,
+            "artMs": 188.518
+          },
+          {
+            "gameplayMs": 177.482,
+            "artMs": 189.191
+          },
+          {
+            "gameplayMs": 142.274,
+            "artMs": 183.06
+          },
+          {
+            "gameplayMs": 161.01,
+            "artMs": 182.97
+          },
+          {
+            "gameplayMs": 142.067,
+            "artMs": 146.225
+          },
+          {
+            "gameplayMs": 147.678,
+            "artMs": 172.814
+          },
+          {
+            "gameplayMs": 172.203,
+            "artMs": 176.327
+          },
+          {
+            "gameplayMs": 136.218,
+            "artMs": 209.164
+          },
+          {
+            "gameplayMs": 192.512,
+            "artMs": 196.466
+          },
+          {
+            "gameplayMs": 177.614,
+            "artMs": 194.68
+          },
+          {
+            "gameplayMs": 157.71,
+            "artMs": 179.017
+          },
+          {
+            "gameplayMs": 154.277,
+            "artMs": 161.408
+          },
+          {
+            "gameplayMs": 162.096,
+            "artMs": 176.667
+          },
+          {
+            "gameplayMs": 183.871,
+            "artMs": 187.236
+          },
+          {
+            "gameplayMs": 177.305,
+            "artMs": 180.661
+          },
+          {
+            "gameplayMs": 177.679,
+            "artMs": 180.994
+          },
+          {
+            "gameplayMs": 185.885,
+            "artMs": 202.988
+          },
+          {
+            "gameplayMs": 199.689,
+            "artMs": 207.097
+          },
+          {
+            "gameplayMs": 196.045,
+            "artMs": 205.5
+          },
+          {
+            "gameplayMs": 183.24,
+            "artMs": 186.325
+          },
+          {
+            "gameplayMs": 183.123,
+            "artMs": 191.487
+          },
+          {
+            "gameplayMs": 172.804,
+            "artMs": 181.528
+          },
+          {
+            "gameplayMs": 166.606,
+            "artMs": 174.126
+          },
+          {
+            "gameplayMs": 175.82,
+            "artMs": 229.755
+          },
+          {
+            "gameplayMs": 201.086,
+            "artMs": 216.624
+          },
+          {
+            "gameplayMs": 173.68,
+            "artMs": 179.198
+          },
+          {
+            "gameplayMs": 188.512,
+            "artMs": 196.04
+          },
+          {
+            "gameplayMs": 185.431,
+            "artMs": 189.925
+          },
+          {
+            "gameplayMs": 186.787,
+            "artMs": 196.173
+          },
+          {
+            "gameplayMs": 194.737,
+            "artMs": 226.959
+          },
+          {
+            "gameplayMs": 154.718,
+            "artMs": 173.002
+          },
+          {
+            "gameplayMs": 172.298,
+            "artMs": 177.704
+          },
+          {
+            "gameplayMs": 169.883,
+            "artMs": 185.624
+          },
+          {
+            "gameplayMs": 201.558,
+            "artMs": 223.122
+          },
+          {
+            "gameplayMs": 202.916,
+            "artMs": 213.071
+          },
+          {
+            "gameplayMs": 186.33,
+            "artMs": 197.874
+          },
+          {
+            "gameplayMs": 210.134,
+            "artMs": 215.893
+          },
+          {
+            "gameplayMs": 184.613,
+            "artMs": 192.486
+          },
+          {
+            "gameplayMs": 190.342,
+            "artMs": 209.962
+          },
+          {
+            "gameplayMs": 236.974,
+            "artMs": 243.518
+          },
+          {
+            "gameplayMs": 185.471,
+            "artMs": 197.999
+          },
+          {
+            "gameplayMs": 191.274,
+            "artMs": 250.112
+          },
+          {
+            "gameplayMs": 203.627,
+            "artMs": 216.126
+          },
+          {
+            "gameplayMs": 221.475,
+            "artMs": 225.587
+          },
+          {
+            "gameplayMs": 202.82,
+            "artMs": 206.385
+          },
+          {
+            "gameplayMs": 210.598,
+            "artMs": 232.627
+          },
+          {
+            "gameplayMs": 168.752,
+            "artMs": 249.226
+          },
+          {
+            "gameplayMs": 210.366,
+            "artMs": 222.008
+          },
+          {
+            "gameplayMs": 242.666,
+            "artMs": 249.393
+          },
+          {
+            "gameplayMs": 235.435,
+            "artMs": 241.432
+          },
+          {
+            "gameplayMs": 221.123,
+            "artMs": 231.036
+          },
+          {
+            "gameplayMs": 179.33,
+            "artMs": 190.383
+          },
+          {
+            "gameplayMs": 180.93,
+            "artMs": 184.442
+          },
+          {
+            "gameplayMs": 227.885,
+            "artMs": 237.95
+          },
+          {
+            "gameplayMs": 177.115,
+            "artMs": 195.833
+          },
+          {
+            "gameplayMs": 211.769,
+            "artMs": 215.3
+          },
+          {
+            "gameplayMs": 260.279,
+            "artMs": 265.572
+          },
+          {
+            "gameplayMs": 209.161,
+            "artMs": 215.619
+          }
+        ],
+        "playedStateVerified": true,
+        "externalRequests": 0,
+        "loader": {
+          "attempted": 322,
+          "verified": 322,
+          "failed": 0,
+          "canceled": 0,
+          "evicted": 314,
+          "hits": 8,
+          "prefetches": 2,
+          "payloadBytes": 55479138,
+          "maximumActive": 2,
+          "maximumCached": 8,
+          "maximumDecodedEstimate": 12539904
+        }
+      }
+    ]
+  },
+  "directory": {
+    "summary": {
+      "launches": 2,
+      "controlsMs": {
+        "count": 2,
+        "minimum": 1120.763,
+        "median": 1138.211,
+        "p95NearestRank": 1155.659,
+        "maximum": 1155.659
+      },
+      "firstSceneDecodedMs": {
+        "count": 2,
+        "minimum": 1596.384,
+        "median": 1672.808,
+        "p95NearestRank": 1749.232,
+        "maximum": 1749.232
+      },
+      "choiceToGameplayMs": {
+        "count": 32,
+        "minimum": 82.291,
+        "median": 117.968,
+        "p95NearestRank": 224.436,
+        "maximum": 277.394
+      },
+      "choiceToDecodedArtworkMs": {
+        "count": 32,
+        "minimum": 85.799,
+        "median": 126.15,
+        "p95NearestRank": 238.29,
+        "maximum": 281.179
+      },
+      "peakBrowserTreeKiB": {
+        "count": 2,
+        "minimum": 507484,
+        "median": 528866.0,
+        "p95NearestRank": 550248,
+        "maximum": 550248
+      },
+      "firstSceneUsedJsHeapBytes": {
+        "count": 2,
+        "minimum": 9600836,
+        "median": 9699784.0,
+        "p95NearestRank": 9798732,
+        "maximum": 9798732
+      },
+      "startupDeferredRequests": [
+        0
+      ],
+      "totalDeferredRequests": {
+        "count": 2,
+        "minimum": 0,
+        "median": 0.0,
+        "p95NearestRank": 0,
+        "maximum": 0
+      },
+      "externalRequests": 0,
+      "automatedDirectorySelectionMs": {
+        "count": 2,
+        "minimum": 412.405,
+        "median": 462.53,
+        "p95NearestRank": 512.654,
+        "maximum": 512.654
+      }
+    },
+    "rawRuns": [
+      {
+        "kind": "play",
+        "name": "large-directory",
+        "viewport": "desktop",
+        "round": 1,
+        "browserVersion": "151.0.7922.34",
+        "interactiveMs": 1155.659,
+        "illustratedMs": 1749.232,
+        "directorySelectionMs": 512.654,
+        "usedSize": 9600836,
+        "totalSize": 48640000,
+        "embedderHeapUsedSize": 2931056,
+        "backingStorageSize": 1798644,
+        "peakBrowserTreeKiB": 550248,
+        "browserRssProfileThirds": [
+          {
+            "samples": 20,
+            "medianKiB": 336680,
+            "peakKiB": 376112
+          },
+          {
+            "samples": 21,
+            "medianKiB": 432712,
+            "peakKiB": 481984
+          },
+          {
+            "samples": 21,
+            "medianKiB": 504400,
+            "peakKiB": 550248
+          }
+        ],
+        "httpDelayMs": 0,
+        "httpChunkDelayMs": 0,
+        "startupDeferredRequests": 0,
+        "startupDeferredAttempted": 4,
+        "deferredRequests": 0,
+        "transitions": [
+          {
+            "gameplayMs": 82.291,
+            "artMs": 85.799
+          },
+          {
+            "gameplayMs": 99.431,
+            "artMs": 103.153
+          },
+          {
+            "gameplayMs": 122.032,
+            "artMs": 126.703
+          },
+          {
+            "gameplayMs": 153.276,
+            "artMs": 159.144
+          },
+          {
+            "gameplayMs": 138.235,
+            "artMs": 142.198
+          },
+          {
+            "gameplayMs": 211.429,
+            "artMs": 229.73
+          },
+          {
+            "gameplayMs": 221.43,
+            "artMs": 238.29
+          },
+          {
+            "gameplayMs": 134.091,
+            "artMs": 152.727
+          },
+          {
+            "gameplayMs": 87.734,
+            "artMs": 95.026
+          },
+          {
+            "gameplayMs": 113.41,
+            "artMs": 124.857
+          },
+          {
+            "gameplayMs": 125.815,
+            "artMs": 129.615
+          },
+          {
+            "gameplayMs": 120.22,
+            "artMs": 125.597
+          },
+          {
+            "gameplayMs": 277.394,
+            "artMs": 281.179
+          },
+          {
+            "gameplayMs": 182.798,
+            "artMs": 191.965
+          },
+          {
+            "gameplayMs": 117.16,
+            "artMs": 131.05
+          },
+          {
+            "gameplayMs": 141.091,
+            "artMs": 145.171
+          }
+        ],
+        "playedStateVerified": true,
+        "externalRequests": 0,
+        "loader": {
+          "attempted": 58,
+          "verified": 58,
+          "failed": 0,
+          "canceled": 0,
+          "evicted": 50,
+          "hits": 8,
+          "prefetches": 2,
+          "payloadBytes": 10216345,
+          "maximumActive": 2,
+          "maximumCached": 8,
+          "maximumDecodedEstimate": 12539904
+        }
+      },
+      {
+        "kind": "play",
+        "name": "large-directory",
+        "viewport": "mobile",
+        "round": 1,
+        "browserVersion": "151.0.7922.34",
+        "interactiveMs": 1120.763,
+        "illustratedMs": 1596.384,
+        "directorySelectionMs": 412.405,
+        "usedSize": 9798732,
+        "totalSize": 50999296,
+        "embedderHeapUsedSize": 2898592,
+        "backingStorageSize": 1798671,
+        "peakBrowserTreeKiB": 507484,
+        "browserRssProfileThirds": [
+          {
+            "samples": 18,
+            "medianKiB": 307524,
+            "peakKiB": 342624
+          },
+          {
+            "samples": 19,
+            "medianKiB": 394152,
+            "peakKiB": 444588
+          },
+          {
+            "samples": 19,
+            "medianKiB": 480012,
+            "peakKiB": 507484
+          }
+        ],
+        "httpDelayMs": 0,
+        "httpChunkDelayMs": 0,
+        "startupDeferredRequests": 0,
+        "startupDeferredAttempted": 4,
+        "deferredRequests": 0,
+        "transitions": [
+          {
+            "gameplayMs": 86.985,
+            "artMs": 94.054
+          },
+          {
+            "gameplayMs": 109.986,
+            "artMs": 113.095
+          },
+          {
+            "gameplayMs": 97.017,
+            "artMs": 100.358
+          },
+          {
+            "gameplayMs": 90.537,
+            "artMs": 103.377
+          },
+          {
+            "gameplayMs": 88.634,
+            "artMs": 101.649
+          },
+          {
+            "gameplayMs": 132.65,
+            "artMs": 139.608
+          },
+          {
+            "gameplayMs": 99.322,
+            "artMs": 105.601
+          },
+          {
+            "gameplayMs": 94.51,
+            "artMs": 99.566
+          },
+          {
+            "gameplayMs": 195.132,
+            "artMs": 205.204
+          },
+          {
+            "gameplayMs": 106.573,
+            "artMs": 113.396
+          },
+          {
+            "gameplayMs": 116.28,
+            "artMs": 120.879
+          },
+          {
+            "gameplayMs": 107.014,
+            "artMs": 112.691
+          },
+          {
+            "gameplayMs": 108.747,
+            "artMs": 113.968
+          },
+          {
+            "gameplayMs": 118.776,
+            "artMs": 128.639
+          },
+          {
+            "gameplayMs": 193.307,
+            "artMs": 210.349
+          },
+          {
+            "gameplayMs": 224.436,
+            "artMs": 229.527
+          }
+        ],
+        "playedStateVerified": true,
+        "externalRequests": 0,
+        "loader": {
+          "attempted": 58,
+          "verified": 58,
+          "failed": 0,
+          "canceled": 0,
+          "evicted": 50,
+          "hits": 8,
+          "prefetches": 2,
+          "payloadBytes": 10216345,
+          "maximumActive": 2,
+          "maximumCached": 8,
+          "maximumDecodedEstimate": 12539904
+        }
+      }
+    ],
+    "package": {
+      "name": "large-directory",
+      "artObjects": 2113,
+      "startupBytes": 3798600,
+      "playerSha256": "19dcbf09bfe7c7724d94874c9b985c106761a985b06266f9de1e347de6199719"
+    }
+  },
+  "browserMemory": {
+    "summary": {
+      "launches": 1,
+      "controlsMs": {
+        "count": 1,
+        "minimum": 1279.925,
+        "median": 1279.925,
+        "p95NearestRank": 1279.925,
+        "maximum": 1279.925
+      },
+      "firstSceneDecodedMs": {
+        "count": 1,
+        "minimum": 1319.683,
+        "median": 1319.683,
+        "p95NearestRank": 1319.683,
+        "maximum": 1319.683
+      },
+      "choiceToGameplayMs": {
+        "count": 104,
+        "minimum": 112.429,
+        "median": 180.145,
+        "p95NearestRank": 247.748,
+        "maximum": 303.012
+      },
+      "choiceToDecodedArtworkMs": {
+        "count": 104,
+        "minimum": 125.692,
+        "median": 196.672,
+        "p95NearestRank": 272.508,
+        "maximum": 358.329
+      },
+      "peakBrowserTreeKiB": {
+        "count": 1,
+        "minimum": 920500,
+        "median": 920500,
+        "p95NearestRank": 920500,
+        "maximum": 920500
+      },
+      "firstSceneUsedJsHeapBytes": {
+        "count": 1,
+        "minimum": 9496136,
+        "median": 9496136,
+        "p95NearestRank": 9496136,
+        "maximum": 9496136
+      },
+      "startupDeferredRequests": [
+        3
+      ],
+      "totalDeferredRequests": {
+        "count": 1,
+        "minimum": 328,
+        "median": 328,
+        "p95NearestRank": 328,
+        "maximum": 328
+      },
+      "externalRequests": 0
+    },
+    "rawRuns": [
+      {
+        "kind": "play",
+        "name": "large-http",
+        "viewport": "desktop",
+        "round": 1,
+        "browserVersion": "151.0.7922.34",
+        "interactiveMs": 1279.925,
+        "illustratedMs": 1319.683,
+        "directorySelectionMs": null,
+        "usedSize": 9496136,
+        "totalSize": 49950720,
+        "embedderHeapUsedSize": 2301328,
+        "backingStorageSize": 1156277,
+        "peakBrowserTreeKiB": 920500,
+        "browserRssProfileThirds": [
+          {
+            "samples": 82,
+            "medianKiB": 474348,
+            "peakKiB": 591624
+          },
+          {
+            "samples": 82,
+            "medianKiB": 718152,
+            "peakKiB": 841856
+          },
+          {
+            "samples": 83,
+            "medianKiB": 831624,
+            "peakKiB": 920500
+          }
+        ],
+        "httpDelayMs": 0,
+        "httpChunkDelayMs": 0,
+        "startupDeferredRequests": 3,
+        "startupDeferredAttempted": 3,
+        "deferredRequests": 328,
+        "transitions": [
+          {
+            "gameplayMs": 112.429,
+            "artMs": 125.692
+          },
+          {
+            "gameplayMs": 141.286,
+            "artMs": 150.166
+          },
+          {
+            "gameplayMs": 119.093,
+            "artMs": 127.634
+          },
+          {
+            "gameplayMs": 190.778,
+            "artMs": 213.252
+          },
+          {
+            "gameplayMs": 128.585,
+            "artMs": 137.253
+          },
+          {
+            "gameplayMs": 145.674,
+            "artMs": 154.217
+          },
+          {
+            "gameplayMs": 170.951,
+            "artMs": 176.986
+          },
+          {
+            "gameplayMs": 135.363,
+            "artMs": 144.613
+          },
+          {
+            "gameplayMs": 147.944,
+            "artMs": 164.586
+          },
+          {
+            "gameplayMs": 136.243,
+            "artMs": 166.608
+          },
+          {
+            "gameplayMs": 182.027,
+            "artMs": 202.258
+          },
+          {
+            "gameplayMs": 156.658,
+            "artMs": 176.21
+          },
+          {
+            "gameplayMs": 131.917,
+            "artMs": 164.642
+          },
+          {
+            "gameplayMs": 163.442,
+            "artMs": 177.191
+          },
+          {
+            "gameplayMs": 234.16,
+            "artMs": 239.079
+          },
+          {
+            "gameplayMs": 159.971,
+            "artMs": 192.948
+          },
+          {
+            "gameplayMs": 233.517,
+            "artMs": 244.31
+          },
+          {
+            "gameplayMs": 155.887,
+            "artMs": 167.42
+          },
+          {
+            "gameplayMs": 172.051,
+            "artMs": 190.034
+          },
+          {
+            "gameplayMs": 176.072,
+            "artMs": 185.268
+          },
+          {
+            "gameplayMs": 198.218,
+            "artMs": 210.289
+          },
+          {
+            "gameplayMs": 172.201,
+            "artMs": 196.286
+          },
+          {
+            "gameplayMs": 215.814,
+            "artMs": 258.348
+          },
+          {
+            "gameplayMs": 184.946,
+            "artMs": 208.373
+          },
+          {
+            "gameplayMs": 175.65,
+            "artMs": 185.848
+          },
+          {
+            "gameplayMs": 208.077,
+            "artMs": 220.994
+          },
+          {
+            "gameplayMs": 282.295,
+            "artMs": 324.765
+          },
+          {
+            "gameplayMs": 254.736,
+            "artMs": 258.657
+          },
+          {
+            "gameplayMs": 171.412,
+            "artMs": 175.829
+          },
+          {
+            "gameplayMs": 157.004,
+            "artMs": 187.688
+          },
+          {
+            "gameplayMs": 190.487,
+            "artMs": 199.757
+          },
+          {
+            "gameplayMs": 189.35,
+            "artMs": 194.167
+          },
+          {
+            "gameplayMs": 179.833,
+            "artMs": 185.357
+          },
+          {
+            "gameplayMs": 144.349,
+            "artMs": 155.489
+          },
+          {
+            "gameplayMs": 133.6,
+            "artMs": 166.527
+          },
+          {
+            "gameplayMs": 169.976,
+            "artMs": 183.161
+          },
+          {
+            "gameplayMs": 194.89,
+            "artMs": 205.945
+          },
+          {
+            "gameplayMs": 211.711,
+            "artMs": 221.538
+          },
+          {
+            "gameplayMs": 146.308,
+            "artMs": 166.527
+          },
+          {
+            "gameplayMs": 161.755,
+            "artMs": 165.646
+          },
+          {
+            "gameplayMs": 189.395,
+            "artMs": 200.962
+          },
+          {
+            "gameplayMs": 180.213,
+            "artMs": 185.044
+          },
+          {
+            "gameplayMs": 193.408,
+            "artMs": 226.635
+          },
+          {
+            "gameplayMs": 208.697,
+            "artMs": 217.486
+          },
+          {
+            "gameplayMs": 159.569,
+            "artMs": 184.311
+          },
+          {
+            "gameplayMs": 207.965,
+            "artMs": 238.689
+          },
+          {
+            "gameplayMs": 169.801,
+            "artMs": 198.533
+          },
+          {
+            "gameplayMs": 157.656,
+            "artMs": 184.527
+          },
+          {
+            "gameplayMs": 211.094,
+            "artMs": 249.941
+          },
+          {
+            "gameplayMs": 198.888,
+            "artMs": 207.891
+          },
+          {
+            "gameplayMs": 168.126,
+            "artMs": 171.006
+          },
+          {
+            "gameplayMs": 158.52,
+            "artMs": 165.118
+          },
+          {
+            "gameplayMs": 169.874,
+            "artMs": 200.576
+          },
+          {
+            "gameplayMs": 173.076,
+            "artMs": 181.3
+          },
+          {
+            "gameplayMs": 177.681,
+            "artMs": 189.779
+          },
+          {
+            "gameplayMs": 174.918,
+            "artMs": 198.037
+          },
+          {
+            "gameplayMs": 247.748,
+            "artMs": 272.508
+          },
+          {
+            "gameplayMs": 161.787,
+            "artMs": 168.545
+          },
+          {
+            "gameplayMs": 138.412,
+            "artMs": 155.943
+          },
+          {
+            "gameplayMs": 165.041,
+            "artMs": 170.167
+          },
+          {
+            "gameplayMs": 191.998,
+            "artMs": 198.583
+          },
+          {
+            "gameplayMs": 153.105,
+            "artMs": 171.803
+          },
+          {
+            "gameplayMs": 175.315,
+            "artMs": 179.216
+          },
+          {
+            "gameplayMs": 276.629,
+            "artMs": 298.732
+          },
+          {
+            "gameplayMs": 180.076,
+            "artMs": 206.553
+          },
+          {
+            "gameplayMs": 213.517,
+            "artMs": 218.956
+          },
+          {
+            "gameplayMs": 183.251,
+            "artMs": 203.448
+          },
+          {
+            "gameplayMs": 192.198,
+            "artMs": 219.402
+          },
+          {
+            "gameplayMs": 156.94,
+            "artMs": 175.471
+          },
+          {
+            "gameplayMs": 193.256,
+            "artMs": 197.057
+          },
+          {
+            "gameplayMs": 169.732,
+            "artMs": 183.713
+          },
+          {
+            "gameplayMs": 168.6,
+            "artMs": 187.435
+          },
+          {
+            "gameplayMs": 164.522,
+            "artMs": 168.813
+          },
+          {
+            "gameplayMs": 158.999,
+            "artMs": 161.883
+          },
+          {
+            "gameplayMs": 203.695,
+            "artMs": 251.354
+          },
+          {
+            "gameplayMs": 179.732,
+            "artMs": 189.977
+          },
+          {
+            "gameplayMs": 182.237,
+            "artMs": 187.736
+          },
+          {
+            "gameplayMs": 162.578,
+            "artMs": 170.091
+          },
+          {
+            "gameplayMs": 145.753,
+            "artMs": 155.492
+          },
+          {
+            "gameplayMs": 197.226,
+            "artMs": 212.139
+          },
+          {
+            "gameplayMs": 238.927,
+            "artMs": 283.029
+          },
+          {
+            "gameplayMs": 237.571,
+            "artMs": 241.455
+          },
+          {
+            "gameplayMs": 210.7,
+            "artMs": 220.826
+          },
+          {
+            "gameplayMs": 215.558,
+            "artMs": 219.325
+          },
+          {
+            "gameplayMs": 170.024,
+            "artMs": 185.915
+          },
+          {
+            "gameplayMs": 208.603,
+            "artMs": 223.132
+          },
+          {
+            "gameplayMs": 151.321,
+            "artMs": 218.677
+          },
+          {
+            "gameplayMs": 227.51,
+            "artMs": 230.566
+          },
+          {
+            "gameplayMs": 193.088,
+            "artMs": 195.99
+          },
+          {
+            "gameplayMs": 160.649,
+            "artMs": 177.686
+          },
+          {
+            "gameplayMs": 190.526,
+            "artMs": 195.708
+          },
+          {
+            "gameplayMs": 223.533,
+            "artMs": 226.571
+          },
+          {
+            "gameplayMs": 203.599,
+            "artMs": 242.932
+          },
+          {
+            "gameplayMs": 186.65,
+            "artMs": 200.429
+          },
+          {
+            "gameplayMs": 227.09,
+            "artMs": 233.003
+          },
+          {
+            "gameplayMs": 303.012,
+            "artMs": 307.773
+          },
+          {
+            "gameplayMs": 290.326,
+            "artMs": 358.329
+          },
+          {
+            "gameplayMs": 212.564,
+            "artMs": 222.333
+          },
+          {
+            "gameplayMs": 242.255,
+            "artMs": 248.356
+          },
+          {
+            "gameplayMs": 197.881,
+            "artMs": 202.046
+          },
+          {
+            "gameplayMs": 207.807,
+            "artMs": 211.829
+          },
+          {
+            "gameplayMs": 208.169,
+            "artMs": 224.396
+          },
+          {
+            "gameplayMs": 201.966,
+            "artMs": 207.988
+          },
+          {
+            "gameplayMs": 206.259,
+            "artMs": 210.25
+          }
+        ],
+        "playedStateVerified": true,
+        "externalRequests": 0,
+        "loader": {
+          "attempted": 324,
+          "verified": 322,
+          "failed": 0,
+          "canceled": 2,
+          "evicted": 314,
+          "hits": 8,
+          "prefetches": 4,
+          "payloadBytes": 55479138,
+          "maximumActive": 2,
+          "maximumCached": 8,
+          "maximumDecodedEstimate": 12539904
+        },
+        "memoryProfile": {
+          "firstScene": {
+            "browserRssKiBByType": {
+              "browser": 59272,
+              "zygote": 52804,
+              "utility": 36916,
+              "gpu-process": 43532,
+              "renderer": 148240
+            },
+            "jsAndEmbedderBytes": {
+              "usedSize": 9496136,
+              "totalSize": 49950720,
+              "embedderHeapUsedSize": 2301328,
+              "backingStorageSize": 1156277
+            },
+            "dom": {
+              "documents": 1,
+              "nodes": 239,
+              "jsEventListeners": 353
+            }
+          },
+          "afterRouteBeforeReload": {
+            "browserRssKiBByType": {
+              "browser": 62688,
+              "zygote": 52804,
+              "utility": 37120,
+              "gpu-process": 51868,
+              "renderer": 684884
+            },
+            "jsAndEmbedderBytes": {
+              "usedSize": 27013804,
+              "totalSize": 86360064,
+              "embedderHeapUsedSize": 3715128,
+              "backingStorageSize": 2964068
+            },
+            "dom": {
+              "documents": 2,
+              "nodes": 396,
+              "jsEventListeners": 412
+            }
+          },
+          "afterReload": {
+            "browserRssKiBByType": {
+              "browser": 63080,
+              "zygote": 52804,
+              "utility": 37172,
+              "gpu-process": 48584,
+              "renderer": 567976
+            },
+            "jsAndEmbedderBytes": {
+              "usedSize": 18373360,
+              "totalSize": 100913152,
+              "embedderHeapUsedSize": 2126216,
+              "backingStorageSize": 6192398
+            },
+            "dom": {
+              "documents": 3,
+              "nodes": 574,
+              "jsEventListeners": 347
+            }
+          },
+          "afterIdle": {
+            "browserRssKiBByType": {
+              "browser": 62440,
+              "zygote": 52804,
+              "utility": 37180,
+              "gpu-process": 49768,
+              "renderer": 569976
+            },
+            "jsAndEmbedderBytes": {
+              "usedSize": 18381408,
+              "totalSize": 100913152,
+              "embedderHeapUsedSize": 2198496,
+              "backingStorageSize": 964214
+            },
+            "dom": {
+              "documents": 3,
+              "nodes": 574,
+              "jsEventListeners": 347
+            }
+          },
+          "afterForcedJsGc": {
+            "browserRssKiBByType": {
+              "browser": 62460,
+              "zygote": 52804,
+              "utility": 37180,
+              "gpu-process": 49768,
+              "renderer": 456372
+            },
+            "jsAndEmbedderBytes": {
+              "usedSize": 9398856,
+              "totalSize": 10338304,
+              "embedderHeapUsedSize": 955552,
+              "backingStorageSize": 456079
+            },
+            "dom": {
+              "documents": 2,
+              "nodes": 217,
+              "jsEventListeners": 331
+            }
+          },
+          "afterSimulatedBrowserMemoryPressure": {
+            "browserRssKiBByType": {
+              "browser": 62188,
+              "zygote": 52804,
+              "utility": 37276,
+              "gpu-process": 49868,
+              "renderer": 118920
+            },
+            "jsAndEmbedderBytes": {
+              "usedSize": 9398856,
+              "totalSize": 10338304,
+              "embedderHeapUsedSize": 955552,
+              "backingStorageSize": 456079
+            },
+            "dom": {
+              "documents": 2,
+              "nodes": 217,
+              "jsEventListeners": 331
+            }
+          }
+        }
+      }
+    ]
+  },
+  "bitmapMemory": {
+    "summary": {
+      "launches": 1,
+      "controlsMs": {
+        "count": 1,
+        "minimum": 1620.494,
+        "median": 1620.494,
+        "p95NearestRank": 1620.494,
+        "maximum": 1620.494
+      },
+      "firstSceneDecodedMs": {
+        "count": 1,
+        "minimum": 1665.335,
+        "median": 1665.335,
+        "p95NearestRank": 1665.335,
+        "maximum": 1665.335
+      },
+      "choiceToGameplayMs": {
+        "count": 104,
+        "minimum": 112.227,
+        "median": 188.292,
+        "p95NearestRank": 261.706,
+        "maximum": 299.907
+      },
+      "choiceToDecodedArtworkMs": {
+        "count": 104,
+        "minimum": 120.744,
+        "median": 225.078,
+        "p95NearestRank": 298.96,
+        "maximum": 315.676
+      },
+      "peakBrowserTreeKiB": {
+        "count": 1,
+        "minimum": 536068,
+        "median": 536068,
+        "p95NearestRank": 536068,
+        "maximum": 536068
+      },
+      "firstSceneUsedJsHeapBytes": {
+        "count": 1,
+        "minimum": 8781044,
+        "median": 8781044,
+        "p95NearestRank": 8781044,
+        "maximum": 8781044
+      },
+      "startupDeferredRequests": [
+        3
+      ],
+      "totalDeferredRequests": {
+        "count": 1,
+        "minimum": 327,
+        "median": 327,
+        "p95NearestRank": 327,
+        "maximum": 327
+      },
+      "externalRequests": 0
+    },
+    "rawRuns": [
+      {
+        "kind": "play",
+        "name": "large-bitmap-http",
+        "viewport": "desktop",
+        "round": 1,
+        "browserVersion": "151.0.7922.34",
+        "interactiveMs": 1620.494,
+        "illustratedMs": 1665.335,
+        "directorySelectionMs": null,
+        "usedSize": 8781044,
+        "totalSize": 49950720,
+        "embedderHeapUsedSize": 1537496,
+        "backingStorageSize": 3135790,
+        "peakBrowserTreeKiB": 536068,
+        "browserRssProfileThirds": [
+          {
+            "samples": 90,
+            "medianKiB": 404212,
+            "peakKiB": 469820
+          },
+          {
+            "samples": 90,
+            "medianKiB": 473656,
+            "peakKiB": 502428
+          },
+          {
+            "samples": 91,
+            "medianKiB": 485380,
+            "peakKiB": 536068
+          }
+        ],
+        "httpDelayMs": 0,
+        "httpChunkDelayMs": 0,
+        "startupDeferredRequests": 3,
+        "startupDeferredAttempted": 4,
+        "deferredRequests": 327,
+        "transitions": [
+          {
+            "gameplayMs": 130.932,
+            "artMs": 136.376
+          },
+          {
+            "gameplayMs": 112.227,
+            "artMs": 120.744
+          },
+          {
+            "gameplayMs": 129.459,
+            "artMs": 216.996
+          },
+          {
+            "gameplayMs": 149.401,
+            "artMs": 177.029
+          },
+          {
+            "gameplayMs": 136.647,
+            "artMs": 169.61
+          },
+          {
+            "gameplayMs": 129.55,
+            "artMs": 187.961
+          },
+          {
+            "gameplayMs": 142.643,
+            "artMs": 147.392
+          },
+          {
+            "gameplayMs": 164.835,
+            "artMs": 201.946
+          },
+          {
+            "gameplayMs": 139.602,
+            "artMs": 151.657
+          },
+          {
+            "gameplayMs": 179.675,
+            "artMs": 204.882
+          },
+          {
+            "gameplayMs": 145.468,
+            "artMs": 169.862
+          },
+          {
+            "gameplayMs": 141.954,
+            "artMs": 193.57
+          },
+          {
+            "gameplayMs": 154.311,
+            "artMs": 236.136
+          },
+          {
+            "gameplayMs": 186.806,
+            "artMs": 237.346
+          },
+          {
+            "gameplayMs": 135.58,
+            "artMs": 167.965
+          },
+          {
+            "gameplayMs": 226.874,
+            "artMs": 265.427
+          },
+          {
+            "gameplayMs": 216.284,
+            "artMs": 237.27
+          },
+          {
+            "gameplayMs": 184.081,
+            "artMs": 235.717
+          },
+          {
+            "gameplayMs": 165.005,
+            "artMs": 177.07
+          },
+          {
+            "gameplayMs": 143.755,
+            "artMs": 160.515
+          },
+          {
+            "gameplayMs": 134.037,
+            "artMs": 166.462
+          },
+          {
+            "gameplayMs": 119.814,
+            "artMs": 156.958
+          },
+          {
+            "gameplayMs": 156.819,
+            "artMs": 175.586
+          },
+          {
+            "gameplayMs": 148.345,
+            "artMs": 178.423
+          },
+          {
+            "gameplayMs": 132.741,
+            "artMs": 154.389
+          },
+          {
+            "gameplayMs": 146.868,
+            "artMs": 169.142
+          },
+          {
+            "gameplayMs": 120.165,
+            "artMs": 144.381
+          },
+          {
+            "gameplayMs": 156.459,
+            "artMs": 174.604
+          },
+          {
+            "gameplayMs": 140.535,
+            "artMs": 162.304
+          },
+          {
+            "gameplayMs": 146.097,
+            "artMs": 157.264
+          },
+          {
+            "gameplayMs": 139.283,
+            "artMs": 177.378
+          },
+          {
+            "gameplayMs": 209.14,
+            "artMs": 222.427
+          },
+          {
+            "gameplayMs": 130.624,
+            "artMs": 165.95
+          },
+          {
+            "gameplayMs": 185.124,
+            "artMs": 196.262
+          },
+          {
+            "gameplayMs": 143.688,
+            "artMs": 153.578
+          },
+          {
+            "gameplayMs": 180.672,
+            "artMs": 188.975
+          },
+          {
+            "gameplayMs": 166.258,
+            "artMs": 197.693
+          },
+          {
+            "gameplayMs": 188.165,
+            "artMs": 229.088
+          },
+          {
+            "gameplayMs": 246.485,
+            "artMs": 263.059
+          },
+          {
+            "gameplayMs": 197.61,
+            "artMs": 230.199
+          },
+          {
+            "gameplayMs": 215.192,
+            "artMs": 293.328
+          },
+          {
+            "gameplayMs": 188.407,
+            "artMs": 228.643
+          },
+          {
+            "gameplayMs": 162.141,
+            "artMs": 185.55
+          },
+          {
+            "gameplayMs": 217.547,
+            "artMs": 240.917
+          },
+          {
+            "gameplayMs": 187.919,
+            "artMs": 204.551
+          },
+          {
+            "gameplayMs": 199.796,
+            "artMs": 261.58
+          },
+          {
+            "gameplayMs": 251.082,
+            "artMs": 268.689
+          },
+          {
+            "gameplayMs": 224.92,
+            "artMs": 240.211
+          },
+          {
+            "gameplayMs": 230.94,
+            "artMs": 251.341
+          },
+          {
+            "gameplayMs": 219.263,
+            "artMs": 236.82
+          },
+          {
+            "gameplayMs": 225.751,
+            "artMs": 255.001
+          },
+          {
+            "gameplayMs": 218.506,
+            "artMs": 254.018
+          },
+          {
+            "gameplayMs": 163.4,
+            "artMs": 223.042
+          },
+          {
+            "gameplayMs": 152.575,
+            "artMs": 172.205
+          },
+          {
+            "gameplayMs": 163.892,
+            "artMs": 193.335
+          },
+          {
+            "gameplayMs": 215.961,
+            "artMs": 227.336
+          },
+          {
+            "gameplayMs": 157.817,
+            "artMs": 200.089
+          },
+          {
+            "gameplayMs": 196.507,
+            "artMs": 212.267
+          },
+          {
+            "gameplayMs": 165.453,
+            "artMs": 186.586
+          },
+          {
+            "gameplayMs": 192.964,
+            "artMs": 228.009
+          },
+          {
+            "gameplayMs": 165.12,
+            "artMs": 223.878
+          },
+          {
+            "gameplayMs": 197.617,
+            "artMs": 227.255
+          },
+          {
+            "gameplayMs": 183.659,
+            "artMs": 215.381
+          },
+          {
+            "gameplayMs": 220.891,
+            "artMs": 232.978
+          },
+          {
+            "gameplayMs": 223.093,
+            "artMs": 251.148
+          },
+          {
+            "gameplayMs": 187.95,
+            "artMs": 224.324
+          },
+          {
+            "gameplayMs": 177.906,
+            "artMs": 212.531
+          },
+          {
+            "gameplayMs": 188.871,
+            "artMs": 296.339
+          },
+          {
+            "gameplayMs": 292.558,
+            "artMs": 315.676
+          },
+          {
+            "gameplayMs": 220.26,
+            "artMs": 252.48
+          },
+          {
+            "gameplayMs": 211.16,
+            "artMs": 232.82
+          },
+          {
+            "gameplayMs": 216.541,
+            "artMs": 242.813
+          },
+          {
+            "gameplayMs": 207.09,
+            "artMs": 246.322
+          },
+          {
+            "gameplayMs": 215.332,
+            "artMs": 244.742
+          },
+          {
+            "gameplayMs": 214.946,
+            "artMs": 271.735
+          },
+          {
+            "gameplayMs": 269.814,
+            "artMs": 298.96
+          },
+          {
+            "gameplayMs": 299.907,
+            "artMs": 313.81
+          },
+          {
+            "gameplayMs": 261.706,
+            "artMs": 302.971
+          },
+          {
+            "gameplayMs": 270.381,
+            "artMs": 315.37
+          },
+          {
+            "gameplayMs": 238.838,
+            "artMs": 268.307
+          },
+          {
+            "gameplayMs": 185.829,
+            "artMs": 209.101
+          },
+          {
+            "gameplayMs": 186.403,
+            "artMs": 231.708
+          },
+          {
+            "gameplayMs": 221.877,
+            "artMs": 251.388
+          },
+          {
+            "gameplayMs": 188.177,
+            "artMs": 224.676
+          },
+          {
+            "gameplayMs": 193.756,
+            "artMs": 226.593
+          },
+          {
+            "gameplayMs": 205.796,
+            "artMs": 232.252
+          },
+          {
+            "gameplayMs": 222.362,
+            "artMs": 242.311
+          },
+          {
+            "gameplayMs": 217.609,
+            "artMs": 289.548
+          },
+          {
+            "gameplayMs": 297.86,
+            "artMs": 312.894
+          },
+          {
+            "gameplayMs": 223.408,
+            "artMs": 244.968
+          },
+          {
+            "gameplayMs": 227.611,
+            "artMs": 259.036
+          },
+          {
+            "gameplayMs": 209.517,
+            "artMs": 225.481
+          },
+          {
+            "gameplayMs": 213.238,
+            "artMs": 229.557
+          },
+          {
+            "gameplayMs": 196.159,
+            "artMs": 223.786
+          },
+          {
+            "gameplayMs": 198.65,
+            "artMs": 235.507
+          },
+          {
+            "gameplayMs": 186.343,
+            "artMs": 219.036
+          },
+          {
+            "gameplayMs": 210.077,
+            "artMs": 224.643
+          },
+          {
+            "gameplayMs": 239.907,
+            "artMs": 275.226
+          },
+          {
+            "gameplayMs": 186.956,
+            "artMs": 208.285
+          },
+          {
+            "gameplayMs": 183.621,
+            "artMs": 197.104
+          },
+          {
+            "gameplayMs": 236.332,
+            "artMs": 278.262
+          },
+          {
+            "gameplayMs": 215.021,
+            "artMs": 237.799
+          },
+          {
+            "gameplayMs": 198.022,
+            "artMs": 228.044
+          },
+          {
+            "gameplayMs": 200.102,
+            "artMs": 205.445
+          }
+        ],
+        "playedStateVerified": true,
+        "externalRequests": 0,
+        "loader": {
+          "attempted": 323,
+          "verified": 322,
+          "failed": 0,
+          "canceled": 1,
+          "evicted": 314,
+          "hits": 8,
+          "prefetches": 3,
+          "payloadBytes": 55479138,
+          "maximumActive": 2,
+          "maximumCached": 8,
+          "maximumDecodedEstimate": 10293504
+        },
+        "memoryProfile": {
+          "firstScene": {
+            "browserRssKiBByType": {
+              "browser": 58204,
+              "zygote": 52800,
+              "utility": 36956,
+              "gpu-process": 44104,
+              "renderer": 150724
+            },
+            "jsAndEmbedderBytes": {
+              "usedSize": 8784492,
+              "totalSize": 49950720,
+              "embedderHeapUsedSize": 1537496,
+              "backingStorageSize": 3135805
+            },
+            "dom": {
+              "documents": 1,
+              "nodes": 230,
+              "jsEventListeners": 327
+            }
+          },
+          "afterRouteBeforeReload": {
+            "browserRssKiBByType": {
+              "browser": 63548,
+              "zygote": 52800,
+              "utility": 37084,
+              "gpu-process": 49720,
+              "renderer": 320248
+            },
+            "jsAndEmbedderBytes": {
+              "usedSize": 17028760,
+              "totalSize": 87932928,
+              "embedderHeapUsedSize": 8097536,
+              "backingStorageSize": 14807176
+            },
+            "dom": {
+              "documents": 2,
+              "nodes": 460,
+              "jsEventListeners": 486
+            }
+          },
+          "afterReload": {
+            "browserRssKiBByType": {
+              "browser": 60988,
+              "zygote": 52800,
+              "utility": 37140,
+              "gpu-process": 46888,
+              "renderer": 246744
+            },
+            "jsAndEmbedderBytes": {
+              "usedSize": 18511236,
+              "totalSize": 95670272,
+              "embedderHeapUsedSize": 2557272,
+              "backingStorageSize": 18036190
+            },
+            "dom": {
+              "documents": 3,
+              "nodes": 673,
+              "jsEventListeners": 351
+            }
+          },
+          "afterIdle": {
+            "browserRssKiBByType": {
+              "browser": 62204,
+              "zygote": 52800,
+              "utility": 37192,
+              "gpu-process": 47568,
+              "renderer": 249648
+            },
+            "jsAndEmbedderBytes": {
+              "usedSize": 18520268,
+              "totalSize": 95670272,
+              "embedderHeapUsedSize": 2557272,
+              "backingStorageSize": 1544057
+            },
+            "dom": {
+              "documents": 3,
+              "nodes": 673,
+              "jsEventListeners": 351
+            }
+          },
+          "afterForcedJsGc": {
+            "browserRssKiBByType": {
+              "browser": 62224,
+              "zygote": 52800,
+              "utility": 37192,
+              "gpu-process": 47568,
+              "renderer": 137548
+            },
+            "jsAndEmbedderBytes": {
+              "usedSize": 9427020,
+              "totalSize": 10338304,
+              "embedderHeapUsedSize": 961416,
+              "backingStorageSize": 457623
+            },
+            "dom": {
+              "documents": 2,
+              "nodes": 217,
+              "jsEventListeners": 325
+            }
+          },
+          "afterSimulatedBrowserMemoryPressure": {
+            "browserRssKiBByType": {
+              "browser": 62440,
+              "zygote": 52800,
+              "utility": 37288,
+              "gpu-process": 47664,
+              "renderer": 128576
+            },
+            "jsAndEmbedderBytes": {
+              "usedSize": 9427020,
+              "totalSize": 10338304,
+              "embedderHeapUsedSize": 961416,
+              "backingStorageSize": 457623
+            },
+            "dom": {
+              "documents": 2,
+              "nodes": 217,
+              "jsEventListeners": 325
+            }
+          }
+        }
+      }
+    ],
+    "package": {
+      "name": "large-bitmap-http",
+      "artObjects": 2113,
+      "startupBytes": 3799198,
+      "playerSha256": "54bdd77731266784958b06af661175796e24884bd299e97df85b23f84403c5c0"
+    }
+  }
+}

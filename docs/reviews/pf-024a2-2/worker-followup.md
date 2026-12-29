@@ -58,6 +58,8 @@ The driver uses real loopback HTTP with a streaming multipart restore. GET and P
 
 ## Qualification boundaries
 
+[Runbook for the outstanding qualification gates](qualification-runbook.md)
+
 - Dedicated-volume ENOSPC still requires a host that can mount or provision a private quota. Cloud denied a user mount namespace with a read-only `/proc/self/uid_map`. The sandbox had no mount capabilities or FUSE device. The existing real SQLite page-quota test and injected filesystem-write fault remain covered. The dedicated-volume exercise needs exhaustion during staging, extraction and publication, followed by a reopen and exact retry with committed data intact.
 - Linux cgroup controls were read-only. An actual 2 GiB reference-host or dedicated cgroup run remains open, including overlapping near-tier operations. The measured sustained same-instance overlap uses the separate 75 MB workload.
 - macOS and Windows still require independent verification of worker termination, rename and file identity behavior, SQLite publication, and crash durability. These checks remain gates.
