@@ -3,6 +3,8 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { createInterface } from "node:readline";
 import { createRequire } from "node:module";
 import { monitorEventLoopDelay, performance } from "node:perf_hooks";
 import { setTimeout } from "node:timers/promises";
@@ -13,6 +15,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const [mode, first, second] = process.argv.slice(2);
 if (mode === "--phase") {
   await runPhase(first, second);
+} else if (mode === "--measure-writer") {
+  await runWriter(first);
 } else {
   if (!mode || !first) throw new Error("Specify source and restore disposable storage parents.");
   const source = mkdtempSync(join(resolve(mode), "qualification-source-"));
@@ -171,17 +175,24 @@ async function runPhase(step, statePath) {
         const update = second.prepare("UPDATE projects SET name=? WHERE id=?");
         const name = new ProjectRepository(second).get(state.projectId).name;
         update.run("Disposable concurrent edit", state.projectId);
-        let writerMilliseconds;
-        const from = performance.now();
-        const afterEdit = measure();
-        const writer = setTimeout(20).then(() => {
-          const transactionStart = performance.now();
-          update.run(name, state.projectId);
-          writerMilliseconds = { scheduledToFinish: Number((performance.now() - from).toFixed(1)),
-            write: Number((performance.now() - transactionStart).toFixed(1)) };
-        });
-        const duringWrite = await afterEdit;
-        await writer;
+        const writer = spawn(process.execPath, [fileURLToPath(import.meta.url), "--measure-writer", statePath],
+          { stdio: ["pipe", "pipe", "inherit"] });
+        const lines = createInterface({ input: writer.stdout });
+        let duringWrite, writerMilliseconds;
+        try {
+          const exited = once(writer, "exit");
+          const ready = await Promise.race([once(lines, "line"), exited]);
+          assert.equal(ready[0], "ready");
+          const reply = Promise.race([once(lines, "line"), exited]);
+          writer.stdin.end(JSON.stringify({ name, delay: 20 }));
+          duringWrite = await measure();
+          const result = await reply;
+          writerMilliseconds = JSON.parse(result[0]);
+          await exited;
+        } finally {
+          lines.close();
+          if (writer.exitCode === null && writer.signalCode === null) writer.kill("SIGTERM");
+        }
         const reverted = await measure();
         assert.equal(reverted.freshness, "current");
         Object.assign(details, { cold, warm, duringWrite, reverted, writerMilliseconds });
@@ -197,6 +208,13 @@ async function runPhase(step, statePath) {
       const copied = await service.duplicate(state.projectId, "Independent qualification copy");
       assert.notEqual(copied.id, state.projectId);
       assert.equal(artworkBinaryStore(database).usage(copied.id).total, state.bytes);
+      const wrongRole = database.prepare(`SELECT s.version_id FROM artwork_binary_edges s
+        JOIN artwork_versions sv ON sv.id=s.version_id
+        LEFT JOIN artwork_versions cv ON cv.project_id=? AND cv.asset_id=sv.asset_id AND cv.version=sv.version
+        LEFT JOIN artwork_binary_edges c ON c.version_id=cv.id AND c.role=s.role
+        WHERE s.project_id=? AND (c.digest IS NOT s.digest OR s.version_id=cv.id) LIMIT 1`).get(copied.id, state.projectId);
+      assert.equal(wrongRole, undefined);
+      assert.deepEqual(historyCounts(database, copied.id), historyCounts(database, state.projectId));
       Object.assign(details, { copiedBytes: state.bytes, history: historyCounts(database, copied.id) });
     }
     await setTimeout(20);
@@ -303,4 +321,22 @@ async function loadPriorStatus() {
     { flag: "wx", mode: 0o600 });
   try { return { service: (await import(pathToFileURL(path))).V3RecoveryService, path }; }
   catch (error) { rmSync(path, { force: true }); throw error; }
+}
+
+async function runWriter(statePath) {
+  const { ArtworkStoragePilot } = await import("../packages/persistence/dist/index.js");
+  const state = JSON.parse(readFileSync(statePath, "utf8"));
+  const database = ArtworkStoragePilot.reopen(state.pilot).open();
+  try {
+    database.exec("PRAGMA busy_timeout=12000");
+    const update = database.prepare("UPDATE projects SET name=? WHERE id=?");
+    console.log("ready");
+    const chunks = [];
+    for await (const chunk of process.stdin) chunks.push(chunk);
+    const { name, delay } = JSON.parse(Buffer.concat(chunks).toString());
+    await setTimeout(delay);
+    const started = performance.now();
+    update.run(name, state.projectId);
+    console.log(JSON.stringify({ waitedForWriteMs: Number((performance.now() - started).toFixed(1)) }));
+  } finally { database.close(); }
 }

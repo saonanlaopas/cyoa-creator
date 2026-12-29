@@ -387,12 +387,11 @@ export class V3RecoveryService {
       try {
         const path = join(this.spoolPath(record.backupId, "delivery"), "backup.zip");
         const seal = await currentFileSeal(path, record.bytes);
-        if (!state.seals.has(record.backupId)) {
+        if (state.seals.get(record.backupId) !== seal) {
           const checked = await verifyFile(path, record.bytes, record.archiveSha256, signal);
-          this.database.prepare(`INSERT OR IGNORE INTO recovery_v3_delivery_state(id,seal) VALUES (?,?)`).run(record.backupId, checked);
-        } else if (state.seals.get(record.backupId) !== seal) {
-          downloadStates.set(record.backupId, "damaged");
-          continue;
+          if (record.expiresAt <= Date.now()) { downloadStates.set(record.backupId, "expired"); continue; }
+          this.database.prepare(`INSERT INTO recovery_v3_delivery_state(id,seal) VALUES (?,?)
+            ON CONFLICT(id) DO UPDATE SET seal=excluded.seal WHERE reclaimed=0`).run(record.backupId, checked);
         }
         downloadStates.set(record.backupId, "available");
       } catch (error) {
@@ -497,8 +496,8 @@ export class V3RecoveryService {
 
   async attachment(projectId: string, backupId: string, signal?: AbortSignal) {
     this.requireProject(projectId);
-    const saved = this.database.prepare(`SELECT b.record_json,d.seal FROM recovery_v3_backups b
-      LEFT JOIN recovery_v3_delivery_state d ON d.id=b.id WHERE b.id=? AND b.project_id=?`).get(uuid.parse(backupId), projectId);
+    const saved = this.database.prepare("SELECT record_json FROM recovery_v3_backups WHERE id=? AND project_id=?")
+      .get(uuid.parse(backupId), projectId);
     if (!saved) throw new V3OperationError("recovery_v3_attachment_unavailable", "This download is unavailable.");
     const record = JSON.parse(String(saved.record_json)) as V3Receipt;
     if (record.expiresAt <= Date.now()) {
@@ -509,9 +508,6 @@ export class V3RecoveryService {
       const directory = this.spoolPath(record.backupId, "delivery");
       if (realpathSync(directory) !== directory) throw new Error("recovery_attachment_ownership");
       const path = join(directory, "backup.zip");
-      if (typeof saved.seal === "string" && saved.seal !== await currentFileSeal(path, record.bytes)) {
-        throw new Error("recovery_attachment_changed");
-      }
       const { stream } = await openVerifiedAttachment(path, record.bytes, record.archiveSha256, signal);
       return { record, stream };
     } catch (error) {

@@ -313,9 +313,15 @@ it("reports corrupt and missing verified attachments separately from historical 
   try { await file.write(Buffer.from("X"), 0, 1, 0); } finally { await file.close(); }
   const corrupt = await app.inject(backup.downloadUrl);
   const corruptStatus = (await app.inject(prefix)).json();
+  expect(corruptStatus.latestVerifiedBackup.downloadState).toBe("damaged");
+  const repair = await open(path, "r+");
+  try { await repair.write(Buffer.from("P"), 0, 1, 0); } finally { await repair.close(); }
+  expect((await app.inject(backup.downloadUrl)).statusCode).toBe(200);
+  expect((await app.inject(prefix)).json().latestVerifiedBackup.downloadState).toBe("available");
   await rm(path);
   const missing = await app.inject(backup.downloadUrl);
   const missingStatus = (await app.inject(prefix)).json();
+  expect(missingStatus.latestVerifiedBackup.downloadState).toBe("missing");
   expect([corrupt.statusCode, missing.statusCode]).toEqual([404, 404]);
   for (const status of [corruptStatus, missingStatus]) {
     expect(status).toMatchObject({ freshness: "current", latestVerifiedBackup: { verificationStatus: "verified", downloadAvailable: false } });

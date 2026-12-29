@@ -64,6 +64,26 @@ test("Creator downloads a streamed ZIP64 archive and previews and restores it to
         id: candidate.versionId, originalAvailability: "available", content: { provenance: { sourceSha256: imageSha256(original) } },
       });
     } finally { await restore.close(); }
+
+    const privateDownload = page.waitForEvent("download");
+    await workspace.getByRole("button", { name: "Export privacy-redacted archive" }).click();
+    const redactedPath = (await (await privateDownload).path())!;
+    const { address: redactedDestination } = await start();
+    const redacted = await browser.newPage();
+    try {
+      await redacted.goto(`${redactedDestination}/#long-form`);
+      const restoreForm = redacted.getByLabel("Restore project backup");
+      await restoreForm.getByLabel("Project backup file").setInputFiles(redactedPath);
+      await restoreForm.getByRole("button", { name: "Verify & preview" }).click();
+      await expect(restoreForm.getByText("Privacy-redacted ZIP64")).toBeVisible();
+      await restoreForm.getByLabel("I reviewed the identity, scope, exclusions, and collision state.").check();
+      await restoreForm.getByRole("button", { name: "Restore as project" }).click();
+      await expect(redacted.getByLabel("Switch project")).toHaveValue(projectId);
+      await redacted.getByRole("button", { name: "Backup & recovery" }).click();
+      const coverage = redacted.getByLabel("Backup and recovery");
+      await expect(coverage.getByText("Some exact artwork originals were removed by privacy redaction.")).toBeVisible();
+      await expect(coverage.getByRole("button", { name: "Create, verify & download backup" })).toBeDisabled();
+    } finally { await redacted.close(); }
   } finally {
     await Promise.all(children.filter((child) => child.exitCode === null && child.signalCode === null).map(async (child) => {
       const exit = once(child, "exit");
