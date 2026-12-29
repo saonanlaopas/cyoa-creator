@@ -1,19 +1,21 @@
 import { createHash, randomUUID } from "node:crypto";
-import { createReadStream, mkdirSync, mkdtempSync, readFileSync, statSync } from "node:fs";
+import { createReadStream, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { mkdir, open, rm, statfs } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { IMAGE_ASSET_LIMITS } from "@story-to-cyoa/domain";
 import {
-  artworkBinaryStore, openDatabase, PortableProjectRepository, ProjectRepository, RecoveryRepository, PORTABLE_PROJECT_TABLES, STUDIO_PORTABLE_TABLES, transaction,
+  ArtworkStoragePilot, artworkBinaryStore, openDatabase, PortableProjectRepository, ProjectRepository, RecoveryRepository, PORTABLE_PROJECT_TABLES, STUDIO_PORTABLE_TABLES, transaction,
   type PortableProjectRowSource, type PortableRow, type ProjectRecord, type StoryDatabase,
 } from "@story-to-cyoa/persistence";
 import { z } from "zod";
+import { prepareImageAsset } from "../image-asset-preparation.js";
 import { prepareStudioHistoryDuplicate } from "../studio-history-duplication.js";
 import { validatePortableAuthoringProject } from "../portable-project-validator.js";
+import { privacyProjection, redactedDigest, redactedName } from "./v3-redaction.js";
 import { ArchiveFormatError, archiveChunkBytes, writeAt, Zip64SpoolReader, Zip64SpoolWriter } from "./zip64.js";
 import {
   digestSchema, imageEnvelope, logicalFingerprint, manifestName, materializeImageEnvelope, maxArchiveBytes, maxManifestBytes,
-  maxMetadataBytes, maxRecordBytes, parseManifest, readRows, recoveryTables, semanticRow, spoolRows, tableName,
+  maxMetadataBytes, maxRecordBytes, parseManifest, qualificationArchiveBytes, readRows, recoveryTables, semanticRow, spoolRows, tableName,
   type RecoveryManifest, type RecoveryObject, type RecoveryShard,
 } from "./v3-format.js";
 
@@ -23,16 +25,20 @@ const uuid = z.string().uuid();
 const ttl = 30 * 60 * 1000;
 const compatiblePolicy = "isolated-canonical-v3" as const;
 const objectName = (entry: RecoveryObject) => `objects/${entry.digest}`;
-const objectPath = (folder: string, sha256: string) => join(folder, "objects", digestSchema.parse(sha256));
+const objectPath = (folder: string, sha256: string) => join(folder, "objects", digestSchema.parse(sha256).slice(0, 2), sha256);
 const shardPath = (folder: string, shard: RecoveryShard) => join(folder, tableName(shard.table));
 
 interface V3Receipt {
   backupId: string; projectId: string; fingerprint: string; archiveSha256: string; bytes: number;
   capturedRevision: number; capturedAt: string; verifiedAt: string; expiresAt: number;
   verificationPolicy: typeof compatiblePolicy;
+  exportMode: RecoveryManifest["exportMode"];
 }
 interface VerifiedStage { manifest: RecoveryManifest; projectName: string; directory: string }
-interface RestoreResult { projectId: string; backupId: string; restoreId: string; fingerprint: string }
+interface RestoreResult { projectId: string; backupId: string; restoreId: string; fingerprint: string; restoredAt: string }
+type SpoolKind = "backup" | "upload" | "delivery";
+interface SpoolOwner { id: string; kind: SpoolKind; pid: number; projectId: string | null }
+type InstallBoundary = "before-restore-commit" | "restore-committed";
 export class V3OperationError extends Error {
   constructor(readonly code: string, message: string, options?: ErrorOptions) { super(message, options); }
 }
@@ -43,7 +49,8 @@ export class V3RecoveryService {
   private readonly repository: PortableProjectRepository;
   private running = 0;
 
-  constructor(private readonly database: StoryDatabase, private readonly afterCapture?: (manifest: RecoveryManifest) => Promise<void>) {
+  constructor(private readonly database: StoryDatabase, private readonly afterCapture?: (manifest: RecoveryManifest) => Promise<void>,
+    private readonly installBoundary?: (boundary: InstallBoundary) => void) {
     const store = artworkBinaryStore(database);
     if (!store) throw new Error("recovery_v3_requires_disposable_pilot");
     this.store = store;
@@ -51,9 +58,11 @@ export class V3RecoveryService {
     mkdirSync(this.root, { recursive: true, mode: 0o700 });
     this.repository = new PortableProjectRepository(database);
     this.initialize();
+    this.reconcileInterruptedSpools();
   }
 
   private initialize() {
+    this.database.exec("PRAGMA cache_size=-8192; PRAGMA temp_store=FILE");
     transaction(this.database, () => {
       this.database.exec(`
         CREATE TABLE IF NOT EXISTS recovery_v3_revisions (
@@ -62,13 +71,22 @@ export class V3RecoveryService {
           id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
           revision INTEGER NOT NULL, fingerprint TEXT NOT NULL, record_json TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS recovery_v3_coverage ON recovery_v3_backups(project_id,revision DESC,id);
+        CREATE TABLE IF NOT EXISTS recovery_v3_failures (
+          project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE, fingerprint TEXT NOT NULL, failed_at TEXT NOT NULL, code TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS recovery_v3_installs (
-          operation_id TEXT PRIMARY KEY, project_id TEXT NOT NULL, archive_sha256 TEXT NOT NULL, result_json TEXT);
+          operation_id TEXT PRIMARY KEY, project_id TEXT NOT NULL, archive_sha256 TEXT NOT NULL, namespace TEXT NOT NULL UNIQUE, result_json TEXT);
+        CREATE TABLE IF NOT EXISTS recovery_v3_spools (
+          id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK(kind IN ('backup','upload','delivery')),
+          pid INTEGER NOT NULL, project_id TEXT);
+        CREATE TABLE IF NOT EXISTS artwork_binary_redactions (
+          project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          version_id TEXT PRIMARY KEY REFERENCES artifact_versions(id) ON DELETE CASCADE);
+        CREATE INDEX IF NOT EXISTS artwork_binary_redactions_project ON artwork_binary_redactions(project_id,version_id);
         CREATE TABLE IF NOT EXISTS recovery_v3_duplicates (
-          operation_id TEXT PRIMARY KEY, binding TEXT NOT NULL, result_json TEXT);
+          operation_id TEXT PRIMARY KEY, binding TEXT NOT NULL, namespace TEXT NOT NULL UNIQUE, result_json TEXT);
         INSERT OR IGNORE INTO recovery_v3_revisions SELECT id,0 FROM projects;
       `);
-      for (const table of [...PORTABLE_PROJECT_TABLES, ...STUDIO_PORTABLE_TABLES, "artwork_binary_edges"]) {
+      for (const table of [...PORTABLE_PROJECT_TABLES, ...STUDIO_PORTABLE_TABLES, "artwork_binary_edges", "artwork_binary_redactions"]) {
         for (const [event, ref] of [["INSERT", "NEW"], ["UPDATE", "NEW"], ["DELETE", "OLD"]]) {
           const owner = table === "projects" ? `${ref}.id` : table === "messages"
             ? `(SELECT project_id FROM conversations WHERE id=${ref}.conversation_id)`
@@ -82,6 +100,53 @@ export class V3RecoveryService {
       }
     });
   }
+
+  private spoolPath(id: string, kind: SpoolKind) {
+    uuid.parse(id);
+    return join(this.root, kind === "delivery" ? id : `${kind}-${id}`);
+  }
+  private allocateSpool(kind: SpoolKind, projectId?: string, id: string = randomUUID()) {
+    transaction(this.database, () => {
+      this.database.prepare("INSERT INTO recovery_v3_spools VALUES (?,?,?,?)").run(id, kind, process.pid, projectId ?? null);
+      if (kind === "backup" && projectId) this.store.lease(projectId, id);
+    });
+    const path = this.spoolPath(id, kind);
+    try { mkdirSync(path, { mode: 0o700 }); }
+    catch (error) {
+      // This call never acquired the directory, so an existing path cannot be removed here.
+      this.releaseSpool(id, kind, projectId ?? null);
+      throw error;
+    }
+    return { id, path };
+  }
+  private releaseSpool(id: string, kind: SpoolKind, projectId: string | null) {
+    transaction(this.database, () => {
+      if (kind === "backup" && projectId) this.store.releaseLease(projectId, id);
+      this.database.prepare("DELETE FROM recovery_v3_spools WHERE id=?").run(id);
+    });
+  }
+  private cleanSpool(id: string, kind: SpoolKind, projectId: string | null) {
+    const path = this.spoolPath(id, kind), stat = lstatSync(path, { throwIfNoEntry: false });
+    if (stat && (!stat.isDirectory() || realpathSync(path) !== path)) throw new ArchiveFormatError("ambiguous recovery spool ownership");
+    if (stat) rmSync(path, { recursive: true, force: true });
+    this.releaseSpool(id, kind, projectId);
+  }
+  private reconcileInterruptedSpools() {
+    const rows = this.database.prepare("SELECT id,kind,pid,project_id projectId FROM recovery_v3_spools WHERE pid<>? LIMIT 200")
+      .all(process.pid) as unknown as SpoolOwner[];
+    for (const row of rows) {
+      try { process.kill(row.pid, 0); }
+      catch (error) {
+        // A PID that is still live or not inspectable leaves its spool in place.
+        if ((error as NodeJS.ErrnoException).code === "ESRCH") {
+          const committed = row.kind === "delivery" && this.database.prepare("SELECT 1 FROM recovery_v3_backups WHERE id=?").get(row.id);
+          if (!committed) this.cleanSpool(row.id, row.kind, row.projectId);
+        }
+      }
+    }
+  }
+
+  get uploadLimit() { return this.store.recoveryStoragePolicy().qualification ? qualificationArchiveBytes : maxArchiveBytes; }
 
   active(projectId: string) { return this.store.active(projectId); }
   private requireProject(projectId: string) {
@@ -108,54 +173,70 @@ export class V3RecoveryService {
       WHERE project_id=? ORDER BY version_id,role`).iterate(projectId) as Iterable<Edge>;
   }
 
-  private capture(projectId: string, directory: string, signal?: AbortSignal) {
+  private redactedOriginals(projectId: string) {
+    return this.database.prepare("SELECT version_id FROM artwork_binary_redactions WHERE project_id=? ORDER BY version_id")
+      .all(projectId).map(({ version_id }) => String(version_id));
+  }
+
+  private capture(projectId: string, directory: string, exportMode: RecoveryManifest["exportMode"], signal?: AbortSignal) {
     return transaction(this.database, () => {
       this.requireProject(projectId);
       const revision = this.database.prepare("SELECT revision FROM recovery_v3_revisions WHERE project_id=?").get(projectId)!.revision as number;
-      const backupId = randomUUID(), objects = this.inventory(projectId);
-      const rows = this.repository.rowSource(projectId);
+      const backupId = randomUUID();
+      const projection = exportMode === "privacy-redacted" ? privacyProjection(this.database, projectId) : undefined;
+      const objects = projection ? this.database.prepare(`SELECT o.digest,o.bytes FROM artwork_binary_objects o JOIN artwork_files f
+        ON f.project_id=o.project_id AND f.sha256=o.digest WHERE o.project_id=? ORDER BY o.digest`).all(projectId) as RecoveryObject[] : this.inventory(projectId);
+      const rows = projection?.rows ?? this.repository.rowSource(projectId);
+      const omit = new Set(this.redactedOriginals(projectId));
       const edges = this.edges(projectId);
+      if (projection) for (const edge of edges) if (edge.role === "original") omit.add(edge.versionId);
+      const displayAndThumbnail = function* (all: Iterable<Edge>) { for (const edge of all) if (edge.role !== "original") yield edge; };
+      const artifactRows = function* () {
+        for (const row of rows.tables.artifact_versions) yield imageEnvelope(row);
+        if (projection) for (const row of projection.displayEnvelopes()) yield imageEnvelope(row);
+      };
       const tables: RecoveryShard[] = [];
       let remaining = maxMetadataBytes;
       for (const table of recoveryTables) {
         signal?.throwIfAborted();
-        const source = table === "binary-roles" ? edges : table in rows.tables
-          ? rows.tables[table as keyof typeof rows.tables] : rows.studio![table as keyof NonNullable<typeof rows.studio>];
-        const imageRows = function* () { for (const row of source) yield imageEnvelope(row); };
-        const meta = spoolRows(join(directory, tableName(table)), table, table === "artifact_versions" ? imageRows() : source, remaining);
+        const source = table === "binary-roles" ? (projection ? displayAndThumbnail(this.edges(projectId)) : edges)
+          : table === "artifact_versions" ? artifactRows()
+            : table in rows.tables ? rows.tables[table as keyof typeof rows.tables] : rows.studio![table as keyof NonNullable<typeof rows.studio>];
+        const meta = spoolRows(join(directory, tableName(table)), table, source, remaining);
         tables.push(meta);
         remaining -= meta.bytes;
       }
       const manifest = { schemaId: "cyoa.portable-project" as const, exportContractVersion: 3 as const,
-        verificationPolicy: compatiblePolicy, exportMode: "full-fidelity" as const,
+        verificationPolicy: compatiblePolicy, exportMode, redactedOriginals: [...omit].sort(),
         projectId, backupId, capturedRevision: revision, capturedAt: new Date().toISOString(), tables, objects };
       const encoded = Buffer.from(JSON.stringify({ ...manifest, fingerprint: logicalFingerprint(manifest) }));
-      return { manifest: parseManifest(encoded), encoded };
+      return { manifest: parseManifest(encoded, this.store.recoveryStoragePolicy().retainedBytes), encoded };
     });
   }
 
-  async createBackup(projectId: string, signal?: AbortSignal) {
+  async createBackup(projectId: string, signal?: AbortSignal, exportMode: RecoveryManifest["exportMode"] = "full-fidelity") {
     return this.withSlot(async () => {
       this.requireProject(projectId);
-      const release = this.store.lease(projectId);
-      const stage = mkdtempSync(join(this.root, "backup-"));
-      let delivery: string | undefined, verified = false;
+      const work = this.allocateSpool("backup", projectId);
+      const stage = work.path;
+      let deliveryId: string | undefined, verified = false, capturedFingerprint: string | undefined;
       try {
         mkdirSync(join(stage, "rows"));
-        const captured = this.capture(projectId, stage, signal);
+        const captured = this.capture(projectId, stage, exportMode, signal);
         const { manifest } = captured;
+        capturedFingerprint = manifest.fingerprint;
         await this.afterCapture?.(manifest);
         const payload = manifest.objects.reduce((n, object) => n + object.bytes, 0);
         const metadata = manifest.tables.reduce((n, table) => n + table.bytes, 0);
         await this.space(3 * payload + 3 * metadata);
-        delivery = join(this.root, manifest.backupId);
-        await mkdir(delivery, { mode: 0o700 });
-        const path = join(delivery, "backup.zip");
+        const delivery = this.allocateSpool("delivery", undefined, manifest.backupId);
+        deliveryId = delivery.id;
+        const path = join(delivery.path, "backup.zip");
         const file = await open(path, "wx", 0o600);
         let size: number;
         const hashes = createHash("sha256");
         try {
-          const writer = new Zip64SpoolWriter(file, maxArchiveBytes);
+          const writer = new Zip64SpoolWriter(file, this.uploadLimit);
           await writer.append(manifestName, captured.encoded.length, [captured.encoded], signal);
           for (const shard of manifest.tables) {
             await writer.append(tableName(shard.table), shard.bytes, createReadStream(shardPath(stage, shard), { highWaterMark: archiveChunkBytes }), signal);
@@ -173,17 +254,30 @@ export class V3RecoveryService {
         const record: V3Receipt = {
           backupId: manifest.backupId, projectId, fingerprint: manifest.fingerprint, bytes: size, archiveSha256: hashes.digest("hex"),
           capturedRevision: manifest.capturedRevision, capturedAt: manifest.capturedAt, verifiedAt: new Date().toISOString(),
-          expiresAt: Date.now() + ttl, verificationPolicy: compatiblePolicy,
+          expiresAt: Date.now() + ttl, verificationPolicy: compatiblePolicy, exportMode,
         };
         signal?.throwIfAborted();
-        this.database.prepare("INSERT INTO recovery_v3_backups VALUES (?,?,?,?,?)")
-          .run(record.backupId, projectId, record.capturedRevision, record.fingerprint, JSON.stringify(record));
+        await flushDirectory(delivery.path);
+        await flushDirectory(this.root);
+        transaction(this.database, () => {
+          this.database.prepare("INSERT INTO recovery_v3_backups VALUES (?,?,?,?,?)")
+            .run(record.backupId, projectId, record.capturedRevision, record.fingerprint, JSON.stringify(record));
+          this.database.prepare("DELETE FROM recovery_v3_spools WHERE id=?").run(record.backupId);
+        });
         verified = true;
         return { record, projectName: target.projectName, downloadUrl: `/api/projects/${projectId}/recovery/backups/${record.backupId}/download` };
+      } catch (error) {
+        if (capturedFingerprint && !signal?.aborted && exportMode === "full-fidelity") {
+          try {
+            this.database.prepare(`INSERT INTO recovery_v3_failures VALUES (?,?,?,?)
+              ON CONFLICT(project_id) DO UPDATE SET fingerprint=excluded.fingerprint,failed_at=excluded.failed_at,code=excluded.code`)
+              .run(projectId, capturedFingerprint, new Date().toISOString(), error instanceof V3OperationError ? error.code : "recovery_v3_verification_failed");
+          } catch { /* Keep the primary failure, including SQLite full. */ }
+        }
+        throw error;
       } finally {
-        release();
-        await rm(stage, { force: true, recursive: true });
-        if (delivery && !verified) await rm(delivery, { force: true, recursive: true });
+        this.cleanSpool(work.id, "backup", projectId);
+        if (deliveryId && !verified) this.cleanSpool(deliveryId, "delivery", null);
       }
     });
   }
@@ -195,9 +289,9 @@ export class V3RecoveryService {
       const records = (this.database.prepare("SELECT record_json FROM recovery_v3_backups WHERE project_id=? ORDER BY revision DESC,id")
         .all(projectId) as Array<{ record_json: string }>).map((row) => JSON.parse(row.record_json) as V3Receipt);
       const objects = this.inventory(projectId);
-      const eligible = records.find((record) => record.capturedRevision === revision && record.verificationPolicy === compatiblePolicy);
+      const eligible = records.find((record) => record.capturedRevision === revision && record.verificationPolicy === compatiblePolicy && record.exportMode === "full-fidelity");
       const rows = this.repository.rowSource(projectId);
-      const fingerprint = eligible?.fingerprint ?? logicalFingerprint({ projectId, objects, exportMode: "full-fidelity",
+      const fingerprint = eligible?.fingerprint ?? logicalFingerprint({ projectId, objects, exportMode: "full-fidelity", redactedOriginals: this.redactedOriginals(projectId),
         verificationPolicy: compatiblePolicy, tables: recoveryTables.map((table) => {
           const source = table === "binary-roles" ? this.edges(projectId) : table in rows.tables
             ? rows.tables[table as keyof typeof rows.tables] : rows.studio![table as keyof NonNullable<typeof rows.studio>];
@@ -222,9 +316,13 @@ export class V3RecoveryService {
     });
     const legacy = new RecoveryRepository(this.database);
     const reminders = legacy.getState(projectId);
-    const covered = state.records.find((record) => record.fingerprint === state.fingerprint && record.verificationPolicy === compatiblePolicy);
-    const freshness = state.damaged ? "backup-verification-failed" : covered ? "current"
-      : state.records.length ? "changes-since-backup" : "never-backed-up";
+    const priorLegacy = legacy.latestVerifiedBackup(projectId);
+    const covered = state.records.find((record) => record.fingerprint === state.fingerprint && record.verificationPolicy === compatiblePolicy && record.exportMode === "full-fidelity");
+    const failure = this.database.prepare("SELECT failed_at,code FROM recovery_v3_failures WHERE project_id=? AND fingerprint=?")
+      .get(projectId, state.fingerprint);
+    const latest = state.records.find((record) => record.exportMode === "full-fidelity");
+    const freshness = state.damaged ? "backup-verification-failed" : covered ? "current" : failure ? "backup-verification-failed"
+      : latest ? "changes-since-backup" : priorLegacy ? "schema-upgrade-since-backup" : "never-backed-up";
     const dismissed = reminders?.reminderDismissedForFingerprint === state.fingerprint;
     const snoozedUntil = reminders?.reminderSnoozedUntil ?? null;
     const display = (record: V3Receipt) => ({
@@ -235,12 +333,20 @@ export class V3RecoveryService {
       verificationMethodVersion: 3, applicationVersion: null, downloadAvailable: record.expiresAt > Date.now(),
       verificationDiagnostics: [{ code: "isolated_v3_restore_verified", message: "Canonical rows, binary roles and material were verified in an isolated restore." }],
     });
-    return { projectId, currentProjectFingerprint: state.fingerprint, currentSchemaVersion: 24, supportedSchemaVersion: 24, freshness,
-      latestVerifiedBackup: state.records[0] ? display(state.records[0]) : legacy.latestVerifiedBackup(projectId) ?? null,
+    return { projectId, streamingBackup: true, currentProjectFingerprint: state.fingerprint, currentSchemaVersion: 24, supportedSchemaVersion: 24, freshness,
+      latestVerifiedBackup: latest ? display(latest) : priorLegacy ?? null,
       coverageBackupId: covered?.backupId ?? null, reminder: { visible: freshness !== "current" && !dismissed && !(snoozedUntil && Date.parse(snoozedUntil) > Date.now()),
         dismissedForCurrentVersion: dismissed, snoozedUntil },
-      lastVerificationFailure: state.damaged ? { at: new Date().toISOString(), code: "recovery_v3_committed_material_damaged" } : null,
-      backups: [...state.records.map(display), ...legacy.listBackups(projectId)], restores: legacy.listRestores(projectId) };
+      lastVerificationFailure: state.damaged ? { at: new Date().toISOString(), code: "recovery_v3_committed_material_damaged" }
+        : failure && (!covered || String(failure.failed_at) > covered.verifiedAt) ? { at: String(failure.failed_at), code: String(failure.code) } : null,
+      backups: [...state.records.map(display), ...legacy.listBackups(projectId)],
+      restores: [...this.database.prepare("SELECT result_json FROM recovery_v3_installs WHERE project_id=? AND result_json IS NOT NULL ORDER BY rowid DESC")
+        .all(projectId).map((row) => {
+          const result = JSON.parse(String(row.result_json)) as RestoreResult;
+          return { ...result, schemaId: "cyoa.project-restore-record", schemaVersion: 3, restoreKind: "strict", sourceProjectId: result.projectId,
+            portableProjectFingerprint: result.fingerprint, restoredSemanticFingerprint: result.fingerprint, outcome: "restored",
+            diagnostics: [{ code: "atomic_v3_restore_verified", message: "The streamed archive was validated and installed atomically." }] };
+        }), ...legacy.listRestores(projectId)] };
   }
 
   reminder(projectId: string, action: string, days = 7) {
@@ -269,7 +375,8 @@ export class V3RecoveryService {
 
   async upload(source: AsyncIterable<Buffer>, options: { restore?: { operationId: string; archiveSha256: string; projectId: string }; truncated: () => boolean; signal?: AbortSignal }) {
     return this.withSlot(async () => {
-      const directory = mkdtempSync(join(this.root, "upload-"));
+      const spool = this.allocateSpool("upload");
+      const directory = spool.path;
       try {
         await this.space(0);
         const path = join(directory, "upload.zip");
@@ -279,7 +386,7 @@ export class V3RecoveryService {
         try {
           for await (const chunk of source) {
             options.signal?.throwIfAborted();
-            if (position + chunk.length > maxArchiveBytes) throw new V3OperationError("recovery_v3_upload_too_large", "The archive exceeds the pilot upload limit.");
+            if (position + chunk.length > this.uploadLimit) throw new V3OperationError("recovery_v3_upload_too_large", "The archive exceeds the pilot upload limit.");
             await writeAt(file, chunk, position);
             position += chunk.length;
             hash.update(chunk);
@@ -289,13 +396,22 @@ export class V3RecoveryService {
         } finally { await file.close(); }
         const archiveSha256 = hash.digest("hex");
         if (options.restore && archiveSha256 !== options.restore.archiveSha256) throw new V3OperationError("recovery_v3_preview_stale", "The uploaded bytes differ from the preview.");
+        if (options.restore) {
+          const operationId = uuid.parse(options.restore.operationId);
+          const previous = this.database.prepare("SELECT * FROM recovery_v3_installs WHERE operation_id=?").get(operationId);
+          if (previous && (previous.archive_sha256 !== archiveSha256 || previous.project_id !== options.restore.projectId)) {
+            throw new V3OperationError("recovery_v3_operation_conflict", "This operation has another exact archive binding.");
+          }
+          if (previous?.result_json) return JSON.parse(String(previous.result_json)) as RestoreResult;
+        }
         const stage = await this.verify(path, directory, options.signal);
         if (!options.restore) return { archiveSha256, manifest: stage.manifest, projectName: stage.projectName,
           conflict: !!this.repository.projectName(stage.manifest.projectId) };
         if (options.restore.projectId !== stage.manifest.projectId) throw new V3OperationError("recovery_v3_wrong_target", "The preview belongs to another project.");
         options.signal?.throwIfAborted();
-        return this.install(stage, archiveSha256, uuid.parse(options.restore.operationId));
-      } finally { await rm(directory, { recursive: true, force: true }); }
+        const checkStage = await checkVerifiedFiles(stage, options.signal);
+        return this.install(stage, archiveSha256, uuid.parse(options.restore.operationId), checkStage);
+      } finally { this.cleanSpool(spool.id, "upload", null); }
     });
   }
 
@@ -304,7 +420,8 @@ export class V3RecoveryService {
       this.requireProject(projectId);
       uuid.parse(operationId);
       const binding = JSON.stringify([projectId, name ?? null]);
-      this.database.prepare("INSERT OR IGNORE INTO recovery_v3_duplicates VALUES (?,?,NULL)").run(operationId, binding);
+      this.database.prepare("INSERT OR IGNORE INTO recovery_v3_duplicates VALUES (?,?,?,NULL)").run(operationId, binding, randomUUID());
+      const namespace = String(this.database.prepare("SELECT namespace FROM recovery_v3_duplicates WHERE operation_id=?").get(operationId)!.namespace);
       const replay = () => {
         const claim = this.database.prepare("SELECT * FROM recovery_v3_duplicates WHERE operation_id=?").get(operationId);
         if (claim?.binding !== binding) throw new V3OperationError("recovery_v3_operation_conflict", "This duplication has another exact binding.");
@@ -312,49 +429,77 @@ export class V3RecoveryService {
       };
       const prior = replay();
       if (prior) return prior;
-      const bytes = this.inventory(projectId).reduce((total, object) => total + object.bytes, 0);
-      await this.space(3 * bytes);
-      const release = this.store.lease(projectId);
+      const spool = this.allocateSpool("backup", projectId);
       try {
+        const revision = () => this.database.prepare("SELECT revision FROM recovery_v3_revisions WHERE project_id=?").get(projectId)?.revision;
+        const captured = transaction(this.database, () => ({ revision: revision(), objects: this.inventory(projectId) }));
+        const bytes = captured.objects.reduce((total, object) => total + object.bytes, 0);
+        await this.space(Math.ceil(2.36 * bytes));
+        const directory = join(spool.path, "objects");
+        mkdirSync(directory);
+        for (const object of captured.objects) {
+          const path = objectPath(spool.path, object.digest);
+          await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+          const bytes = this.store.archiveObject(projectId, object);
+          const file = await open(path, "wx", 0o600);
+          try { await writeAt(file, bytes, 0); await file.sync(); } finally { await file.close(); }
+        }
+        await flushObjectTree(spool.path, captured.objects);
         return new ProjectRepository(this.database).duplicate(projectId, name, validatePortableAuthoringProject, prepareStudioHistoryDuplicate, {
-          namespace: operationId, replay,
+          namespace, directory, replay,
+          checkCapture: () => {
+            if (revision() !== captured.revision) throw new V3OperationError("recovery_v3_duplicate_source_changed", "The project changed during duplication. Retry for a fresh snapshot.");
+          },
           record: (project) => this.database.prepare("UPDATE recovery_v3_duplicates SET result_json=? WHERE operation_id=?")
             .run(JSON.stringify(project), operationId),
         });
       } catch (error) {
-        transaction(this.database, () => { if (!replay()) this.store.discardUnpublishedArchiveInTransaction(operationId); });
+        transaction(this.database, () => { if (!replay()) this.store.discardUnpublishedArchiveInTransaction(namespace); });
         throw error;
-      } finally { release(); }
+      } finally { this.cleanSpool(spool.id, "backup", projectId); }
     });
   }
 
   private async verify(path: string, parent: string, signal?: AbortSignal): Promise<VerifiedStage> {
-    const reader = await Zip64SpoolReader.open(path, maxArchiveBytes);
+    const reader = await Zip64SpoolReader.open(path, this.uploadLimit);
     const directory = mkdtempSync(join(parent, "validated-"));
     try {
       const size = reader.size(manifestName);
       if (size === undefined || size > maxManifestBytes) throw new ArchiveFormatError("manifest size");
       const chunks = [];
       for await (const bytes of reader.read(manifestName, signal)) chunks.push(bytes);
-      const manifest = parseManifest(Buffer.concat(chunks, size));
+      const manifest = parseManifest(Buffer.concat(chunks, size), this.store.recoveryStoragePolicy().retainedBytes);
       const expected = [manifestName, ...manifest.tables.map(({ table }) => tableName(table)), ...manifest.objects.map(objectName)];
       if ([...reader.names()].join("\0") !== expected.join("\0")) throw new ArchiveFormatError("entries differ from manifest");
-      await this.space(3 * manifest.objects.reduce((sum, entry) => sum + entry.bytes, 0) + manifest.tables.reduce((sum, entry) => sum + entry.bytes, 0));
+      await this.space(Math.ceil(2.36 * manifest.objects.reduce((sum, entry) => sum + entry.bytes, 0))
+        + 2 * manifest.tables.reduce((sum, entry) => sum + entry.bytes, 0));
       await mkdir(join(directory, "rows"));
       await mkdir(join(directory, "objects"));
       for (const shard of manifest.tables) await extract(reader, tableName(shard.table), shardPath(directory, shard), shard.bytes, shard.sha256, signal);
-      for (const object of manifest.objects) await extract(reader, objectName(object), objectPath(directory, object.digest), object.bytes, object.digest, signal);
+      for (const object of manifest.objects) {
+        const path = objectPath(directory, object.digest);
+        await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+        await extract(reader, objectName(object), path, object.bytes, object.digest, signal);
+      }
+      await flushObjectTree(directory, manifest.objects);
       const stage = { manifest, directory, projectName: "" };
-      const database = openDatabase(join(directory, "isolated.sqlite"));
+      const qualification = this.store.recoveryStoragePolicy().qualification ? ArtworkStoragePilot.createQualification(directory) : undefined;
+      const isolatedPath = join(directory, "isolated.sqlite");
+      const database = qualification?.open() ?? openDatabase(isolatedPath);
       try {
+        database.exec("PRAGMA cache_size=-8192; PRAGMA temp_store=FILE");
         const repository = new PortableProjectRepository(database);
-        transaction(database, () => repository.importRowsInTransaction(this.rows(stage), validatePortableAuthoringProject));
+        transaction(database, () => repository.importRowsInTransaction(this.rows(stage), (database, projectId) => validatePortableAuthoringProject(database, projectId, { imageHistoryValidated: true })));
         this.checkClosure(database, stage);
+        await this.verifyOriginalMedia(database, stage, signal);
         this.verifyRows(database, stage);
         if (database.prepare("PRAGMA quick_check").get()?.quick_check !== "ok") throw new ArchiveFormatError("isolated database integrity");
         stage.projectName = repository.projectName(manifest.projectId)!;
         return stage;
-      } finally { database.close(); }
+      } finally {
+        database.close();
+        await rm(qualification?.directory ?? isolatedPath, { force: true, recursive: Boolean(qualification) });
+      }
     } finally { await reader.close(); }
   }
 
@@ -405,6 +550,37 @@ export class V3RecoveryService {
     const extra = database.prepare(`SELECT 1 FROM v3_objects o WHERE NOT EXISTS(SELECT 1 FROM artwork_files f WHERE f.sha256=o.digest)
       AND NOT EXISTS(SELECT 1 FROM v3_roles r WHERE r.digest=o.digest) LIMIT 1`).get();
     if (invalid || missing || invalidFiles || extra) throw new ArchiveFormatError("object or role closure");
+    const redaction = database.prepare(`SELECT 1 FROM artifact_versions a WHERE a.id=? AND a.artifact_type='image-asset'
+      AND json_extract(a.content_json,'$.provenance.sourceSha256')=? AND json_extract(a.content_json,'$.provenance.sourceName')=?
+      AND NOT EXISTS(SELECT 1 FROM v3_roles r WHERE r.versionId=a.id AND r.role='original')`);
+    for (const id of stage.manifest.redactedOriginals) {
+      if (!redaction.get(id, redactedDigest, redactedName)) throw new ArchiveFormatError("original omission differs from canonical metadata");
+    }
+    if (stage.manifest.exportMode === "privacy-redacted") {
+      if (database.prepare("SELECT 1 FROM v3_roles WHERE role='original' LIMIT 1").get()
+        || database.prepare(`SELECT 1 FROM artifact_versions WHERE artifact_type='image-asset' AND
+          (json_extract(content_json,'$.provenance.sourceSha256') IS NOT ? OR json_extract(content_json,'$.provenance.sourceName') IS NOT ?) LIMIT 1`)
+            .get(redactedDigest, redactedName)
+        || stage.manifest.tables.some((shard) => STUDIO_PORTABLE_TABLES.includes(shard.table as typeof STUDIO_PORTABLE_TABLES[number]) && shard.records !== 0)) {
+        throw new ArchiveFormatError("redacted archive contains private artwork or studio material");
+      }
+    }
+  }
+
+  private async verifyOriginalMedia(database: StoryDatabase, stage: VerifiedStage, signal?: AbortSignal) {
+    const rows = database.prepare(`SELECT DISTINCT r.digest,json_extract(a.content_json,'$.provenance.sourceMimeType') mime,
+      EXISTS(SELECT 1 FROM artwork_files f WHERE f.sha256=r.digest) canonical
+      FROM v3_roles r JOIN artifact_versions a ON a.id=r.versionId WHERE r.role='original'`);
+    for (const row of rows.iterate()) {
+      signal?.throwIfAborted();
+      if (row.canonical) {
+        if (row.mime !== "image/png") throw new ArchiveFormatError("original media type differs from shared canonical PNG");
+      } else {
+        try {
+          await prepareImageAsset(readFileSync(objectPath(stage.directory, String(row.digest))), "retained-original", "user-upload", String(row.mime));
+        } catch { throw new ArchiveFormatError("original media failed static decoding"); }
+      }
+    }
   }
 
   private verifyRows(database: StoryDatabase, stage: VerifiedStage) {
@@ -423,34 +599,80 @@ export class V3RecoveryService {
     }
   }
 
-  private install(stage: VerifiedStage, archiveSha256: string, operationId: string): RestoreResult {
+  private install(stage: VerifiedStage, archiveSha256: string, operationId: string, checkStage: () => void): RestoreResult {
     const { projectId, backupId, fingerprint } = stage.manifest;
-    this.database.prepare("INSERT OR IGNORE INTO recovery_v3_installs VALUES (?,?,?,NULL)").run(operationId, projectId, archiveSha256);
+    this.database.prepare("INSERT OR IGNORE INTO recovery_v3_installs VALUES (?,?,?,?,NULL)").run(operationId, projectId, archiveSha256, randomUUID());
+    let committed = false;
     try {
-      return transaction(this.database, () => {
+      const restored = transaction(this.database, () => {
         const claim = this.database.prepare("SELECT * FROM recovery_v3_installs WHERE operation_id=?").get(operationId);
         if (claim?.archive_sha256 !== archiveSha256 || claim.project_id !== projectId) {
           throw new V3OperationError("recovery_v3_operation_conflict", "This operation has another exact archive binding.");
         }
         if (claim.result_json) return JSON.parse(String(claim.result_json)) as RestoreResult;
         if (this.repository.projectName(projectId) !== undefined) throw new V3OperationError("recovery_v3_project_conflict", "A project with this identity exists.");
-        this.store.discardUnpublishedArchiveInTransaction(operationId);
-        this.repository.importRowsInTransaction(this.rows(stage), validatePortableAuthoringProject);
-        this.store.installArchiveInTransaction(projectId, operationId, stage.manifest.objects, this.readEdges(stage),
-          (object) => readFileSync(objectPath(stage.directory, object.digest)));
+        const namespace = String(claim.namespace);
+        checkStage();
+        this.store.discardUnpublishedArchiveInTransaction(namespace);
+        this.repository.importRowsInTransaction(this.rows(stage), (database, projectId) => validatePortableAuthoringProject(database, projectId, { imageHistoryValidated: true }));
+        checkStage();
+        this.store.promoteArchiveInTransaction(projectId, namespace, join(stage.directory, "objects"), stage.manifest.objects, this.readEdges(stage));
+        const redaction = this.database.prepare("INSERT INTO artwork_binary_redactions VALUES (?,?)");
+        for (const id of stage.manifest.redactedOriginals) redaction.run(projectId, id);
         this.verifyRows(this.database, stage);
-        const result = { projectId, backupId, fingerprint, restoreId: operationId };
+        const result = { projectId, backupId, fingerprint, restoreId: operationId, restoredAt: new Date().toISOString() };
         this.database.prepare("UPDATE recovery_v3_installs SET result_json=? WHERE operation_id=?").run(JSON.stringify(result), operationId);
+        this.installBoundary?.("before-restore-commit");
+        committed = true;
         return result;
       });
+      if (committed) this.installBoundary?.("restore-committed");
+      return restored;
     } catch (error) {
       transaction(this.database, () => {
         const claim = this.database.prepare("SELECT * FROM recovery_v3_installs WHERE operation_id=?").get(operationId);
-        if (claim?.archive_sha256 === archiveSha256 && !claim.result_json) this.store.discardUnpublishedArchiveInTransaction(operationId);
+        if (claim?.archive_sha256 === archiveSha256 && !claim.result_json) this.store.discardUnpublishedArchiveInTransaction(String(claim.namespace));
       });
       throw error;
     }
   }
+}
+
+async function checkVerifiedFiles(stage: VerifiedStage, signal?: AbortSignal) {
+  const expected = [
+    ...stage.manifest.tables.map((shard) => ({ path: shardPath(stage.directory, shard), bytes: shard.bytes, sha256: shard.sha256 })),
+    ...stage.manifest.objects.map((entry) => ({ path: objectPath(stage.directory, entry.digest), bytes: entry.bytes, sha256: entry.digest })),
+  ];
+  const identity = (path: string) => {
+    const state = lstatSync(path, { bigint: true, throwIfNoEntry: false });
+    if (!state?.isFile() || state.nlink !== 1n) throw new ArchiveFormatError("validated stage file is unavailable");
+    return { bytes: state.size, stamp: `${state.dev}:${state.ino}:${state.size}:${state.mtimeNs}:${state.ctimeNs}` };
+  };
+  const stamps = new Map<string, string>();
+  for (const entry of expected) {
+    const before = identity(entry.path);
+    const sha = createHash("sha256");
+    for await (const chunk of createReadStream(entry.path, { highWaterMark: archiveChunkBytes, signal })) sha.update(chunk);
+    if (before.bytes !== BigInt(entry.bytes) || sha.digest("hex") !== entry.sha256 || before.stamp !== identity(entry.path).stamp) {
+      throw new ArchiveFormatError("validated stage changed");
+    }
+    stamps.set(entry.path, before.stamp);
+  }
+  return () => {
+    for (const [path, stamp] of stamps) if (identity(path).stamp !== stamp) throw new ArchiveFormatError("validated stage changed");
+  };
+}
+
+async function flushObjectTree(path: string, objects: Iterable<RecoveryObject>) {
+  const shards = new Set([...objects].map((object) => dirname(objectPath(path, object.digest))));
+  for (const shard of shards) await flushDirectory(shard);
+  await flushDirectory(join(path, "objects"));
+  await flushDirectory(path);
+}
+
+async function flushDirectory(path: string) {
+  const directory = await open(path, "r");
+  try { await directory.sync(); } finally { await directory.close(); }
 }
 
 async function extract(reader: Zip64SpoolReader, name: string, target: string, bytes: number, expected: string, signal?: AbortSignal) {

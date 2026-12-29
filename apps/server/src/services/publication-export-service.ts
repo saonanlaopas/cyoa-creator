@@ -118,39 +118,7 @@ export class PublicationExportService {
   }
 
   private redactedStudioRows(projectId: string): PortableProjectRows {
-    // Canonical excerpts remain authored content, but omitted raw requests and message references must be unavailable.
-    const full = this.portable.exportStudioRows(projectId), rows = structuredClone(full);
-    rows.studio = Object.fromEntries(STUDIO_PORTABLE_TABLES.map((table) => [table, [] as PortableRow[]])) as NonNullable<PortableProjectRows["studio"]>;
-    const omissions: Array<{ kind: string; id: string; digest: string; availability: "redacted"; status?: string }> = [];
-    for (const table of STUDIO_PORTABLE_TABLES) for (const row of full.studio![table]) if (typeof row.id === "string") {
-      omissions.push({ kind: table, id: row.id, digest: sourceDigest(row), availability: "redacted", ...(typeof row.status === "string" ? { status: row.status } : {}) });
-    }
-    const excluded = new Set(rows.tables.artifact_versions.filter((row) => ["adaptation-intent-proposal", "conversational-edit-application", "source-evidence-material"].includes(String(row.artifact_type))).map((row) => String(row.id)));
-    for (const row of rows.tables.artifact_versions) {
-      if (excluded.has(String(row.id))) omissions.push({ kind: String(row.artifact_type), id: String(row.id), digest: sourceDigest(row), availability: "redacted" });
-      if (!excluded.has(String(row.id))) row.content_json = JSON.stringify(redactStudioArtifactContent(String(row.artifact_type), JSON.parse(String(row.content_json))));
-      if (row.artifact_id === "source") {
-        const value: unknown = JSON.parse(String(row.content_json));
-        row.content_json = JSON.stringify(isUnavailableSource(value) ? UnavailableSourceSchema.parse(value) : unavailableSource(AnalysisSourceSchema.parse(value)));
-      }
-    }
-    rows.tables.artifact_versions = rows.tables.artifact_versions.filter((row) => !excluded.has(String(row.id)));
-    redactFoundationBootstrapRows(rows, true);
-    resealRedactedNativeHistory(full, rows);
-    rows.tables.artifact_version_approvals = rows.tables.artifact_version_approvals.filter((row) => !excluded.has(String(row.version_id)));
-    const excludedNames = new Set(full.tables.artifact_versions.filter((row) => excluded.has(String(row.id))).map((row) => row.artifact_id));
-    rows.tables.artifact_workflow_state = rows.tables.artifact_workflow_state.filter((row) => !excludedNames.has(row.artifact_id));
-    rows.tables.artifact_dependencies = rows.tables.artifact_dependencies.filter((row) => !excludedNames.has(row.upstream_artifact_id) && !excludedNames.has(row.dependent_artifact_id));
-    const existing = rows.tables.artifact_versions.filter((row) => row.artifact_id === "studio-archive-evidence").sort((a, b) => Number(b.version) - Number(a.version))[0];
-    const previous = existing ? JSON.parse(String(existing.content_json)).omissions as typeof omissions : [];
-    const all = [...new Map([...previous, ...omissions].map((item) => [`${item.kind}:${item.id}`, item])).values()].sort((a, b) => sourceCanonicalJson(a).localeCompare(sourceCanonicalJson(b)));
-    const content = { schemaId: "cyoa.studio-archive-evidence", schemaVersion: 1, projectId, omissions: all };
-    if (existing) existing.content_json = JSON.stringify(content);
-    else if (all.length) rows.tables.artifact_versions.push({ id: `archive_${sourceDigest(content).slice(0, 32)}`, project_id: projectId,
-      artifact_id: "studio-archive-evidence", artifact_type: "studio-archive-evidence", version: 1, schema_version: 1,
-      content_json: JSON.stringify(content), stale: 0, restored_from_version_id: null, created_at: String(rows.tables.projects[0]!.created_at) });
-    for (const table of PORTABLE_PROJECT_TABLES) rows.tables[table].sort((a, b) => stableFingerprint(Object.fromEntries(Object.entries(a).sort())).localeCompare(stableFingerprint(Object.fromEntries(Object.entries(b).sort()))));
-    return rows;
+    return redactStudioProjectRows(this.portable.exportStudioRows(projectId));
   }
 
   previewPortable(bytes: Uint8Array): { manifest: PortableManifest; projectName: string; conflict: boolean } {
@@ -376,6 +344,42 @@ export class PublicationExportService {
     try { return String(this.portable.exportRows(projectId).tables.projects[0]?.name || "Interactive story"); }
     catch { return bundle.passages.find((item) => item.id === bundle.startPassageId)?.presentation.title ?? "Interactive story"; }
   }
+}
+
+export function redactStudioProjectRows(full: PortableProjectRows, readArtworkFile?: Parameters<typeof resealRedactedNativeHistory>[2]): PortableProjectRows {
+  // Canonical excerpts remain authored content, but omitted raw requests and message references must be unavailable.
+  const projectId = full.projectId, rows = structuredClone(full);
+  rows.studio = Object.fromEntries(STUDIO_PORTABLE_TABLES.map((table) => [table, [] as PortableRow[]])) as NonNullable<PortableProjectRows["studio"]>;
+  const omissions: Array<{ kind: string; id: string; digest: string; availability: "redacted"; status?: string }> = [];
+  for (const table of STUDIO_PORTABLE_TABLES) for (const row of full.studio![table]) if (typeof row.id === "string") {
+    omissions.push({ kind: table, id: row.id, digest: sourceDigest(row), availability: "redacted", ...(typeof row.status === "string" ? { status: row.status } : {}) });
+  }
+  const excluded = new Set(rows.tables.artifact_versions.filter((row) => ["adaptation-intent-proposal", "conversational-edit-application", "source-evidence-material"].includes(String(row.artifact_type))).map((row) => String(row.id)));
+  for (const row of rows.tables.artifact_versions) {
+    if (excluded.has(String(row.id))) omissions.push({ kind: String(row.artifact_type), id: String(row.id), digest: sourceDigest(row), availability: "redacted" });
+    if (!excluded.has(String(row.id))) row.content_json = JSON.stringify(redactStudioArtifactContent(String(row.artifact_type), JSON.parse(String(row.content_json))));
+    if (row.artifact_id === "source") {
+      const value: unknown = JSON.parse(String(row.content_json));
+      row.content_json = JSON.stringify(isUnavailableSource(value) ? UnavailableSourceSchema.parse(value) : unavailableSource(AnalysisSourceSchema.parse(value)));
+    }
+  }
+  rows.tables.artifact_versions = rows.tables.artifact_versions.filter((row) => !excluded.has(String(row.id)));
+  redactFoundationBootstrapRows(rows, true);
+  resealRedactedNativeHistory(full, rows, readArtworkFile);
+  rows.tables.artifact_version_approvals = rows.tables.artifact_version_approvals.filter((row) => !excluded.has(String(row.version_id)));
+  const excludedNames = new Set(full.tables.artifact_versions.filter((row) => excluded.has(String(row.id))).map((row) => row.artifact_id));
+  rows.tables.artifact_workflow_state = rows.tables.artifact_workflow_state.filter((row) => !excludedNames.has(row.artifact_id));
+  rows.tables.artifact_dependencies = rows.tables.artifact_dependencies.filter((row) => !excludedNames.has(row.upstream_artifact_id) && !excludedNames.has(row.dependent_artifact_id));
+  const existing = rows.tables.artifact_versions.filter((row) => row.artifact_id === "studio-archive-evidence").sort((a, b) => Number(b.version) - Number(a.version))[0];
+  const previous = existing ? JSON.parse(String(existing.content_json)).omissions as typeof omissions : [];
+  const all = [...new Map([...previous, ...omissions].map((item) => [`${item.kind}:${item.id}`, item])).values()].sort((a, b) => sourceCanonicalJson(a).localeCompare(sourceCanonicalJson(b)));
+  const content = { schemaId: "cyoa.studio-archive-evidence", schemaVersion: 1, projectId, omissions: all };
+  if (existing) existing.content_json = JSON.stringify(content);
+  else if (all.length) rows.tables.artifact_versions.push({ id: `archive_${sourceDigest(content).slice(0, 32)}`, project_id: projectId,
+    artifact_id: "studio-archive-evidence", artifact_type: "studio-archive-evidence", version: 1, schema_version: 1,
+    content_json: JSON.stringify(content), stale: 0, restored_from_version_id: null, created_at: String(rows.tables.projects[0]!.created_at) });
+  for (const table of PORTABLE_PROJECT_TABLES) rows.tables[table].sort((a, b) => stableFingerprint(Object.fromEntries(Object.entries(a).sort())).localeCompare(stableFingerprint(Object.fromEntries(Object.entries(b).sort()))));
+  return rows;
 }
 
 function studioExclusions(mode: "full-fidelity" | "privacy-redacted"): string[] {

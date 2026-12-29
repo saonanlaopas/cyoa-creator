@@ -1,3 +1,4 @@
+import { artworkStoragePolicy } from "./artwork-storage-policy.js";
 import { createHash } from "node:crypto";
 import { PNG } from "pngjs";
 import { IMAGE_ASSET_LIMITS, ImageAssetSchema, ImageFileSchema, sourceCanonicalJson, type ImageDesignation, type ImageFile, type RetainedArtworkCapacity } from "@story-to-cyoa/domain";
@@ -76,7 +77,7 @@ type AssetRow = { id: string; project_id: string; artifact_id: string; artifact_
 export function retainedArtworkCapacity(database: StoryDatabase, projectId: string): RetainedArtworkCapacity {
   const { retainedBytes } = database.prepare(`SELECT COALESCE(SUM(bytes),0) retainedBytes
     FROM artwork_files WHERE project_id=?`).get(projectId) as { retainedBytes: number };
-  const limitBytes = IMAGE_ASSET_LIMITS.projectFileBytes;
+  const limitBytes = artworkStoragePolicy(database).projectFileBytes;
   return { retainedBytes, limitBytes, remainingBytes: Math.max(0, limitBytes - retainedBytes) };
 }
 export function assertRetainedArtworkFits({ retainedBytes, limitBytes, remainingBytes }: RetainedArtworkCapacity, additionalBytes: number) {
@@ -99,8 +100,9 @@ export function assertImageProjectBudget(database: StoryDatabase, projectId: str
     budget.reviewedHeads += Number(asset.status !== "candidate") - Number(prior !== undefined && prior.status !== "candidate");
   }
   // One current review outcome per asset is completion capacity, including for legacy capped projects.
-  if (budget.assets > IMAGE_ASSET_LIMITS.assets) throw new Error(`image_project_budget_exceeded: retained asset count limit ${IMAGE_ASSET_LIMITS.assets}.`);
-  if (budget.versions - budget.reviewedHeads > IMAGE_ASSET_LIMITS.versions) throw new Error(`image_project_budget_exceeded: asset version limit ${IMAGE_ASSET_LIMITS.versions}, excluding current review outcomes.`);
+  const limits = artworkStoragePolicy(database);
+  if (budget.assets > limits.assets) throw new Error(`image_project_budget_exceeded: retained asset count limit ${limits.assets}.`);
+  if (budget.versions - budget.reviewedHeads > limits.versions) throw new Error(`image_project_budget_exceeded: asset version limit ${limits.versions}, excluding current review outcomes.`);
 }
 function previous(database: StoryDatabase, projectId: string, key: string, version: number) {
   return database.prepare("SELECT * FROM artifact_versions WHERE project_id=? AND artifact_id=? AND version=?").get(projectId, key, version - 1) as AssetRow | undefined;
@@ -128,7 +130,7 @@ export function assertImageArtifact(database: StoryDatabase, row: AssetRow, valu
   }
 }
 export function validateImageAssets(database: StoryDatabase, projectId: string): void {
-  const rows = database.prepare("SELECT * FROM artifact_versions WHERE project_id=? AND (artifact_type IN ('image-file','image-asset') OR artifact_id LIKE 'image-file:%' OR artifact_id LIKE 'image-asset:%') ORDER BY rowid").iterate(projectId) as Iterable<AssetRow>;
+  const rows = database.prepare("SELECT * FROM artifact_versions NOT INDEXED WHERE project_id=? AND (artifact_type IN ('image-file','image-asset') OR artifact_id LIKE 'image-file:%' OR artifact_id LIKE 'image-asset:%') ORDER BY rowid").iterate(projectId) as Iterable<AssetRow>;
   const bindings = { character: new Set<string>(), location: new Set<string>() };
   for (const row of rows) {
     const value = JSON.parse(row.content_json);

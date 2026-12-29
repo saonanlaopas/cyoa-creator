@@ -77,6 +77,11 @@ export function RecoveryWorkspace({ projectId, onProjectDeleted, onProjectRestor
             await refresh();
             setMessage(`Backup ${result.backupId} was verified and its browser download was initiated. Confirm that your browser retained it in durable storage.`);
           })}>Create, verify &amp; download backup</button>
+          {status.streamingBackup && <button disabled={busy} onClick={() => void perform(async () => {
+            const result = await createAndDownloadVerifiedBackup(projectId, "privacy-redacted");
+            await refresh();
+            setMessage(`Privacy-redacted archive ${result.backupId} was verified and its download was initiated.`);
+          })}>Export privacy-redacted archive</button>}
           {status.reminder.visible && <>
             <button disabled={busy} onClick={() => void perform(async () => { setStatus(await updateBackupReminder(projectId, { action: "snooze", days: 1 })); })}>Snooze 1 day</button>
             <button disabled={busy} onClick={() => void perform(async () => { setStatus(await updateBackupReminder(projectId, { action: "dismiss-current" })); })}>Dismiss for this version</button>
@@ -261,7 +266,9 @@ function RecoveryMessage({ message, busy }: { message: string; busy: boolean }) 
 
 function freshnessText(status: RecoveryStatus): string {
   switch (status.freshness) {
-    case "current": return "The latest verified backup matches the current semantic project and application/schema identity.";
+    case "current": return status.streamingBackup && status.coverageBackupId !== status.latestVerifiedBackup?.backupId
+      ? "A verified historical capture covers the current semantic project."
+      : "The latest verified backup matches the current semantic project and application/schema identity.";
     case "changes-since-backup": return "The project has meaningful changes since its latest verified backup.";
     case "schema-upgrade-since-backup": return "The project meaning matches, but the application or database schema changed since backup verification.";
     case "backup-verification-failed": return "The latest backup attempt for this project version failed verification and is not protection.";

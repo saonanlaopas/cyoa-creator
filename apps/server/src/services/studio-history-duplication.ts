@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { worldReference } from "./world-service.js";
-import { ArtifactRepository, PassageDraftRepository, PassagePlanRepository, ProjectRepository, WorkflowRepository, remapStudioValue, type StoryDatabase } from "@story-to-cyoa/persistence";
+import { artworkBinaryStore, ArtifactRepository, PassageDraftRepository, PassagePlanRepository, ProjectRepository, WorkflowRepository, remapStudioValue, type StoryDatabase } from "@story-to-cyoa/persistence";
 import { repairApplicationDefinitionFromRecord, RepairApplicationRecordSchema, RepairPlanRecordSchema, RepairProposalRecordSchema, sourceCanonicalJson } from "@story-to-cyoa/domain";
 import { compileNativeGame, narrativeReviewDigest, repairProposalFingerprint as repairDigest, selectCreativeDirectionContext, sourceInputFingerprint, type NativeCompilationInput, type ResolvedNativeCompilationInput } from "@story-to-cyoa/pipeline";
 import { createNativePlayerConfig, currentNativePassage, initializeNativeGame, listNativeGameChoices, loadNativeGame, runDeterministicPath, runPlaytestCampaign, serializedBytes, stableFingerprint, type PlaytestCampaignRecord } from "@story-to-cyoa/runtime";
 import { NATIVE_PREVIEW_INPUT_ARTIFACT_ID, NativeCompilationService, type NativeBuildRecord } from "./native-compilation-service.js";
+import { NATIVE_HISTORY_QUARANTINE_ARTIFACT_TYPE, NativeHistoryQuarantineSchema, nativeHistoryQuarantineRegistry, recoveryConfirmationFingerprint } from "./native-history-quarantine.js";
 import { buildPlaytestAnalysisSource } from "./playtest-service.js";
 import { SimulationService, type SimulationInputRecord, type SimulationRunRecord } from "./simulation-service.js";
 import type { NarrativeReviewAggregate } from "./narrative-review-service.js";
@@ -100,11 +101,14 @@ export function prepareStudioHistoryDuplicate(db: StoryDatabase, projectId: stri
     const original = JSON.parse(row.content_json);
     save(row, original, createNativePlayerConfig(mapped(original)));
   }
+  const quarantine = artworkBinaryStore(db)?.active(projectId) ? nativeHistoryQuarantineRegistry(artifacts, projectId) : undefined;
   const nativeInputs = new Map<string, ResolvedNativeCompilationInput>();
   for (const row of ofType("native-compilation-input")) {
     const original = JSON.parse(row.content_json) as NativeCompilationInput;
-    const resolved = mapped((row.artifact_id === NATIVE_PREVIEW_INPUT_ARTIFACT_ID
-      ? native.validatePreviewInput(projectId, row.id) : native.validateStoredInput(projectId, row.id)).resolved);
+    const held = quarantine?.byInput.get(row.id);
+    const resolved = mapped((held ? native.validatePreviewInputForRecovery(projectId, row.id, held)
+      : row.artifact_id === NATIVE_PREVIEW_INPUT_ARTIFACT_ID ? native.validatePreviewInput(projectId, row.id)
+        : native.validateStoredInput(projectId, row.id)).resolved);
     if (resolved.world) resolved.input.world = worldReference(resolved.world);
     if (resolved.illustrations && resolved.input.illustrations) {
       resolved.input.illustrations.presentationFingerprint = stableFingerprint(resolved.illustrations.presentation);
@@ -126,12 +130,28 @@ export function prepareStudioHistoryDuplicate(db: StoryDatabase, projectId: stri
     const original = JSON.parse(row.content_json) as NativeBuildRecord;
     const resolved = nativeInputs.get(original.compilationInputArtifactVersionId)!;
     if (!resolved) throw new Error("studio_duplicate_native_input_missing");
-    const bundle = compileNativeGame(resolved), game = loadNativeGame(bundle), state = initializeNativeGame(game);
+    const held = quarantine?.byBuild.get(row.id);
+    const options = held ? { historicalWorldStartMismatch: {
+      worldStartPassageId: mapped(held.worldStartPassageId), gameStartPassageId: mapped(held.reviewedPreviewStartPassageId),
+    } } : undefined;
+    const bundle = compileNativeGame(resolved, options), game = loadNativeGame(bundle, options), state = initializeNativeGame(game);
     const copy: NativeBuildRecord = { ...mapped(original),
       id: `nativebuild_${stableFingerprint({ inputArtifactVersionId: ids.get(original.compilationInputArtifactVersionId)!, sourceInputFingerprint: resolved.input.sourceInputFingerprint, bundleFingerprint: bundle.bundleFingerprint })}`,
       sourceInputFingerprint: resolved.input.sourceInputFingerprint, bundleFingerprint: bundle.bundleFingerprint, runtimeFingerprint: bundle.runtimeFingerprint,
       serializedBytes: serializedBytes(bundle), validation: { valid: true, loaded: true, smokePassageId: currentNativePassage(game, state).id, availableChoiceCount: listNativeGameChoices(game, state).length } };
     save(row, original, copy);
+  }
+  if (quarantine) for (const row of ofType(NATIVE_HISTORY_QUARANTINE_ARTIFACT_TYPE)) {
+    const original = NativeHistoryQuarantineSchema.parse(JSON.parse(row.content_json));
+    const entries = original.quarantines.map((entry) => {
+      const rebound = mapped(entry);
+      return { ...rebound, linkedBuildArtifactVersionIds: [...rebound.linkedBuildArtifactVersionIds].sort() };
+    }).sort((a, b) => a.inputArtifactVersionId.localeCompare(b.inputArtifactVersionId));
+    const quarantineListFingerprint = stableFingerprint(entries);
+    save(row, original, NativeHistoryQuarantineSchema.parse({
+      ...original, projectId: copyId, quarantines: entries, quarantineListFingerprint,
+      confirmationFingerprint: recoveryConfirmationFingerprint(original.sourceBackupSha256, quarantineListFingerprint),
+    }));
   }
   for (const row of ofType("repair-plan")) {
     const original = RepairPlanRecordSchema.parse(JSON.parse(row.content_json));

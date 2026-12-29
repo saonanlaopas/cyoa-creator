@@ -28,7 +28,8 @@ export function redactStudioArtifactContent(type: string, value: unknown): unkno
 }
 
 /** Availability changes exact authoring references, not gameplay. Rebind only those captured native seals. */
-export function resealRedactedNativeHistory(original: PortableProjectRows, redacted: PortableProjectRows): void {
+export function resealRedactedNativeHistory(original: PortableProjectRows, redacted: PortableProjectRows,
+  readArtworkFile?: Pick<ArtifactRepository, "readArtworkFile">["readArtworkFile"]): void {
   const originalArtifacts = new Map(original.tables.artifact_versions.map((row) => [String(row.id), row]));
   const redactedArtifacts = new Map(redacted.tables.artifact_versions.map((row) => [String(row.id), row]));
   const structure = new Map(original.tables.passage_structure_versions.map((row) => [String(row.id), row]));
@@ -47,7 +48,8 @@ export function resealRedactedNativeHistory(original: PortableProjectRows, redac
   const reader: Pick<ArtifactRepository, "getVersion" | "getCurrent" | "readArtworkFile"> = {
     getVersion: <T,>(id: string) => artifact<T>(originalArtifacts.get(id)),
     getCurrent: <T,>(projectId: string, key: string) => artifact<T>([...originalArtifacts.values()].filter((r) => r.project_id === projectId && r.artifact_id === key).sort((a, b) => Number(b.version) - Number(a.version))[0]),
-    readArtworkFile(projectId, digest) {
+    readArtworkFile(projectId, digest, versionId) {
+      if (readArtworkFile) return readArtworkFile(projectId, digest, versionId);
       const row = reader.getCurrent(projectId, `image-file:${digest}`);
       if (!row || row.artifactType !== "image-file" || row.version !== 1) throw new Error("scene_file_missing");
       return validateImageFile(row.content);

@@ -38,6 +38,8 @@ export interface RestoreRecord {
 
 export interface RecoveryStatus {
   projectId: string;
+  streamingBackup?: boolean;
+  coverageBackupId?: string | null;
   currentProjectFingerprint: string;
   currentSchemaVersion: number;
   supportedSchemaVersion: number;
@@ -97,8 +99,8 @@ const root = (projectId: string) => `/api/projects/${encodeURIComponent(projectI
 
 export const loadRecoveryStatus = async (projectId: string) => json<RecoveryStatus>(await fetch(root(projectId)));
 
-export async function createAndDownloadVerifiedBackup(projectId: string): Promise<{ backupId: string; fingerprint: string }> {
-  const response = await fetch(`${root(projectId)}/backups`, { method: "POST" });
+export async function createAndDownloadVerifiedBackup(projectId: string, mode?: "privacy-redacted"): Promise<{ backupId: string; fingerprint: string }> {
+  const response = await fetch(`${root(projectId)}/backups${mode ? `?mode=${mode}` : ""}`, { method: "POST" });
   if (!response.ok) {
     const body = await response.json() as { error?: string };
     throw new Error(body.error ?? "Verified backup creation failed");
@@ -138,13 +140,20 @@ async function backupUpload<T>(
 
 interface StreamedPreview {
   archiveSha256: string;
-  manifest: { projectId: string; backupId: string; fingerprint: string; tables: Array<{ table: string; records: number }> };
+  manifest: { projectId: string; backupId: string; fingerprint: string; exportMode: "full-fidelity" | "privacy-redacted"; tables: Array<{ table: string; records: number }> };
   projectName: string;
   conflict: boolean;
 }
 
 async function isStreamedBackup(file: File) {
-  const bytes = new Uint8Array(await file.slice(0, 43).arrayBuffer());
+  const header = file.slice(0, 43);
+  const buffer = typeof header.arrayBuffer === "function" ? await header.arrayBuffer() : await new Promise<ArrayBuffer>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(reader.error);
+    reader.onload = () => resolve(reader.result as ArrayBuffer);
+    reader.readAsArrayBuffer(header);
+  });
+  const bytes = new Uint8Array(buffer);
   return bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3 && bytes[3] === 4
     && bytes[4] === 45 && bytes[5] === 0 && new TextDecoder().decode(bytes.subarray(30, 43)) === "manifest.json";
 }
@@ -158,7 +167,7 @@ export async function previewProjectBackup(file: File): Promise<BackupPreview> {
   return {
     streamed: { archiveSha256: result.archiveSha256, operationId: crypto.randomUUID() },
     record: { projectId: manifest.projectId, backupId: manifest.backupId, portableProjectFingerprint: manifest.fingerprint },
-    manifest: { projectId: manifest.projectId, projectFingerprint: manifest.fingerprint, historyMode: "Full-fidelity ZIP64",
+    manifest: { projectId: manifest.projectId, projectFingerprint: manifest.fingerprint, historyMode: manifest.exportMode === "privacy-redacted" ? "Privacy-redacted ZIP64" : "Full-fidelity ZIP64",
       counts: Object.fromEntries(manifest.tables.map(({ table, records }) => [table, records])),
       exclusions: ["Browser-local player saves", "Credentials and application preferences", "Temporary files and derived indexes"] },
     projectName: result.projectName, conflict: result.conflict,

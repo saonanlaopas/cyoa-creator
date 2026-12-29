@@ -8,6 +8,7 @@ import { archiveChunkBytes, ArchiveFormatError, archiveEntryLimit } from "./zip6
 export const recoveryTables = [...PORTABLE_PROJECT_TABLES, ...STUDIO_PORTABLE_TABLES, "binary-roles"] as const;
 export type RecoveryTable = typeof recoveryTables[number];
 export const maxArchiveBytes = 192 * 1024 * 1024;
+export const qualificationArchiveBytes = 1_112_000_000;
 export const maxMetadataBytes = 96 * 1024 * 1024;
 export const maxRecordBytes = 16 * 1024 * 1024;
 export const maxManifestBytes = 3 * 1024 * 1024;
@@ -18,7 +19,8 @@ export const manifestSchema = z.object({
   schemaId: z.literal("cyoa.portable-project"),
   exportContractVersion: z.literal(3),
   verificationPolicy: z.literal("isolated-canonical-v3"),
-  exportMode: z.literal("full-fidelity"),
+  exportMode: z.enum(["full-fidelity", "privacy-redacted"]),
+  redactedOriginals: z.array(z.string().min(1).max(240)).max(8_000),
   projectId: z.string().uuid(),
   backupId: z.string().uuid(),
   capturedRevision: z.number().int().nonnegative().safe(),
@@ -45,19 +47,20 @@ export const digest = (bytes: Uint8Array | string) => createHash("sha256").updat
 export const canonicalRow = (row: PortableRow) =>
   JSON.stringify(Object.fromEntries(Object.keys(row).sort().map((key) => [key, row[key]])));
 
-export function logicalFingerprint(manifest: Pick<RecoveryManifest, "projectId" | "exportMode" | "verificationPolicy" | "tables" | "objects">) {
-  return digest(JSON.stringify([manifest.verificationPolicy, manifest.exportMode, manifest.projectId,
+export function logicalFingerprint(manifest: Pick<RecoveryManifest, "projectId" | "exportMode" | "verificationPolicy" | "tables" | "objects" | "redactedOriginals">) {
+  return digest(JSON.stringify([manifest.verificationPolicy, manifest.exportMode, manifest.projectId, manifest.redactedOriginals,
     manifest.tables.map(({ table, semanticSha256, records }) => [table, semanticSha256, records]),
     manifest.objects.map(({ digest, bytes }) => [digest, bytes])]));
 }
 
-export function parseManifest(body: Buffer) {
+export function parseManifest(body: Buffer, retainedLimit: number) {
   const manifest = manifestSchema.parse(JSON.parse(utf8.decode(body)));
   const expectedTables = recoveryTables.join("\0");
   if (manifest.tables.map((entry) => entry.table).join("\0") !== expectedTables
     || manifest.tables.reduce((n, entry) => n + entry.bytes, 0) > maxMetadataBytes
-    || manifest.objects.reduce((n, object) => n + object.bytes, 0) > IMAGE_ASSET_LIMITS.projectFileBytes
+    || manifest.objects.reduce((n, object) => n + object.bytes, 0) > retainedLimit
     || manifest.objects.some((object, index) => index > 0 && manifest.objects[index - 1]!.digest >= object.digest)
+    || manifest.redactedOriginals.some((id, index) => index > 0 && manifest.redactedOriginals[index - 1]! >= id)
     || manifest.fingerprint !== logicalFingerprint(manifest)) throw new ArchiveFormatError("manifest inventory or fingerprint");
   return manifest;
 }

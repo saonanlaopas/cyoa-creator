@@ -1,11 +1,13 @@
 import { afterEach, expect, it } from "vitest";
-import { randomUUID } from "node:crypto";
-import { createReadStream } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { randomBytes, randomUUID } from "node:crypto";
+import { createReadStream, existsSync } from "node:fs";
 import { mkdtemp, open, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
-import { ArtworkStoragePilot, artworkBinaryStore, ImageAssetRepository, ProjectRepository } from "@story-to-cyoa/persistence";
+import { ArtworkStoragePilot, artworkBinaryStore, encodeAssetPng, ImageAssetRepository, ProjectRepository } from "@story-to-cyoa/persistence";
 import { AssetLibraryService } from "../src/services/asset-library-service.js";
 import { V3RecoveryService } from "../src/services/recovery/v3-service.js";
 import { Zip64SpoolReader, Zip64SpoolWriter } from "../src/services/recovery/zip64.js";
@@ -133,3 +135,161 @@ it("cancels an upload without publishing a project", async () => {
   expect((await stat(path)).size).toBe(128);
   expect(new ProjectRepository(target).list()).toEqual([]);
 });
+
+it("copies exact private objects independently and replays the committed duplicate", async () => {
+  const { database, pilot, project, source, approved } = await fixture();
+  const app = buildApp({ artworkStoragePilot: pilot });
+  cleanups.push(() => app.close());
+  const operationId = randomUUID();
+  const duplicate = () => app.inject({ method: "POST", url: `/api/projects/${project.id}/duplicate`,
+    headers: { "x-cyoa-recovery-operation": operationId }, payload: { name: "Independent harbor" } });
+  const response = await duplicate();
+  expect(response.statusCode, response.body).toBe(201);
+  const copy = response.json();
+  expect((await duplicate()).json()).toEqual(copy);
+  expect(copy.id).not.toBe(project.id);
+  const repository = new ImageAssetRepository(database);
+  const copiedAsset = repository.approved(copy.id, approved.assetId)!;
+  expect(copiedAsset.id).not.toBe(approved.versionId);
+  expect(copiedAsset.content.fileSha256).toBe(repository.version(project.id, approved.versionId).content.fileSha256);
+  const store = artworkBinaryStore(database)!;
+  expect(store.readOriginal(copy.id, approved.assetId, copiedAsset.id)).toEqual(source);
+  const sourceStorage = database.prepare("SELECT namespace FROM artwork_binary_projects WHERE project_id=?").get(project.id)!;
+  await rm(join(pilot.directory, "objects", String(sourceStorage.namespace)), { recursive: true });
+  expect(store.readOriginal(copy.id, approved.assetId, copiedAsset.id)).toEqual(source);
+  expect(() => store.readOriginal(project.id, approved.assetId, approved.versionId)).toThrow("image_binary_missing");
+}, 30_000);
+
+it("creates a distinct privacy-redacted archive, preserves the display, and excludes original provenance from coverage", async () => {
+  const { root, database, project, approved, source } = await fixture();
+  const service = new V3RecoveryService(database);
+  const canonical = encodeAssetPng(1, 1, Buffer.from([24, 45, 87, 255]));
+  const shared = await new AssetLibraryService(database).upload({
+    projectId: project.id, operationId: randomUUID(), approved: true, metadata: imageMetadata,
+  }, Buffer.from(canonical.base64, "base64"), "shared-disposable.png", "image/png");
+  const full = await service.createBackup(project.id);
+  const redacted = await service.createBackup(project.id, undefined, "privacy-redacted");
+  expect(redacted.record.fingerprint).not.toBe(full.record.fingerprint);
+  expect(service.status(project.id)).toMatchObject({ freshness: "current", coverageBackupId: full.record.backupId });
+  const path = join(artworkBinaryStore(database)!.recoveryRoot(), "recovery-v3", redacted.record.backupId, "backup.zip");
+  const zip = await Zip64SpoolReader.open(path, 192 * 1024 * 1024);
+  try {
+    for (const name of zip.names()) {
+      const chunks = [];
+      for await (const bytes of zip.read(name)) chunks.push(bytes);
+      const body = Buffer.concat(chunks);
+      expect(body.includes(source)).toBe(false);
+      expect(body.includes("PRIVATE-ORIGINAL-DISPOSABLE")).toBe(false);
+      expect(body.includes("private-disposable.jpeg")).toBe(false);
+    }
+  } finally { await zip.close(); }
+  const target = ArtworkStoragePilot.create(root).open();
+  cleanups.push(() => target.close());
+  const imported = new V3RecoveryService(target);
+  const preview = await imported.upload(createReadStream(path), { truncated: () => false });
+  if (!("archiveSha256" in preview)) throw new Error("Missing preview");
+  expect(preview.manifest.redactedOriginals).toContain(approved.versionId);
+  await imported.upload(createReadStream(path), { truncated: () => false, restore: {
+    operationId: randomUUID(), archiveSha256: preview.archiveSha256, projectId: project.id,
+  } });
+  const original = new ImageAssetRepository(database).version(project.id, approved.versionId);
+  expect(new ImageAssetRepository(target).file(project.id, original.content.fileSha256))
+    .toEqual(new ImageAssetRepository(database).file(project.id, original.content.fileSha256));
+  expect(artworkBinaryStore(target)!.originalAvailability(project.id, approved.versionId)).toBe("redacted");
+  expect(() => artworkBinaryStore(target)!.readOriginal(project.id, approved.assetId, approved.versionId)).toThrow("image_binary_original_unavailable");
+  expect(artworkBinaryStore(target)!.originalAvailability(project.id, shared.versionId)).toBe("redacted");
+  expect(() => artworkBinaryStore(target)!.readOriginal(project.id, shared.assetId, shared.versionId)).toThrow("image_binary_original_unavailable");
+  expect(new ImageAssetRepository(target).file(project.id, canonical.sha256).base64).toBe(canonical.base64);
+  expect(imported.status(project.id).freshness).toBe("never-backed-up");
+}, 30_000);
+
+it.each(["before-restore-commit", "restore-committed"])("recovers from real process exit at %s", async (boundary) => {
+  const { root, database, project, source, approved } = await fixture();
+  const archive = await new V3RecoveryService(database).createBackup(project.id);
+  const path = join(artworkBinaryStore(database)!.recoveryRoot(), "recovery-v3", archive.record.backupId, "backup.zip");
+  const target = ArtworkStoragePilot.create(root);
+  const input = { projectId: project.id, operationId: randomUUID(), archiveSha256: archive.record.archiveSha256 };
+  const worker = fileURLToPath(new URL("./fixtures/streamed-recovery-worker.mjs", import.meta.url));
+  const child = spawnSync(process.execPath, [worker, target.directory, path, JSON.stringify(input), boundary], { encoding: "utf8", timeout: 20_000 });
+  expect(child.error, child.stderr).toBeUndefined();
+  expect(child.status, child.stderr).toBe(73);
+  const restarted = target.open();
+  cleanups.push(() => restarted.close());
+  const service = new V3RecoveryService(restarted);
+  expect(restarted.prepare("SELECT COUNT(*) count FROM recovery_v3_spools").get()).toMatchObject({ count: 0 });
+  expect(Boolean(new ProjectRepository(restarted).get(project.id))).toBe(boundary === "restore-committed");
+  const claim = restarted.prepare("SELECT namespace,result_json FROM recovery_v3_installs WHERE operation_id=?").get(input.operationId)!;
+  expect(existsSync(join(target.directory, "objects", String(claim.namespace)))).toBe(true);
+  const restore = () => service.upload(createReadStream(path), { truncated: () => false, restore: input });
+  expect(await restore()).toMatchObject({ projectId: project.id, restoreId: input.operationId });
+  expect(await restore()).toMatchObject({ projectId: project.id, restoreId: input.operationId });
+  expect(artworkBinaryStore(restarted)!.readOriginal(project.id, approved.assetId, approved.versionId)).toEqual(source);
+}, 30_000);
+
+it("rejects an archive entry forged with valid ZIP checksums but unchanged manifest and fingerprints", async () => {
+  const { root, database, project } = await fixture();
+  const backup = await new V3RecoveryService(database).createBackup(project.id);
+  const path = join(artworkBinaryStore(database)!.recoveryRoot(), "recovery-v3", backup.record.backupId, "backup.zip");
+  const forged = join(root, "forged.zip"), reader = await Zip64SpoolReader.open(path, backup.record.bytes);
+  const file = await open(forged, "wx");
+  try {
+    const writer = new Zip64SpoolWriter(file, backup.record.bytes);
+    for (const name of reader.names()) {
+      const source = reader.read(name);
+      const changed = async function* () {
+        let first = true;
+        for await (const chunk of source) {
+          if (first && name.startsWith("objects/")) {
+            chunk[0] ^= 1;
+            first = false;
+          }
+          yield chunk;
+        }
+      };
+      await writer.append(name, reader.size(name)!, changed());
+    }
+    await writer.finish();
+  } finally { await file.close(); await reader.close(); }
+  const target = ArtworkStoragePilot.create(root).open();
+  cleanups.push(() => target.close());
+  await expect(new V3RecoveryService(target).upload(createReadStream(forged), { truncated: () => false }))
+    .rejects.toThrow("entry digest differs");
+  expect(new ProjectRepository(target).list()).toEqual([]);
+});
+
+it("keeps a current backup after an interrupted newer attempt and separates verified delivery expiry from coverage", async () => {
+  const { database, project } = await fixture();
+  const service = new V3RecoveryService(database);
+  const baseline = await service.createBackup(project.id);
+  const fails = new V3RecoveryService(database, async () => {
+    throw Object.assign(new Error("disposable injected write failure"), { code: "ENOSPC" });
+  });
+  await expect(fails.createBackup(project.id)).rejects.toMatchObject({ code: "ENOSPC" });
+  expect(service.status(project.id)).toMatchObject({ freshness: "current", coverageBackupId: baseline.record.backupId });
+  database.prepare("UPDATE recovery_v3_backups SET record_json=json_set(record_json,'$.expiresAt',0) WHERE id=?").run(baseline.record.backupId);
+  expect(() => service.attachment(project.id, baseline.record.backupId)).toThrow("expired");
+  expect(service.status(project.id)).toMatchObject({ freshness: "current", latestVerifiedBackup: { downloadAvailable: false } });
+  expect(database.prepare("SELECT COUNT(*) count FROM recovery_v3_spools").get()).toMatchObject({ count: 0 });
+});
+
+it("recovers an exact restore retry after SQLite reaches a disposable database page quota", async () => {
+  const { root, database, project } = await fixture();
+  const raster = encodeAssetPng(256, 256, randomBytes(256 * 256 * 4));
+  const material = Buffer.from(raster.base64, "base64");
+  await new AssetLibraryService(database).upload({
+    projectId: project.id, operationId: randomUUID(), approved: true, metadata: imageMetadata,
+  }, material, "quota-source.png", "image/png");
+  const backup = await new V3RecoveryService(database).createBackup(project.id);
+  const path = join(artworkBinaryStore(database)!.recoveryRoot(), "recovery-v3", backup.record.backupId, "backup.zip");
+  const target = ArtworkStoragePilot.create(root).open();
+  cleanups.push(() => target.close());
+  const service = new V3RecoveryService(target);
+  const pages = Number(target.prepare("PRAGMA page_count").get()!.page_count);
+  target.exec(`PRAGMA max_page_count=${pages}`);
+  const input = { projectId: project.id, operationId: randomUUID(), archiveSha256: backup.record.archiveSha256 };
+  const restore = () => service.upload(createReadStream(path), { truncated: () => false, restore: input });
+  await expect(restore()).rejects.toThrow(/database or disk is full|SQLITE_FULL/);
+  expect(new ProjectRepository(target).get(project.id)).toBeUndefined();
+  target.exec("PRAGMA max_page_count=1073741823");
+  await expect(restore()).resolves.toMatchObject({ projectId: project.id, restoreId: input.operationId });
+}, 30_000);

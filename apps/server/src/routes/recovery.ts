@@ -1,8 +1,7 @@
-import type { FastifyInstance, FastifyReply } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { RecoveryOperationError, PROJECT_BACKUP_LIMITS, type RecoveryService } from "../services/recovery-service.js";
 
 import { V3OperationError, type V3RecoveryService } from "../services/recovery/v3-service.js";
-import { maxArchiveBytes } from "../services/recovery/v3-format.js";
 
 interface ProjectParams { projectId: string }
 
@@ -15,13 +14,19 @@ export function registerRecoveryRoutes(
   const uploadLimit = resolveBackupUploadLimit(maximumUploadBytes);
 
   app.get<{ Params: ProjectParams }>("/api/projects/:projectId/recovery", async (request, reply) => {
-    try { return v3?.active(request.params.projectId) ? v3.status(request.params.projectId) : service.status(request.params.projectId); }
+    try {
+      if (v3?.active(request.params.projectId)) { assertRecoveryPilotRequest(request); return v3.status(request.params.projectId); }
+      return service.status(request.params.projectId);
+    }
     catch (error) { return sendRecoveryError(reply, error); }
   });
 
-  app.post<{ Params: ProjectParams }>("/api/projects/:projectId/recovery/backups", async (request, reply) => {
+  app.post<{ Params: ProjectParams; Querystring: { mode?: string } }>("/api/projects/:projectId/recovery/backups", async (request, reply) => {
     try {
-      if (v3?.active(request.params.projectId)) return await v3.createBackup(request.params.projectId, connectionSignal(reply));
+      if (v3?.active(request.params.projectId)) {
+        assertRecoveryPilotRequest(request);
+        return await v3.createBackup(request.params.projectId, connectionSignal(reply), request.query.mode === "privacy-redacted" ? "privacy-redacted" : "full-fidelity");
+      }
       const result = await service.createVerifiedBackup(request.params.projectId);
       return reply
         .header("content-type", "application/zip")
@@ -39,14 +44,20 @@ export function registerRecoveryRoutes(
     async (request, reply) => {
       try {
         if (!request.body?.action) throw new RecoveryOperationError("reminder_action_required", "A reminder action is required.");
-        if (v3?.active(request.params.projectId)) return v3.reminder(request.params.projectId, request.body.action, request.body.days);
+        if (v3?.active(request.params.projectId)) {
+          assertRecoveryPilotRequest(request);
+          return v3.reminder(request.params.projectId, request.body.action, request.body.days);
+        }
         return service.updateReminder(request.params.projectId, { action: request.body.action, days: request.body.days });
       } catch (error) { return sendRecoveryError(reply, error); }
     },
   );
 
   app.get<{ Params: ProjectParams }>("/api/projects/:projectId/recovery/deletion-preview", async (request, reply) => {
-    try { return v3?.active(request.params.projectId) ? v3.status(request.params.projectId) : service.deletionPreview(request.params.projectId); }
+    try {
+      if (v3?.active(request.params.projectId)) { assertRecoveryPilotRequest(request); return v3.status(request.params.projectId); }
+      return service.deletionPreview(request.params.projectId);
+    }
     catch (error) { return sendRecoveryError(reply, error); }
   });
 
@@ -54,6 +65,14 @@ export function registerRecoveryRoutes(
     "/api/projects/:projectId/recovery/permanent-delete",
     async (request, reply) => {
       try {
+        if (v3?.active(request.params.projectId)) {
+          assertRecoveryPilotRequest(request);
+          const status = v3.status(request.params.projectId);
+          if (request.body?.projectId !== request.params.projectId || request.body.projectFingerprint !== status.currentProjectFingerprint) {
+            throw new V3OperationError("delete_confirmation_stale", "The disposable project changed. Refresh its deletion preview.");
+          }
+          throw new V3OperationError("recovery_v3_deletion_gated", "Permanent deletion of the binary workspace remains gated.");
+        }
         service.deleteProject(request.params.projectId, {
           projectId: request.body?.projectId ?? "",
           projectFingerprint: request.body?.projectFingerprint ?? "",
@@ -91,6 +110,7 @@ export function registerRecoveryRoutes(
   if (v3) {
     app.get<{ Params: ProjectParams & { id: string } }>("/api/projects/:projectId/recovery/backups/:id/download", async (request, reply) => {
       try {
+        assertRecoveryPilotRequest(request);
         const { stream, record } = v3.attachment(request.params.projectId, request.params.id);
         return reply.header("content-type", "application/zip")
           .header("content-length", record.bytes)
@@ -102,7 +122,8 @@ export function registerRecoveryRoutes(
     for (const mode of ["preview", "restore"] as const) {
       app.post(`/api/recovery/streaming-backups/${mode}`, async (request, reply) => {
         try {
-          const file = await request.file({ limits: { files: 1, fields: 0, fileSize: maxArchiveBytes } });
+          assertRecoveryPilotRequest(request);
+          const file = await request.file({ limits: { files: 1, fields: 0, fileSize: v3.uploadLimit } });
           if (!file) throw new V3OperationError("recovery_v3_file_required", "Choose a project archive to upload.");
           const restore = mode === "restore" ? {
             operationId: String(request.headers["x-cyoa-recovery-operation"] ?? ""),
@@ -148,6 +169,15 @@ async function upload(
   }
 }
 
+export function assertRecoveryPilotRequest(request: FastifyRequest) {
+  if (!["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(request.ip)
+    || !/^(127\.0\.0\.1|localhost|\[::1\])(:[0-9]{1,5})?$/.test(request.headers.host ?? "")
+    || request.headers["sec-fetch-site"] === "cross-site"
+    || request.headers.origin !== undefined && request.headers.origin !== `${request.protocol}://${request.headers.host}`) {
+    throw new V3OperationError("recovery_v3_access_denied", "Disposable recovery requires a same-origin loopback request.");
+  }
+}
+
 function connectionSignal(reply: FastifyReply) {
   const controller = new AbortController();
   reply.raw.once("close", () => { if (!reply.raw.writableFinished) controller.abort(); });
@@ -155,10 +185,15 @@ function connectionSignal(reply: FastifyReply) {
 }
 
 function sendRecoveryError(reply: FastifyReply, error: unknown) {
+  const io = error as { code?: string; errcode?: number };
+  if (io.code === "ENOSPC" || io.code === "EDQUOT" || io.errcode === 13) {
+    return reply.code(507).send({ code: "recovery_v3_disk_space", error: "Storage was exhausted. Free space and retry the exact operation." });
+  }
   const operation = error instanceof RecoveryOperationError || error instanceof V3OperationError
     ? error
     : new RecoveryOperationError("recovery_operation_failed", "The recovery operation failed safely.", { cause: error });
-  const status = operation.code === "project_not_found" ? 404
+  const status = operation.code === "recovery_v3_access_denied" ? 403
+    : operation.code === "project_not_found" ? 404
     : operation.code.includes("conflict") || operation.code.includes("preview_stale") ? 409
       : operation.code.includes("attachment_unavailable") ? 404
       : operation.code.includes("disk_space") ? 507

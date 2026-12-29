@@ -80,7 +80,7 @@ export const PORTABLE_PROJECT_V1_ARTIFACT_POLICY = {
 } as const;
 
 /** Runs inside PortableProjectRepository's import transaction. */
-export function validatePortableAuthoringProject(database: StoryDatabase, projectId: string): void {
+export function validatePortableAuthoringProject(database: StoryDatabase, projectId: string, options: { imageHistoryValidated?: true } = {}): void {
   const project = database.prepare("SELECT id, name, mode FROM projects WHERE id = ?").get(projectId) as
     { id: string; name: string; mode: string } | undefined;
   if (!project || project.id !== projectId || !project.name.trim() || !["quick", "long-form"].includes(project.mode)) {
@@ -97,7 +97,7 @@ export function validatePortableAuthoringProject(database: StoryDatabase, projec
   }
 
   validateSnapshotMetadata(database, projectId);
-  validateImageAssets(database, projectId);
+  if (!options.imageHistoryValidated) validateImageAssets(database, projectId);
   validateIllustratedScenes(database, projectId);
   validateWorldHistory(database, projectId);
   const quarantine = nativeHistoryQuarantineRegistry(new ArtifactRepository(database), projectId);
@@ -147,7 +147,7 @@ function validateArtifacts(database: StoryDatabase, projectId: string, quarantin
       acts: routeContent?.acts.map((item) => ({ id: item.id, routeId: item.routeId })) ?? [],
     }), "approved creative direction scopes");
   }
-  const rows = database.prepare("SELECT id, artifact_id, artifact_type, schema_version, content_json FROM artifact_versions WHERE project_id = ?")
+  const rows = database.prepare("SELECT id, artifact_id, artifact_type, schema_version, content_json FROM artifact_versions WHERE project_id = ? AND artifact_type<>'image-file'")
     .iterate(projectId) as Iterable<JsonRow>;
   for (const row of rows) {
     try {

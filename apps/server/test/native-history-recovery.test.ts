@@ -1,9 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { createReadStream, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import {
-  CURRENT_SCHEMA_VERSION,
+  ArtworkStoragePilot, artworkBinaryStore, CURRENT_SCHEMA_VERSION,
   ArtifactRepository,
   PassageDraftRepository,
   PassagePlanRepository,
@@ -25,12 +27,47 @@ import {
 } from "@story-to-cyoa/runtime";
 import { NativeCompilationService, type NativeBuildRecord } from "../src/services/native-compilation-service.js";
 import { PublicationExportService } from "../src/services/publication-export-service.js";
+import { V3RecoveryService } from "../src/services/recovery/v3-service.js";
 import { parseBackup, RecoveryService } from "../src/services/recovery-service.js";
 import {
   NATIVE_HISTORY_QUARANTINE_ARTIFACT_ID,
   NATIVE_HISTORY_QUARANTINED_CODE,
   type NativeHistoryQuarantineEntry,
 } from "../src/services/native-history-quarantine.js";
+
+it("preserves quarantined native history across a pilot v3 backup, strict restore and independent duplication", async () => {
+  const prior = await mismatchFixture();
+  const root = mkdtempSync(join(tmpdir(), "cyoa-v3-native-quarantine-"));
+  const source = context(ArtworkStoragePilot.create(root).open(), APPLICATION_VERSION);
+  const destination = context(ArtworkStoragePilot.create(root).open(), APPLICATION_VERSION);
+  try {
+    const preview = await source.recovery.previewNativeHistoryRecovery(prior.bytes);
+    await source.recovery.restoreNativeHistoryRecovery(prior.bytes, { approved: true,
+      confirmationFingerprint: preview.recovery.confirmationFingerprint, quarantineListFingerprint: preview.recovery.quarantineListFingerprint });
+    const projectId = prior.ids.projectId;
+    const store = artworkBinaryStore(source.database)!;
+    store.beginMigration(projectId);
+    while (store.copyMigrationBatch(projectId, 4)) { /* Retain exact historical display assets. */ }
+    store.finishMigration(projectId);
+    const service = new V3RecoveryService(source.database);
+    const backup = await service.createBackup(projectId);
+    const archive = join(store.recoveryRoot(), "recovery-v3", backup.record.backupId, "backup.zip");
+    await new V3RecoveryService(destination.database).upload(createReadStream(archive), { truncated: () => false, restore: {
+      projectId, operationId: randomUUID(), archiveSha256: backup.record.archiveSha256,
+    } });
+    assertExactAndBlocked(destination, prior);
+    const copy = await service.duplicate(projectId, "Quarantine copy");
+    const quarantine = source.artifacts.getCurrent<{ quarantines: NativeHistoryQuarantineEntry[] }>(copy.id, NATIVE_HISTORY_QUARANTINE_ARTIFACT_ID)!;
+    const [{ inputArtifactVersionId, linkedBuildArtifactVersionIds }] = quarantine.content.quarantines;
+    expect(inputArtifactVersionId).not.toBe(prior.ids.quarantinedInputId);
+    expect(linkedBuildArtifactVersionIds).not.toContain(prior.ids.quarantinedBuildId);
+    expect(() => source.compilation.validatePreviewInput(copy.id, inputArtifactVersionId)).toThrow(NATIVE_HISTORY_QUARANTINED_CODE);
+    expect(() => source.compilation.loadPreviewBuild(copy.id, linkedBuildArtifactVersionIds[0]!)).toThrow(NATIVE_HISTORY_QUARANTINED_CODE);
+  } finally {
+    source.database.close(); destination.database.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 60_000);
 
 const APPLICATION_VERSION = "native-history-recovery-test";
 

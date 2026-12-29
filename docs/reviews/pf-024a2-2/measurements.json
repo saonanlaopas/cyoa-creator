@@ -1,0 +1,71 @@
+{
+  "fixture": {
+    "assets": 1200,
+    "lifecycleRecords": 4800,
+    "binaryBytes": 957149558,
+    "originalMix": "exact PNG originals sharing display digests in this scale dataset"
+  },
+  "initial": {
+    "phases": [
+      {
+        "label": "seed",
+        "seconds": 93.078,
+        "rssKiB": 1501936,
+        "bytes": 957149558,
+        "assets": 1200,
+        "records": 4800,
+        "peaks": {
+          "source": 2264961024,
+          "restore": 1286144
+        }
+      },
+      {
+        "label": "capture-pack-and-isolated-verify",
+        "seconds": 307.473,
+        "rssKiB": 3793972,
+        "archiveBytes": 967194667,
+        "peaks": {
+          "source": 5509021696,
+          "restore": 1286144
+        },
+        "fingerprint": "bac732745ea6f7aba8040e1ffd12418fa7380f85eabaecafa6782ff0b03047da"
+      }
+    ],
+    "restoreExitStatus": 137,
+    "cgroupOOMKilled": true
+  },
+  "phaseIsolated": {
+    "nodeOldGenerationMiB": 192,
+    "phases": [
+      {
+        "phase": "seed",
+        "elapsedSeconds": 93.052,
+        "status": 0,
+        "signal": null,
+        "peaks": {
+          "source": 2264997888,
+          "restore": 0
+        },
+        "bytes": 957149558,
+        "assets": 1200,
+        "records": 4800,
+        "rssKiB": 1498124
+      },
+      {
+        "phase": "backup",
+        "elapsedSeconds": 188.003,
+        "status": 0,
+        "signal": null,
+        "peaks": {
+          "source": 5509128192,
+          "restore": 0
+        },
+        "seconds": 187.389,
+        "rssKiB": 1636308,
+        "archiveBytes": 967194690,
+        "fingerprint": "9175400f0355e802caae48eb40343069ed5c6a8cd1c33fb81e0004fc6ed0b7de"
+      }
+    ],
+    "note": "Initial and phase-isolated measurements are staged benchmarks. The final restore promotes a verified sharded namespace instead of copying objects under the SQLite writer lock."
+  }
+}

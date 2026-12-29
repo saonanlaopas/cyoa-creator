@@ -95,7 +95,7 @@ export class ProjectRepository {
 
   duplicate(id: string, name?: string, validateProject?: (database: StoryDatabase, projectId: string) => void,
     prepareHistory?: (database: StoryDatabase, projectId: string, copyId: string, ids: Map<string, string>) => Map<string, unknown>,
-    binary?: { namespace: string; replay: () => ProjectRecord | undefined; record: (project: ProjectRecord) => void }): ProjectRecord {
+    binary?: { namespace: string; directory: string; checkCapture: () => void; replay: () => ProjectRecord | undefined; record: (project: ProjectRecord) => void }): ProjectRecord {
     const source = this.get(id);
     if (!source) throw new Error("Project not found");
     return transaction(this.database, () => {
@@ -104,6 +104,7 @@ export class ProjectRepository {
         const replay = binary.replay();
         if (replay) return replay;
         if (!store?.active(id)) throw new Error("image_binary_project_not_active");
+        binary.checkCapture();
         store.discardUnpublishedArchiveInTransaction(binary.namespace);
       } else store?.verifyLegacyExport(id);
       this.database.exec("PRAGMA defer_foreign_keys = ON");
@@ -170,6 +171,10 @@ export class ProjectRepository {
       const history = prepareHistory?.(this.database, id, copy.id, allIds);
 
       const imageEnvelope = this.database.prepare("SELECT content_json FROM artifact_versions WHERE id=? AND project_id=?");
+      const insertArtifact = this.database.prepare(`
+        INSERT INTO artifact_versions
+          (id, project_id, artifact_id, artifact_type, version, schema_version, content_json, stale, restored_from_version_id, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
       const insertVersion = (version: typeof versions[number]) => {
         const original = version.artifact_type === "image-file"
           ? String(imageEnvelope.get(version.id, id)!.content_json)
@@ -188,11 +193,7 @@ export class ProjectRepository {
           contentJson = JSON.stringify(CreativeDirectionSchema.parse(content));
         }
         if (history?.has(String(version.id))) contentJson = JSON.stringify(history.get(String(version.id)));
-        this.database.prepare(`
-          INSERT INTO artifact_versions
-            (id, project_id, artifact_id, artifact_type, version, schema_version, content_json, stale, restored_from_version_id, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `).run(
+        insertArtifact.run(
           versionIdMap.get(String(version.id))!, copy.id, allIds.get(String(version.artifact_id)) ?? version.artifact_id, version.artifact_type,
           version.version, version.schema_version, contentJson, version.stale,
           version.restored_from_version_id ? requireMapped(versionIdMap, String(version.restored_from_version_id)) : null,
@@ -324,7 +325,7 @@ export class ProjectRepository {
       copyFoundationBootstrapRows(this.database, id, allIds);
       validateFoundationBootstrapDatabase(this.database, copy.id);
       new FoundationBootstrapRepository(this.database).recoverInterrupted(copy.id);
-      if (binary) store!.duplicateArchiveInTransaction(id, copy.id, binary.namespace, versionIdMap);
+      if (binary) store!.duplicateArchiveInTransaction(id, copy.id, binary.namespace, binary.directory, versionIdMap);
       validateProject?.(this.database, copy.id);
       binary?.record(copy);
       return copy;

@@ -194,7 +194,7 @@ export class PortableProjectRepository {
       table === "projects" ? "SELECT * FROM projects WHERE id=?"
         : table === "passage_plan_snapshot_items" ? `SELECT i.* FROM passage_plan_snapshot_items i
              JOIN passage_plan_snapshots s ON s.id=i.snapshot_id WHERE s.project_id=? ORDER BY i.rowid`
-          : `SELECT * FROM ${table} WHERE project_id=? ORDER BY rowid`,
+          : `SELECT * FROM ${table}${table === "artifact_versions" ? " NOT INDEXED" : ""} WHERE project_id=? ORDER BY rowid`,
     )])) as PortableProjectRowSource["tables"];
     const studio = Object.fromEntries(STUDIO_PORTABLE_TABLES.map((table) => [table, rows(
       table === "messages" ? `SELECT m.* FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE c.project_id=? ORDER BY m.rowid`
@@ -253,10 +253,11 @@ export class PortableProjectRepository {
     const deferredStatuses: Array<{ table: string; keys: PortableRow; status: PortableSqlValue }> = [];
     for (const table of PORTABLE_PROJECT_TABLES) {
       const expected = this.columns(table);
+      const insert = this.database.prepare(`INSERT INTO ${table} (${expected.join(",")}) VALUES (${expected.map(() => "?").join(",")})`);
       for (const row of bundle.tables[table]) {
         if (table === "artifact_versions") validateAuthoringInstructionArtifact(row as unknown as { artifact_id: string; artifact_type: string; schema_version: number; content_json: string });
         for (const [column, value] of Object.entries(row)) {
-          if (!column.endsWith("_json") || typeof value !== "string") continue;
+          if (!column.endsWith("_json") || typeof value !== "string" || row.artifact_type === "image-file" && column === "content_json") continue;
           try { JSON.parse(value); }
           catch { throw new Error(`portable_project_json_invalid: ${table}.${column}`); }
         }
@@ -273,9 +274,7 @@ export class PortableProjectRepository {
             ? { job_id: row.job_id, unit_id: row.unit_id } : { id: row.id }, status: row.status });
           insertRow.status = "running";
         }
-        const placeholders = expected.map(() => "?").join(",");
-        this.database.prepare(`INSERT INTO ${table} (${expected.join(",")}) VALUES (${placeholders})`)
-          .run(...expected.map((key) => insertRow[key]));
+        insert.run(...expected.map((key) => insertRow[key]));
       }
     }
     for (const pending of deferredStatuses) {
@@ -301,6 +300,7 @@ export class PortableProjectRepository {
     for (const table of STUDIO_PORTABLE_TABLES) {
       if (table === "conversation_summary_heads" || table === "pinned_decision_heads") continue;
       const columns = this.columns(table);
+      const insert = this.database.prepare(`INSERT INTO ${table} (${columns.join(",")}) VALUES (${columns.map(() => "?").join(",")})`);
       for (const row of studio[table]) {
         if (Object.keys(row).sort().join("\0") !== [...columns].sort().join("\0")) throw new Error(`portable_project_schema_invalid: ${table} columns differ`);
         if (table === "messages") {
@@ -308,8 +308,7 @@ export class PortableProjectRepository {
         } else if (row.project_id !== bundle.projectId) throw new Error("portable_project_conversation_lineage_invalid");
         const inserted = { ...row };
         if (table === "setup_proposals") { inserted.status = "proposed"; inserted.application_json = null; }
-        this.database.prepare(`INSERT INTO ${table} (${columns.join(",")}) VALUES (${columns.map(() => "?").join(",")})`)
-          .run(...columns.map((key) => inserted[key]));
+        insert.run(...columns.map((key) => inserted[key]));
         if (table === "conversation_summary_versions" || table === "pinned_decision_versions") {
           const headTable = table === "conversation_summary_versions" ? "conversation_summary_heads" : "pinned_decision_heads";
           const key = table === "conversation_summary_versions" ? "series_id" : "decision_id";
