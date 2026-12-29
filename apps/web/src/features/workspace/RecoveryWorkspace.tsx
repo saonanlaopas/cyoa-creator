@@ -201,7 +201,7 @@ function BackupRestorePanel({ busy, setBusy, setMessage, onRestored, compact = f
       })}>Inspect recovery eligibility</button>
       <button className="primary" disabled={!file || !preview || preview.conflict || !confirmed || busy} onClick={() => void perform(async () => {
         if (!file) return; setMessage("Revalidating authoritative bytes and restoring the project atomically...");
-        const result = await restoreProjectBackup(file); await onRestored(result.projectId);
+        const result = await restoreProjectBackup(file, preview ?? undefined); await onRestored(result.projectId);
         setMessage(`Restored verified project ${result.projectId} atomically.`);
       })}>Restore as project</button>
       <button className="primary" disabled={!file || !recoveryPreview || recoveryPreview.conflict || !recoveryConfirmed || busy} onClick={() => void perform(async () => {

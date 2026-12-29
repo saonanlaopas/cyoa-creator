@@ -94,16 +94,25 @@ export class ProjectRepository {
   }
 
   duplicate(id: string, name?: string, validateProject?: (database: StoryDatabase, projectId: string) => void,
-    prepareHistory?: (database: StoryDatabase, projectId: string, copyId: string, ids: Map<string, string>) => Map<string, unknown>): ProjectRecord {
+    prepareHistory?: (database: StoryDatabase, projectId: string, copyId: string, ids: Map<string, string>) => Map<string, unknown>,
+    binary?: { namespace: string; replay: () => ProjectRecord | undefined; record: (project: ProjectRecord) => void }): ProjectRecord {
     const source = this.get(id);
     if (!source) throw new Error("Project not found");
     return transaction(this.database, () => {
-      artworkBinaryStore(this.database)?.verifyLegacyExport(id);
+      const store = artworkBinaryStore(this.database);
+      if (binary) {
+        const replay = binary.replay();
+        if (replay) return replay;
+        if (!store?.active(id)) throw new Error("image_binary_project_not_active");
+        store.discardUnpublishedArchiveInTransaction(binary.namespace);
+      } else store?.verifyLegacyExport(id);
       this.database.exec("PRAGMA defer_foreign_keys = ON");
       validateProject?.(this.database, id);
       const copy = this.create(name ?? `${source.name} (copy)`, randomUUID(), source.mode, false);
       const versions = this.database.prepare(`
-        SELECT * FROM artifact_versions WHERE project_id = ? ORDER BY artifact_id, version
+        SELECT id, project_id, artifact_id, artifact_type, version, schema_version, stale, restored_from_version_id, created_at,
+          CASE WHEN artifact_type='image-file' THEN NULL ELSE content_json END content_json
+        FROM artifact_versions WHERE project_id = ? ORDER BY artifact_id, version
       `).all(id) as Array<Record<string, string | number | null>>;
       const versionIdMap = new Map<string, string>();
       const conversations = this.database.prepare(
@@ -160,9 +169,13 @@ export class ProjectRepository {
       }
       const history = prepareHistory?.(this.database, id, copy.id, allIds);
 
+      const imageEnvelope = this.database.prepare("SELECT content_json FROM artifact_versions WHERE id=? AND project_id=?");
       const insertVersion = (version: typeof versions[number]) => {
-        const original = String(version.content_json);
-        let contentJson = version.artifact_id === "source" ? original : JSON.stringify(remapStudioValue(JSON.parse(original), allIds));
+        const original = version.artifact_type === "image-file"
+          ? String(imageEnvelope.get(version.id, id)!.content_json)
+          : String(version.content_json);
+        let contentJson = version.artifact_id === "source" || version.artifact_type === "image-file"
+          ? original : JSON.stringify(remapStudioValue(JSON.parse(original), allIds));
         if (version.artifact_id === "source-scope") contentJson = JSON.stringify(remapSourceAnalysisValue(JSON.parse(original), allIds));
         if (version.artifact_id === "source-dossier") contentJson = JSON.stringify(remapSourceDossierContent(this.database, JSON.parse(original) as SourceDossier, allIds));
         if (version.artifact_id === "adaptation-intent") contentJson = JSON.stringify(remapAdaptationIntent(this.database, JSON.parse(original), allIds));
@@ -311,7 +324,9 @@ export class ProjectRepository {
       copyFoundationBootstrapRows(this.database, id, allIds);
       validateFoundationBootstrapDatabase(this.database, copy.id);
       new FoundationBootstrapRepository(this.database).recoverInterrupted(copy.id);
+      if (binary) store!.duplicateArchiveInTransaction(id, copy.id, binary.namespace, versionIdMap);
       validateProject?.(this.database, copy.id);
+      binary?.record(copy);
       return copy;
     });
   }

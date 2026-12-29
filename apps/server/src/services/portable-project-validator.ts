@@ -148,7 +148,7 @@ function validateArtifacts(database: StoryDatabase, projectId: string, quarantin
     }), "approved creative direction scopes");
   }
   const rows = database.prepare("SELECT id, artifact_id, artifact_type, schema_version, content_json FROM artifact_versions WHERE project_id = ?")
-    .all(projectId) as JsonRow[];
+    .iterate(projectId) as Iterable<JsonRow>;
   for (const row of rows) {
     try {
       validateAuthoringInstructionArtifact(row);
@@ -162,7 +162,8 @@ function validateArtifacts(database: StoryDatabase, projectId: string, quarantin
 
 function validateQuarantineLineage(database: StoryDatabase, projectId: string, quarantine: NativeHistoryQuarantineRegistry): void {
   if (!quarantine.records.length) return;
-  const rows = database.prepare("SELECT * FROM artifact_versions WHERE project_id = ?").all(projectId) as Array<Record<string, string | number | null>>;
+  const rows = database.prepare(`SELECT id,artifact_id,artifact_type,content_json FROM artifact_versions WHERE project_id=?
+    AND artifact_id IN ('world-definition','native-preview-inputs','native-preview-builds')`).all(projectId) as Array<Record<string, string | number | null>>;
   const detected = inspectRecoverableNativeHistory(rows);
   const detectedByInput = new Map(detected.map((entry) => [entry.inputArtifactVersionId, entry]));
   for (const [inputId, entry] of quarantine.byInput) {

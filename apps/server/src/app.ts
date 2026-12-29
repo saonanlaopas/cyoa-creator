@@ -63,6 +63,7 @@ import { registerNativeCompilationRoutes } from "./routes/native-compilation.js"
 import { PublicationExportService } from "./services/publication-export-service.js";
 import { registerPublicationExportRoutes } from "./routes/publication-exports.js";
 import { RecoveryService } from "./services/recovery-service.js";
+import { V3RecoveryService } from "./services/recovery/v3-service.js";
 import { registerRecoveryRoutes } from "./routes/recovery.js";
 import { registerProjectHealthRoutes } from "./routes/project-health.js";
 import { ProjectHealthService } from "./services/project-health-service.js";
@@ -161,6 +162,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const recoveryService = new RecoveryService(database, portableProjects, publicationExportService, {
     applicationVersion: process.env.npm_package_version ?? null,
   });
+  const streamingRecovery = options.artworkStoragePilot ? new V3RecoveryService(database) : undefined;
   const projectHealthService = new ProjectHealthService(database, projects, options.databasePath ?? ":memory:");
   const playtestService = new PlaytestService(projects, artifacts, simulationService);
   const useOfflineE2EProvider = process.env.NODE_ENV === "test"
@@ -261,7 +263,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     service: "story-to-cyoa",
   }));
 
-  registerProjectRoutes(app, projects, artifacts, longFormProjects);
+  registerProjectRoutes(app, projects, artifacts, longFormProjects, streamingRecovery);
   registerLongFormRoutes(app, projects, artifacts, workflow, longFormProjects);
   registerLongFormChatRoutes(app, openRouter, projects, artifacts, conversations, authorMemory, changeSets, longFormProjects);
   registerConversationalEditRoutes(app, conversationalEdits);
@@ -287,7 +289,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   registerSimulationRoutes(app, simulationService);
   registerNativeCompilationRoutes(app, nativeCompilationService);
   registerPublicationExportRoutes(app, publicationExportService, options.maxPortableProjectBytes);
-  registerRecoveryRoutes(app, recoveryService, options.maxProjectBackupBytes);
+  registerRecoveryRoutes(app, recoveryService, options.maxProjectBackupBytes, streamingRecovery);
   registerProjectHealthRoutes(app, projectHealthService);
   registerPlaytestingRoutes(app, playtestService);
   registerNarrativeReviewRoutes(app, narrativeReviewService);

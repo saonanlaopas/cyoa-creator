@@ -1,0 +1,135 @@
+import { afterEach, expect, it } from "vitest";
+import { randomUUID } from "node:crypto";
+import { createReadStream } from "node:fs";
+import { mkdtemp, open, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import sharp from "sharp";
+import { ArtworkStoragePilot, artworkBinaryStore, ImageAssetRepository, ProjectRepository } from "@story-to-cyoa/persistence";
+import { AssetLibraryService } from "../src/services/asset-library-service.js";
+import { V3RecoveryService } from "../src/services/recovery/v3-service.js";
+import { Zip64SpoolReader, Zip64SpoolWriter } from "../src/services/recovery/zip64.js";
+import { buildApp } from "../src/app.js";
+import { imageMetadata } from "../../../e2e/helpers/image-assets.js";
+
+const cleanups: Array<() => unknown | Promise<unknown>> = [];
+afterEach(async () => { for (const close of cleanups.splice(0).reverse()) await close(); });
+async function folder() {
+  const directory = await mkdtemp(join(tmpdir(), "creator-v3-test-"));
+  cleanups.push(() => rm(directory, { recursive: true, force: true }));
+  return directory;
+}
+
+async function fixture() {
+  const root = await folder();
+  const pilot = ArtworkStoragePilot.create(root);
+  const database = pilot.open();
+  cleanups.push(() => database.close());
+  const projects = new ProjectRepository(database);
+  const project = projects.create("Disposable ZIP64 harbor", randomUUID(), "long-form");
+  const store = artworkBinaryStore(database)!;
+  store.beginMigration(project.id);
+  store.finishMigration(project.id);
+  const source = await sharp({ create: { width: 27, height: 19, channels: 3, background: "#3b82b0" } })
+    .withExifMerge({ IFD0: { ImageDescription: "PRIVATE-ORIGINAL-DISPOSABLE" } }).jpeg().toBuffer();
+  const service = new AssetLibraryService(database);
+  const candidate = await service.upload({ projectId: project.id, operationId: randomUUID(), approved: true, metadata: imageMetadata },
+    source, "private-disposable.jpeg", "image/jpeg");
+  const review = service.review(project.id, candidate.assetId, candidate.versionId);
+  const approved = await service.call("approve_asset", { projectId: project.id, operationId: randomUUID(), approved: true,
+    assetId: candidate.assetId, versionId: candidate.versionId, fingerprint: review.fingerprint }) as typeof candidate;
+  return { root, pilot, database, projects, project, source, approved };
+}
+
+it("writes a bounded ZIP64 dialect and rejects changes to central names and data", async () => {
+  const path = join(await folder(), "archive.zip"), writerFile = await open(path, "wx");
+  try {
+    const writer = new Zip64SpoolWriter(writerFile, 1024 * 1024);
+    await writer.append("manifest.json", 6, [Buffer.from("abc"), Buffer.from("def")]);
+    await writer.append("objects/test", 0, []);
+    await writer.finish();
+  } finally { await writerFile.close(); }
+  const read = async () => {
+    const zip = await Zip64SpoolReader.open(path, 1024 * 1024);
+    try {
+      const chunks = [];
+      for await (const bytes of zip.read("manifest.json")) chunks.push(bytes);
+      return Buffer.concat(chunks).toString();
+    } finally { await zip.close(); }
+  };
+  expect(await read()).toBe("abcdef");
+  const edit = await open(path, "r+");
+  try { await edit.write(Buffer.from("z"), 0, 1, 30 + "manifest.json".length + 20); } finally { await edit.close(); }
+  await expect(read()).rejects.toThrow("checksum");
+});
+
+it("streams a verified Creator backup attachment and restores the exact original with a bound retry", async () => {
+  const { root, pilot, project, database, source, approved } = await fixture();
+  const app = buildApp({ artworkStoragePilot: pilot });
+  cleanups.push(() => app.close());
+  const response = await app.inject({ method: "POST", url: `/api/projects/${project.id}/recovery/backups` });
+  expect(response.statusCode, response.body).toBe(200);
+  const { record, downloadUrl } = response.json();
+  const archive = await app.inject(downloadUrl);
+  expect(archive.statusCode, archive.body.slice(0, 200)).toBe(200);
+  expect(archive.headers["content-disposition"]).toContain("attachment");
+  expect(archive.rawPayload.length).toBe(record.bytes);
+  expect((await app.inject(`/api/projects/${project.id}/recovery`)).json().freshness).toBe("current");
+
+  const target = ArtworkStoragePilot.create(root).open();
+  cleanups.push(() => target.close());
+  const restored = new V3RecoveryService(target);
+  async function* chunks() {
+    for (let index = 0; index < archive.rawPayload.length; index += 1024) yield archive.rawPayload.subarray(index, index + 1024);
+  }
+  const preview = await restored.upload(chunks(), { truncated: () => false });
+  if (!("archiveSha256" in preview)) throw new Error("Missing preview");
+  expect(preview.manifest.fingerprint).toBe(record.fingerprint);
+  expect(preview.conflict).toBe(false);
+  const confirm = { projectId: project.id, archiveSha256: preview.archiveSha256, operationId: randomUUID() };
+  await expect(restored.upload(chunks(), { truncated: () => false, restore: { ...confirm, archiveSha256: "0".repeat(64) } })).rejects.toThrow("differ from the preview");
+  expect(new ProjectRepository(target).get(project.id)).toBeUndefined();
+  const result = await restored.upload(chunks(), { truncated: () => false, restore: confirm });
+  expect(await restored.upload(chunks(), { truncated: () => false, restore: confirm })).toEqual(result);
+  expect(artworkBinaryStore(target)!.readOriginal(project.id, approved.assetId, approved.versionId)).toEqual(source);
+  expect(new ImageAssetRepository(target).version(project.id, approved.versionId)).toEqual(new ImageAssetRepository(database).version(project.id, approved.versionId));
+  expect(restored.status(project.id).currentProjectFingerprint).toBe(record.fingerprint);
+}, 30_000);
+
+it("keeps current coverage when an older verified capture completes last and supports a semantic revert", async () => {
+  const { database, project } = await fixture();
+  const started = Promise.withResolvers<void>(), unblock = Promise.withResolvers<void>();
+  let held = false;
+  const service = new V3RecoveryService(database, async () => {
+    if (held) return;
+    held = true;
+    started.resolve();
+    await unblock.promise;
+  });
+  const first = service.createBackup(project.id);
+  try {
+    await started.promise;
+    database.prepare("UPDATE projects SET name='Changed harbor' WHERE id=?").run(project.id);
+    const second = await service.createBackup(project.id);
+    expect(service.status(project.id)).toMatchObject({ freshness: "current", latestVerifiedBackup: { backupId: second.record.backupId } });
+    unblock.resolve();
+    const older = await first;
+    expect(service.status(project.id)).toMatchObject({ freshness: "current", latestVerifiedBackup: { backupId: second.record.backupId } });
+    database.prepare("UPDATE projects SET name=?,updated_at=? WHERE id=?").run(project.name, new Date().toISOString(), project.id);
+    expect(service.status(project.id)).toMatchObject({ freshness: "current", coverageBackupId: older.record.backupId });
+  } finally { unblock.resolve(); await first.catch(() => {}); }
+}, 30_000);
+
+it("cancels an upload without publishing a project", async () => {
+  const directory = await folder(), target = ArtworkStoragePilot.create(directory).open();
+  cleanups.push(() => target.close());
+  const service = new V3RecoveryService(target);
+  const controller = new AbortController();
+  const path = join(directory, "bogus.zip"), file = await open(path, "wx");
+  await file.write(Buffer.alloc(128));
+  await file.close();
+  controller.abort();
+  await expect(service.upload(createReadStream(path), { truncated: () => false, signal: controller.signal })).rejects.toThrow();
+  expect((await stat(path)).size).toBe(128);
+  expect(new ProjectRepository(target).list()).toEqual([]);
+});

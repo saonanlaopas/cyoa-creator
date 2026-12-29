@@ -14,7 +14,7 @@ type Row = { id: string; artifact_id: string; artifact_type: string; content_jso
 
 /** Rebind only a new copy, before immutable rows are inserted. Original histories are validated first. */
 export function prepareStudioHistoryDuplicate(db: StoryDatabase, projectId: string, copyId: string, ids: Map<string, string>): Map<string, unknown> {
-  const rows = db.prepare("SELECT id,artifact_id,artifact_type,content_json FROM artifact_versions WHERE project_id=? ORDER BY artifact_id,version").all(projectId) as Row[];
+  const rows = db.prepare("SELECT id,artifact_id,artifact_type,content_json FROM artifact_versions WHERE project_id=? AND artifact_type<>'image-file' ORDER BY artifact_id,version").all(projectId) as Row[];
   const result = new Map<string, unknown>();
   const generatedEntityIds = new Set<string>();
   const projects = new ProjectRepository(db), artifacts = new ArtifactRepository(db), workflow = new WorkflowRepository(db), plans = new PassagePlanRepository(db), drafts = new PassageDraftRepository(db);

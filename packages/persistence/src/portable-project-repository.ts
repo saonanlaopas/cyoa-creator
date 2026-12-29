@@ -43,6 +43,12 @@ export interface PortableProjectRows {
   tables: Record<PortableProjectTable, PortableRow[]>;
   studio?: Record<StudioPortableTable, PortableRow[]>;
 }
+export interface PortableProjectRowSource {
+  projectId: string;
+  tables: Record<PortableProjectTable, Iterable<PortableRow>>;
+  studio?: Record<StudioPortableTable, Iterable<PortableRow>>;
+}
+
 export type PortableProjectValidator = (database: StoryDatabase, projectId: string) => void;
 
 const rowFingerprint = (row: PortableRow) => stableFingerprint(Object.fromEntries(Object.entries(row).sort(([a], [b]) => a.localeCompare(b))));
@@ -178,6 +184,26 @@ export class PortableProjectRepository {
     return bundle;
   }
 
+  // Repeatable, ordered readers. A v3 caller holds a SQLite snapshot while it consumes these.
+  rowSource(projectId: string): PortableProjectRowSource {
+    const database = this.database;
+    const rows = (sql: string): Iterable<PortableRow> => ({ *[Symbol.iterator]() {
+      yield* database.prepare(sql).iterate(projectId) as Iterable<PortableRow>;
+    } });
+    const tables = Object.fromEntries(PORTABLE_PROJECT_TABLES.map((table) => [table, rows(
+      table === "projects" ? "SELECT * FROM projects WHERE id=?"
+        : table === "passage_plan_snapshot_items" ? `SELECT i.* FROM passage_plan_snapshot_items i
+             JOIN passage_plan_snapshots s ON s.id=i.snapshot_id WHERE s.project_id=? ORDER BY i.rowid`
+          : `SELECT * FROM ${table} WHERE project_id=? ORDER BY rowid`,
+    )])) as PortableProjectRowSource["tables"];
+    const studio = Object.fromEntries(STUDIO_PORTABLE_TABLES.map((table) => [table, rows(
+      table === "messages" ? `SELECT m.* FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE c.project_id=? ORDER BY m.rowid`
+        : `SELECT * FROM ${table} WHERE project_id=? ORDER BY ${table === "conversation_summary_heads" ? "series_id"
+          : table === "pinned_decision_heads" ? "decision_id" : "rowid"}`,
+    )])) as NonNullable<PortableProjectRowSource["studio"]>;
+    return { projectId, tables, studio };
+  }
+
   sourceEvidenceRows(projectId: string): { projectId: string; tables: { artifact_versions: PortableRow[] } } {
     if (!this.database.prepare("SELECT 1 FROM projects WHERE id=?").get(projectId)) throw new Error("Project not found");
     return { projectId, tables: { artifact_versions: this.database.prepare("SELECT * FROM artifact_versions WHERE project_id=? AND (artifact_id='source' OR artifact_type='source-evidence-material') ORDER BY id").all(projectId) as PortableRow[] } };
@@ -219,7 +245,7 @@ export class PortableProjectRepository {
     transaction(this.database, () => this.importRowsInTransaction(bundle, validateProject));
   }
 
-  importRowsInTransaction(bundle: PortableProjectRows, validateProject: PortableProjectValidator): void {
+  importRowsInTransaction(bundle: PortableProjectRowSource, validateProject: PortableProjectValidator): void {
     if (this.database.prepare("SELECT 1 FROM projects WHERE id = ?").get(bundle.projectId)) {
       throw new Error("portable_project_conflict: a project with this stable ID already exists");
     }
@@ -229,6 +255,11 @@ export class PortableProjectRepository {
       const expected = this.columns(table);
       for (const row of bundle.tables[table]) {
         if (table === "artifact_versions") validateAuthoringInstructionArtifact(row as unknown as { artifact_id: string; artifact_type: string; schema_version: number; content_json: string });
+        for (const [column, value] of Object.entries(row)) {
+          if (!column.endsWith("_json") || typeof value !== "string") continue;
+          try { JSON.parse(value); }
+          catch { throw new Error(`portable_project_json_invalid: ${table}.${column}`); }
+        }
         const keys = Object.keys(row).sort();
         if (keys.join("\0") !== [...expected].sort().join("\0")) throw new Error(`portable_project_schema_invalid: ${table} columns differ`);
         if (table === "projects") {
@@ -255,7 +286,6 @@ export class PortableProjectRepository {
     if (bundle.studio) this.importStudioRows(bundle);
     const violations = this.database.prepare("PRAGMA foreign_key_check").all() as unknown[];
     if (violations.length) throw new Error("portable_project_lineage_invalid: foreign-key validation failed");
-    this.validateJsonFields(bundle);
     this.validateExactLineage(bundle.projectId);
     validateImageAssets(this.database, bundle.projectId);
     validateIllustratedScenes(this.database, bundle.projectId);
@@ -266,7 +296,7 @@ export class PortableProjectRepository {
     validateProject(this.database, bundle.projectId);
   }
 
-  private importStudioRows(bundle: PortableProjectRows): void {
+  private importStudioRows(bundle: PortableProjectRowSource): void {
     const studio = bundle.studio!;
     for (const table of STUDIO_PORTABLE_TABLES) {
       if (table === "conversation_summary_heads" || table === "pinned_decision_heads") continue;
@@ -283,7 +313,8 @@ export class PortableProjectRepository {
         if (table === "conversation_summary_versions" || table === "pinned_decision_versions") {
           const headTable = table === "conversation_summary_versions" ? "conversation_summary_heads" : "pinned_decision_heads";
           const key = table === "conversation_summary_versions" ? "series_id" : "decision_id";
-          const head = studio[headTable].find((item) => item[key] === row[key]);
+          let head: PortableRow | undefined;
+          for (const item of studio[headTable]) if (item[key] === row[key]) { head = item; break; }
           if (!head) throw new Error("portable_project_memory_head_missing");
           this.database.prepare(`INSERT INTO ${headTable} (${key},project_id,current_version_id,updated_at) VALUES (?,?,?,?)
             ON CONFLICT(${key}) DO UPDATE SET current_version_id = excluded.current_version_id, updated_at = excluded.updated_at`)
@@ -305,18 +336,6 @@ export class PortableProjectRepository {
         || !this.database.prepare("SELECT 1 FROM artifact_versions WHERE id = ? AND project_id = ? AND artifact_id = ?").get(row.base_version_id, bundle.projectId, row.artifact_id)
         || (row.status === "applied") !== Boolean(row.applied_version_id)
         || (row.applied_version_id && !this.database.prepare("SELECT 1 FROM artifact_versions WHERE id = ? AND project_id = ?").get(row.applied_version_id, bundle.projectId))) throw new Error("portable_project_proposal_lineage_invalid");
-    }
-  }
-
-  private validateJsonFields(bundle: PortableProjectRows): void {
-    for (const table of PORTABLE_PROJECT_TABLES) {
-      for (const row of bundle.tables[table]) {
-        for (const [column, value] of Object.entries(row)) {
-          if (!column.endsWith("_json") || typeof value !== "string") continue;
-          try { JSON.parse(value); }
-          catch { throw new Error(`portable_project_json_invalid: ${table}.${column}`); }
-        }
-      }
     }
   }
 

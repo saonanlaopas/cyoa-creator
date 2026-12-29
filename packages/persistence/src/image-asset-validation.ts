@@ -128,7 +128,7 @@ export function assertImageArtifact(database: StoryDatabase, row: AssetRow, valu
   }
 }
 export function validateImageAssets(database: StoryDatabase, projectId: string): void {
-  const rows = database.prepare("SELECT * FROM artifact_versions WHERE project_id=? AND (artifact_type IN ('image-file','image-asset') OR artifact_id LIKE 'image-file:%' OR artifact_id LIKE 'image-asset:%') ORDER BY artifact_id,version").all(projectId) as AssetRow[];
+  const rows = database.prepare("SELECT * FROM artifact_versions WHERE project_id=? AND (artifact_type IN ('image-file','image-asset') OR artifact_id LIKE 'image-file:%' OR artifact_id LIKE 'image-asset:%') ORDER BY rowid").iterate(projectId) as Iterable<AssetRow>;
   const bindings = { character: new Set<string>(), location: new Set<string>() };
   for (const row of rows) {
     const value = JSON.parse(row.content_json);

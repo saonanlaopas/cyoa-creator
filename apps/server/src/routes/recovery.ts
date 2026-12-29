@@ -1,22 +1,27 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { RecoveryOperationError, PROJECT_BACKUP_LIMITS, type RecoveryService } from "../services/recovery-service.js";
 
+import { V3OperationError, type V3RecoveryService } from "../services/recovery/v3-service.js";
+import { maxArchiveBytes } from "../services/recovery/v3-format.js";
+
 interface ProjectParams { projectId: string }
 
 export function registerRecoveryRoutes(
   app: FastifyInstance,
   service: RecoveryService,
   maximumUploadBytes = PROJECT_BACKUP_LIMITS.archiveBytes,
+  v3?: V3RecoveryService,
 ): void {
   const uploadLimit = resolveBackupUploadLimit(maximumUploadBytes);
 
   app.get<{ Params: ProjectParams }>("/api/projects/:projectId/recovery", async (request, reply) => {
-    try { return service.status(request.params.projectId); }
+    try { return v3?.active(request.params.projectId) ? v3.status(request.params.projectId) : service.status(request.params.projectId); }
     catch (error) { return sendRecoveryError(reply, error); }
   });
 
   app.post<{ Params: ProjectParams }>("/api/projects/:projectId/recovery/backups", async (request, reply) => {
     try {
+      if (v3?.active(request.params.projectId)) return await v3.createBackup(request.params.projectId, connectionSignal(reply));
       const result = await service.createVerifiedBackup(request.params.projectId);
       return reply
         .header("content-type", "application/zip")
@@ -34,13 +39,14 @@ export function registerRecoveryRoutes(
     async (request, reply) => {
       try {
         if (!request.body?.action) throw new RecoveryOperationError("reminder_action_required", "A reminder action is required.");
+        if (v3?.active(request.params.projectId)) return v3.reminder(request.params.projectId, request.body.action, request.body.days);
         return service.updateReminder(request.params.projectId, { action: request.body.action, days: request.body.days });
       } catch (error) { return sendRecoveryError(reply, error); }
     },
   );
 
   app.get<{ Params: ProjectParams }>("/api/projects/:projectId/recovery/deletion-preview", async (request, reply) => {
-    try { return service.deletionPreview(request.params.projectId); }
+    try { return v3?.active(request.params.projectId) ? v3.status(request.params.projectId) : service.deletionPreview(request.params.projectId); }
     catch (error) { return sendRecoveryError(reply, error); }
   });
 
@@ -82,6 +88,35 @@ export function registerRecoveryRoutes(
     } catch (error) { return sendRecoveryError(reply, error); }
   });
 
+  if (v3) {
+    app.get<{ Params: ProjectParams & { id: string } }>("/api/projects/:projectId/recovery/backups/:id/download", async (request, reply) => {
+      try {
+        const { stream, record } = v3.attachment(request.params.projectId, request.params.id);
+        return reply.header("content-type", "application/zip")
+          .header("content-length", record.bytes)
+          .header("content-disposition", `attachment; filename="${record.projectId}.cyoa-backup.zip"`)
+          .header("cache-control", "private, no-store")
+          .header("x-content-type-options", "nosniff").send(stream);
+      } catch (error) { return sendRecoveryError(reply, error); }
+    });
+    for (const mode of ["preview", "restore"] as const) {
+      app.post(`/api/recovery/streaming-backups/${mode}`, async (request, reply) => {
+        try {
+          const file = await request.file({ limits: { files: 1, fields: 0, fileSize: maxArchiveBytes } });
+          if (!file) throw new V3OperationError("recovery_v3_file_required", "Choose a project archive to upload.");
+          const restore = mode === "restore" ? {
+            operationId: String(request.headers["x-cyoa-recovery-operation"] ?? ""),
+            archiveSha256: String(request.headers["x-cyoa-recovery-digest"] ?? ""),
+            projectId: String(request.headers["x-cyoa-recovery-project"] ?? ""),
+          } : undefined;
+          return reply.code(restore ? 201 : 200).send(await v3.upload(file.file, {
+            restore, truncated: () => file.file.truncated, signal: connectionSignal(reply),
+          }));
+        } catch (error) { return sendRecoveryError(reply, error); }
+      });
+    }
+  }
+
   app.get("/api/recovery/database", async () => service.integrityCheck().compatibility);
   app.post("/api/recovery/database/integrity", async (request, reply) => {
     try { return service.integrityCheck(); }
@@ -113,12 +148,20 @@ async function upload(
   }
 }
 
+function connectionSignal(reply: FastifyReply) {
+  const controller = new AbortController();
+  reply.raw.once("close", () => { if (!reply.raw.writableFinished) controller.abort(); });
+  return controller.signal;
+}
+
 function sendRecoveryError(reply: FastifyReply, error: unknown) {
-  const operation = error instanceof RecoveryOperationError
+  const operation = error instanceof RecoveryOperationError || error instanceof V3OperationError
     ? error
     : new RecoveryOperationError("recovery_operation_failed", "The recovery operation failed safely.", { cause: error });
   const status = operation.code === "project_not_found" ? 404
-    : operation.code.includes("conflict") ? 409
+    : operation.code.includes("conflict") || operation.code.includes("preview_stale") ? 409
+      : operation.code.includes("attachment_unavailable") ? 404
+      : operation.code.includes("disk_space") ? 507
       : operation.code.includes("too_large") ? 413
         : operation.code === "delete_confirmation_stale" ? 409 : 400;
   return reply.code(status).send({ code: operation.code, error: operation.message });

@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
   closeSync, constants, copyFileSync, existsSync, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync,
-  mkdtempSync, openSync, readFileSync, readSync, readdirSync, realpathSync, statfsSync, unlinkSync, writeFileSync, writeSync,
+  mkdtempSync, openSync, readFileSync, readSync, readdirSync, realpathSync, rmSync, statfsSync, unlinkSync, writeFileSync, writeSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -512,6 +512,66 @@ export class ArtworkBinaryStore {
   hasOriginals(projectId: string) {
     return Boolean(this.database.prepare("SELECT 1 FROM artwork_binary_edges WHERE project_id=? AND role='original' LIMIT 1").get(projectId));
   }
+  // The archive worker is available only on a guarded pilot connection.
+  recoveryRoot() { return dirname(this.root); }
+
+  archiveObject(projectId: string, object: ObjectInfo) {
+    const registered = this.object(projectId, object.digest);
+    if (registered?.bytes !== object.bytes) throw new ArtworkStorageError("missing", "archive inventory differs from registry");
+    return regularBytes(this.path(projectId, object.digest), registered, "archive");
+  }
+
+  // The caller owns the prevalidated flat extraction spool and holds the destination transaction.
+  installArchiveInTransaction(projectId: string, namespace: string, objects: Iterable<ObjectInfo>, edges: Iterable<{ versionId: string; role: string; digest: string }>,
+    readObject: (object: ObjectInfo) => Buffer) {
+    if (!this.database.isTransaction) throw new Error("image_binary_install_requires_transaction");
+    if (!namespacePattern.test(namespace)) throw new ArtworkStorageError("ownership", "invalid recovery namespace");
+    this.database.prepare("INSERT INTO artwork_binary_projects(project_id,namespace,mode) VALUES (?,?,'inline')").run(projectId, namespace);
+    const register = this.database.prepare("INSERT INTO artwork_binary_objects VALUES (?,?,?)");
+    let total = 0;
+    for (const object of objects) {
+      total += object.bytes;
+      if (total > IMAGE_ASSET_LIMITS.projectFileBytes) throw new Error("image_binary_retained_quota_exceeded");
+      const material = readObject(object);
+      if (material.length !== object.bytes || imageSha256(material) !== object.digest) throw new ArtworkStorageError("corrupt", object.digest);
+      const path = this.path(projectId, object.digest, true);
+      const fd = openSync(path, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | noFollow, 0o600);
+      try { writeFileSync(fd, material); fsyncSync(fd); } finally { closeSync(fd); }
+      syncDirectory(dirname(path));
+      register.run(projectId, object.digest, object.bytes);
+    }
+    const insert = this.database.prepare("INSERT INTO artwork_binary_edges VALUES (?,?,?,?)");
+    for (const edge of edges) insert.run(edge.versionId, edge.role, projectId, edge.digest);
+    this.database.prepare("UPDATE artwork_binary_projects SET mode='binary' WHERE project_id=?").run(projectId);
+  }
+
+  duplicateArchiveInTransaction(source: string, destination: string, namespace: string, ids: ReadonlyMap<string, string>) {
+    if (!this.active(source) || !this.database.isTransaction) throw new Error("image_binary_install_requires_transaction");
+    const objects = this.database.prepare("SELECT digest,bytes FROM artwork_binary_objects WHERE project_id=? ORDER BY digest");
+    const sourceEdges = this.database.prepare("SELECT version_id versionId,role,digest FROM artwork_binary_edges WHERE project_id=?");
+    const copyEdges = function* () {
+      for (const edge of sourceEdges.iterate(source) as Iterable<{ versionId: string; role: string; digest: string }>) {
+        const versionId = ids.get(edge.versionId);
+        if (!versionId) throw new ArtworkStorageError("ownership", "duplicate image role has no mapped version");
+        yield { ...edge, versionId };
+      }
+    };
+    this.installArchiveInTransaction(destination, namespace, objects.iterate(source) as Iterable<ObjectInfo>, copyEdges(),
+      (object) => this.archiveObject(source, object));
+  }
+
+  discardUnpublishedArchiveInTransaction(namespace: string) {
+    if (!this.database.isTransaction || !namespacePattern.test(namespace)) throw new ArtworkStorageError("ownership", "invalid recovery cleanup");
+    if (this.database.prepare("SELECT 1 FROM artwork_binary_projects WHERE namespace=?").get(namespace)) {
+      throw new ArtworkStorageError("ownership", "recovery namespace is committed");
+    }
+    const folder = join(this.root, namespace);
+    if (!lstatSync(folder, { throwIfNoEntry: false })) return;
+    requireDirectory(folder);
+    rmSync(folder, { recursive: true });
+    syncDirectory(this.root);
+  }
+
   verifyLegacyExport(projectId: string) {
     if (this.hasOriginals(projectId)) throw new Error("image_binary_full_recovery_required_for_legacy_export");
     if (!this.active(projectId)) return;

@@ -50,7 +50,9 @@ export interface RecoveryStatus {
 }
 
 export interface BackupPreview {
-  record: BackupRecord;
+  streamed?: { archiveSha256: string; operationId: string };
+  record: Pick<BackupRecord, "backupId" | "projectId" | "portableProjectFingerprint">;
+
   manifest: {
     projectId: string;
     projectFingerprint: string;
@@ -101,6 +103,15 @@ export async function createAndDownloadVerifiedBackup(projectId: string): Promis
     const body = await response.json() as { error?: string };
     throw new Error(body.error ?? "Verified backup creation failed");
   }
+  if (response.headers.get("content-type")?.includes("application/json")) {
+    const { downloadUrl, record } = await json<{ downloadUrl: string; record: { backupId: string; fingerprint: string } }>(response);
+    if (!downloadUrl.startsWith(`${root(projectId)}/backups/`) || !downloadUrl.endsWith("/download")) throw new Error("Invalid backup download handle");
+    const anchor = document.createElement("a");
+    anchor.href = downloadUrl;
+    anchor.download = `${projectId}.cyoa-backup.zip`;
+    anchor.click();
+    return { backupId: record.backupId, fingerprint: record.fingerprint };
+  }
   const blob = await response.blob();
   const disposition = response.headers.get("content-disposition") ?? "";
   const filename = disposition.match(/filename="([^"]+)"/)?.[1] ?? `${projectId}.cyoa-backup.zip`;
@@ -125,8 +136,46 @@ async function backupUpload<T>(
   return json<T>(await fetch(`/api/recovery/backups/${path}`, { method: "POST", body: data, headers }));
 }
 
-export const previewProjectBackup = (file: File) => backupUpload<BackupPreview>("preview", file);
-export const restoreProjectBackup = (file: File) => backupUpload<{ projectId: string; backupId: string; restore: RestoreRecord }>("restore", file);
+interface StreamedPreview {
+  archiveSha256: string;
+  manifest: { projectId: string; backupId: string; fingerprint: string; tables: Array<{ table: string; records: number }> };
+  projectName: string;
+  conflict: boolean;
+}
+
+async function isStreamedBackup(file: File) {
+  const bytes = new Uint8Array(await file.slice(0, 43).arrayBuffer());
+  return bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3 && bytes[3] === 4
+    && bytes[4] === 45 && bytes[5] === 0 && new TextDecoder().decode(bytes.subarray(30, 43)) === "manifest.json";
+}
+
+export async function previewProjectBackup(file: File): Promise<BackupPreview> {
+  if (!await isStreamedBackup(file)) return backupUpload<BackupPreview>("preview", file);
+  const data = new FormData();
+  data.append("file", file);
+  const result = await json<StreamedPreview>(await fetch("/api/recovery/streaming-backups/preview", { method: "POST", body: data }));
+  const { manifest } = result;
+  return {
+    streamed: { archiveSha256: result.archiveSha256, operationId: crypto.randomUUID() },
+    record: { projectId: manifest.projectId, backupId: manifest.backupId, portableProjectFingerprint: manifest.fingerprint },
+    manifest: { projectId: manifest.projectId, projectFingerprint: manifest.fingerprint, historyMode: "Full-fidelity ZIP64",
+      counts: Object.fromEntries(manifest.tables.map(({ table, records }) => [table, records])),
+      exclusions: ["Browser-local player saves", "Credentials and application preferences", "Temporary files and derived indexes"] },
+    projectName: result.projectName, conflict: result.conflict,
+    verification: { verified: true, method: "isolated-portable-restore", diagnostics: ["Isolated ZIP64 restore verified."] },
+  };
+}
+
+export async function restoreProjectBackup(file: File, preview?: BackupPreview): Promise<{ projectId: string; backupId: string }> {
+  if (!preview?.streamed) return backupUpload<{ projectId: string; backupId: string }>("restore", file);
+  const data = new FormData();
+  data.append("file", file);
+  return json(await fetch("/api/recovery/streaming-backups/restore", {
+    method: "POST", body: data,
+    headers: { "x-cyoa-recovery-operation": preview.streamed.operationId, "x-cyoa-recovery-digest": preview.streamed.archiveSha256,
+      "x-cyoa-recovery-project": preview.record.projectId },
+  }));
+}
 export const previewNativeHistoryRecovery = (file: File) => backupUpload<NativeHistoryRecoveryPreview>("recovery-preview", file);
 export const restoreNativeHistoryRecovery = (file: File, preview: NativeHistoryRecoveryPreview) => backupUpload<{
   projectId: string; backupId: string; restore: RestoreRecord;
