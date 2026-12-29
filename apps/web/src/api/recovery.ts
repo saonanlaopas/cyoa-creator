@@ -106,16 +106,27 @@ const root = (projectId: string) => `/api/projects/${encodeURIComponent(projectI
 export const loadRecoveryStatus = async (projectId: string) => json<RecoveryStatus>(await fetch(root(projectId)));
 
 export async function createAndDownloadVerifiedBackup(projectId: string, mode?: "privacy-redacted"): Promise<{ backupId: string; fingerprint: string }> {
-  const response = await fetch(`${root(projectId)}/backups${mode ? `?mode=${mode}` : ""}`, { method: "POST" });
+  if (mode !== undefined && mode !== "privacy-redacted") throw new Error("Unsupported backup export mode.");
+  const response = await fetch(`${root(projectId)}/backups${mode ? `?mode=${mode}` : ""}`, {
+    method: "POST", ...(mode ? { redirect: "error" as const } : {}),
+  });
   if (!response.ok) {
     const body = await response.json() as { error?: string };
     throw new Error(body.error ?? "Verified backup creation failed");
   }
-  if (response.headers.get("content-type")?.includes("application/json")) {
-    const { downloadUrl, record } = await json<{ downloadUrl: string; record: { backupId: string; fingerprint: string } }>(response);
-    if (!downloadUrl.startsWith(`${root(projectId)}/backups/`) || !downloadUrl.endsWith("/download")) throw new Error("Invalid backup download handle");
+  const isReceipt = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() === "application/json";
+  const redactionUnconfirmed = "The server did not confirm a privacy-redacted archive.";
+  if (mode === "privacy-redacted" && !isReceipt) {
+    void response.body?.cancel().catch(() => {});
+    throw new Error(redactionUnconfirmed);
+  }
+  if (isReceipt) {
+    const { downloadUrl, record } = await json<{ downloadUrl: string; record: { projectId: string; backupId: string; fingerprint: string; exportMode?: string } }>(response);
+    if (mode === "privacy-redacted" && record?.exportMode !== mode) throw new Error(redactionUnconfirmed);
+    if (record?.projectId !== projectId || typeof record.backupId !== "string"
+      || downloadUrl !== `${root(projectId)}/backups/${encodeURIComponent(record.backupId)}/download`) throw new Error("Invalid backup download handle");
     const anchor = document.createElement("a");
-    anchor.href = downloadUrl;
+    anchor.href = mode ? `${downloadUrl}?mode=${mode}` : downloadUrl;
     anchor.download = `${projectId}.cyoa-backup.zip`;
     anchor.click();
     return { backupId: record.backupId, fingerprint: record.fingerprint };

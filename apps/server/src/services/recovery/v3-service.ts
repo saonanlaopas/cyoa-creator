@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, rmdirSync, unlinkSync } from "node:fs";
 import { mkdir, open, rm, statfs } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { setImmediate } from "node:timers/promises";
+import { setImmediate, setTimeout } from "node:timers/promises";
 import { IMAGE_ASSET_LIMITS } from "@story-to-cyoa/domain";
 import {
   ArtifactRepository, ArtworkStoragePilot, artworkBinaryStore, artworkReadSnapshot, assertImageFileArtifact, openDatabase, PortableProjectRepository, ProjectRepository, RecoveryRepository, PORTABLE_PROJECT_TABLES, STUDIO_PORTABLE_TABLES, transaction,
@@ -12,7 +12,7 @@ import { z } from "zod";
 import { prepareImageAsset } from "../image-asset-preparation.js";
 import { prepareStudioHistoryDuplicate } from "../studio-history-duplication.js";
 import { validatePortableAuthoringProject } from "../portable-project-validator.js";
-import { currentFileSeal, openVerifiedAttachment, readVerifiedObject, verifyFile } from "./verified-files.js";
+import { currentFileSeal, openVerifiedAttachment, readVerifiedObject, verifyFile, verifyStageFiles } from "./verified-files.js";
 import { fidelityOmissions, type FidelityOmission } from "./v3-eligibility.js";
 import { privacyProjection, redactedDigest, redactedName } from "./v3-redaction.js";
 import { ArchiveFormatError, archiveChunkBytes, writeAt, Zip64SpoolReader, Zip64SpoolWriter } from "./zip64.js";
@@ -57,7 +57,8 @@ export class V3RecoveryService {
   private readonly integrity = new Map<string, { seals: Map<string, string>; checkedAt: number }>();
 
   constructor(private readonly database: StoryDatabase, private readonly afterCapture?: (manifest: RecoveryManifest) => Promise<void>,
-    private readonly installBoundary?: (boundary: InstallBoundary) => void) {
+    private readonly installBoundary?: (boundary: InstallBoundary) => void,
+    private readonly acquirePublication?: () => Promise<() => void>) {
     const store = artworkBinaryStore(database);
     if (!store) throw new Error("recovery_v3_requires_disposable_pilot");
     this.store = store;
@@ -156,6 +157,31 @@ export class V3RecoveryService {
           const committed = row.kind === "delivery" && this.database.prepare("SELECT 1 FROM recovery_v3_backups WHERE id=?").get(row.id);
           if (!committed) this.cleanSpool(row.id, row.kind, row.projectId);
         }
+      }
+    }
+  }
+
+  async reapInterruptedWorker(pid: number) {
+    // A stopped worker is the only owner whose scratch the coordinator can
+    // remove. An unpublished destination namespace is bound to its retry ID.
+    try { process.kill(pid, 0); return; }
+    catch (error) { if ((error as NodeJS.ErrnoException).code !== "ESRCH") return; }
+    const rows = this.database.prepare("SELECT id,kind,pid,project_id projectId FROM recovery_v3_spools WHERE pid=?")
+      .all(pid) as unknown as SpoolOwner[];
+    for (const { id, kind, projectId } of rows) {
+      const committed = kind === "delivery" && this.database.prepare("SELECT 1 FROM recovery_v3_backups WHERE id=?").get(id);
+      if (committed) continue;
+      const path = this.spoolPath(id, kind), stat = lstatSync(path, { throwIfNoEntry: false });
+      if (stat && (!stat.isDirectory() || realpathSync(path) !== path)) continue;
+      if (stat) await rm(path, { recursive: true, force: true });
+      for (let attempt = 0; attempt < 20; attempt++) {
+        const timeout = Number(this.database.prepare("PRAGMA busy_timeout").get()!.timeout);
+        this.database.exec("PRAGMA busy_timeout=0");
+        try { this.releaseSpool(id, kind, projectId); break; }
+        catch (error) {
+          if (((error as { errcode?: number }).errcode! & 255) !== 5) throw error;
+        } finally { this.database.exec(`PRAGMA busy_timeout=${timeout}`); }
+        await setTimeout(50);
       }
     }
   }
@@ -286,6 +312,10 @@ export class V3RecoveryService {
 
   async createBackup(projectId: string, signal?: AbortSignal, exportMode: RecoveryManifest["exportMode"] = "full-fidelity") {
     return this.withSlot(async () => {
+      signal?.throwIfAborted();
+      if (exportMode !== "full-fidelity" && exportMode !== "privacy-redacted") {
+        throw new V3OperationError("recovery_v3_invalid_export_mode", "Choose a supported backup export mode.");
+      }
       this.requireProject(projectId);
       this.reclaimExpiredDeliveries();
       if (exportMode === "full-fidelity") this.requireFullFidelity(projectId);
@@ -495,12 +525,15 @@ export class V3RecoveryService {
     return this.status(projectId);
   }
 
-  async attachment(projectId: string, backupId: string, signal?: AbortSignal) {
+  async attachment(projectId: string, backupId: string, signal?: AbortSignal, exportMode?: RecoveryManifest["exportMode"]) {
     this.requireProject(projectId);
     const saved = this.database.prepare("SELECT record_json FROM recovery_v3_backups WHERE id=? AND project_id=?")
       .get(uuid.parse(backupId), projectId);
     if (!saved) throw new V3OperationError("recovery_v3_attachment_unavailable", "This download is unavailable.");
     const record = JSON.parse(String(saved.record_json)) as V3Receipt;
+    if (exportMode !== undefined && record.exportMode !== exportMode) {
+      throw new V3OperationError("recovery_v3_attachment_unavailable", "The verified attachment does not match the requested export mode.");
+    }
     if (record.expiresAt <= Date.now()) {
       this.reclaimExpiredDeliveries();
       throw new V3OperationError("recovery_v3_attachment_unavailable", "This download has expired.");
@@ -553,14 +586,21 @@ export class V3RecoveryService {
           conflict: !!this.repository.projectName(stage.manifest.projectId) };
         if (options.restore.projectId !== stage.manifest.projectId) throw new V3OperationError("recovery_v3_wrong_target", "The preview belongs to another project.");
         options.signal?.throwIfAborted();
-        const checkStage = await checkVerifiedFiles(stage, options.signal);
-        return this.install(stage, archiveSha256, uuid.parse(options.restore.operationId), checkStage);
+        const checkRows = await verifyStageFiles(stage.directory, stage.manifest.tables.map((shard) =>
+          ({ name: tableName(shard.table), bytes: shard.bytes, sha256: shard.sha256 })), options.signal);
+        const checkObjects = await verifyStageFiles(join(stage.directory, "objects"), archiveObjectEntries(stage.manifest.objects), options.signal);
+        const release = await this.acquirePublication?.();
+        try {
+          options.signal?.throwIfAborted();
+          return this.install(stage, archiveSha256, uuid.parse(options.restore.operationId), checkRows, checkObjects);
+        } finally { release?.(); }
       } finally { this.cleanSpool(spool.id, "upload", null); }
     });
   }
 
-  async duplicate(projectId: string, name: string | undefined, operationId: string = randomUUID()) {
+  async duplicate(projectId: string, name: string | undefined, operationId: string = randomUUID(), signal?: AbortSignal) {
     return this.withSlot(async () => {
+      signal?.throwIfAborted();
       this.requireProject(projectId);
       uuid.parse(operationId);
       const binding = JSON.stringify([projectId, name ?? null]);
@@ -588,7 +628,7 @@ export class V3RecoveryService {
           const file = await open(path, "wx", 0o600);
           try {
             let position = 0;
-            for await (const bytes of readVerifiedObject(source, object.bytes, object.digest)) {
+            for await (const bytes of readVerifiedObject(source, object.bytes, object.digest, signal)) {
               await writeAt(file, bytes, position);
               position += bytes.length;
             }
@@ -600,6 +640,7 @@ export class V3RecoveryService {
         const findFiles = this.database.prepare(`SELECT rowid,artifact_id,artifact_type,version,schema_version,content_json FROM artifact_versions NOT INDEXED
           WHERE project_id=? AND artifact_type='image-file' AND rowid>? ORDER BY rowid LIMIT 1`);
         for (let cursor = 0;;) {
+          signal?.throwIfAborted();
           const row = findFiles.get(projectId, cursor) as InlineImageRow | undefined;
           if (!row) break;
           this.assertInlineImage(row);
@@ -607,15 +648,20 @@ export class V3RecoveryService {
           await setImmediate();
         }
         await flushObjectTree(spool.path, captured.objects);
-        return new ProjectRepository(this.database).duplicate(projectId, name,
-          (database, id) => validatePortableAuthoringProject(database, id, { imageHistoryValidated: true }), prepareStudioHistoryDuplicate, {
-          namespace, directory, replay,
-          checkCapture: () => {
-            if (revision() !== captured.revision) throw new V3OperationError("recovery_v3_duplicate_source_changed", "The project changed during duplication. Retry for a fresh snapshot.");
-          },
-          record: (project) => this.database.prepare("UPDATE recovery_v3_duplicates SET result_json=? WHERE operation_id=?")
-            .run(JSON.stringify(project), operationId),
-        });
+        const checkStage = await verifyStageFiles(directory, archiveObjectEntries(captured.objects), signal);
+        const release = await this.acquirePublication?.();
+        try {
+          signal?.throwIfAborted();
+          return new ProjectRepository(this.database).duplicate(projectId, name,
+            (database, id) => validatePortableAuthoringProject(database, id, { imageHistoryValidated: true }), prepareStudioHistoryDuplicate, {
+              namespace, directory, replay, checkStage,
+              checkCapture: () => {
+                if (revision() !== captured.revision) throw new V3OperationError("recovery_v3_duplicate_source_changed", "The project changed during duplication. Retry for a fresh snapshot.");
+              },
+              record: (project) => this.database.prepare("UPDATE recovery_v3_duplicates SET result_json=? WHERE operation_id=?")
+                .run(JSON.stringify(project), operationId),
+            });
+        } finally { release?.(); }
       } catch (error) {
         transaction(this.database, () => { if (!replay()) this.store.discardUnpublishedArchiveInTransaction(namespace); });
         throw error;
@@ -782,7 +828,7 @@ export class V3RecoveryService {
     }
   }
 
-  private install(stage: VerifiedStage, archiveSha256: string, operationId: string, checkStage: () => void): RestoreResult {
+  private install(stage: VerifiedStage, archiveSha256: string, operationId: string, checkRows: () => void, checkObjects: (directory: string) => void): RestoreResult {
     const { projectId, backupId, fingerprint } = stage.manifest;
     this.database.prepare("INSERT OR IGNORE INTO recovery_v3_installs VALUES (?,?,?,?,NULL)").run(operationId, projectId, archiveSha256, randomUUID());
     let committed = false;
@@ -795,18 +841,20 @@ export class V3RecoveryService {
         if (claim.result_json) return JSON.parse(String(claim.result_json)) as RestoreResult;
         if (this.repository.projectName(projectId) !== undefined) throw new V3OperationError("recovery_v3_project_conflict", "A project with this identity exists.");
         const namespace = String(claim.namespace);
-        checkStage();
+        checkRows();
         this.store.discardUnpublishedArchiveInTransaction(namespace);
         this.repository.importRowsInTransaction(this.rows(stage),
           (database, projectId) => validatePortableAuthoringProject(database, projectId, { imageHistoryValidated: true }), { inlineFilesVerified: true });
-        checkStage();
-        this.store.promoteArchiveInTransaction(projectId, namespace, join(stage.directory, "objects"), stage.manifest.objects, this.readEdges(stage));
+        checkRows();
+        const checkPublished = this.store.promoteArchiveInTransaction(projectId, namespace, join(stage.directory, "objects"),
+          stage.manifest.objects, this.readEdges(stage), checkObjects);
         const redaction = this.database.prepare("INSERT INTO artwork_binary_redactions VALUES (?,?)");
         for (const id of stage.manifest.redactedOriginals) redaction.run(projectId, id);
         this.verifyRows(this.database, stage);
         const result = { projectId, backupId, fingerprint, restoreId: operationId, restoredAt: new Date().toISOString() };
         this.database.prepare("UPDATE recovery_v3_installs SET result_json=? WHERE operation_id=?").run(JSON.stringify(result), operationId);
         this.installBoundary?.("before-restore-commit");
+        checkPublished();
         committed = true;
         return result;
       });
@@ -822,29 +870,8 @@ export class V3RecoveryService {
   }
 }
 
-async function checkVerifiedFiles(stage: VerifiedStage, signal?: AbortSignal) {
-  const expected = [
-    ...stage.manifest.tables.map((shard) => ({ path: shardPath(stage.directory, shard), bytes: shard.bytes, sha256: shard.sha256 })),
-    ...stage.manifest.objects.map((entry) => ({ path: objectPath(stage.directory, entry.digest), bytes: entry.bytes, sha256: entry.digest })),
-  ];
-  const identity = (path: string) => {
-    const state = lstatSync(path, { bigint: true, throwIfNoEntry: false });
-    if (!state?.isFile() || state.nlink !== 1n) throw new ArchiveFormatError("validated stage file is unavailable");
-    return { bytes: state.size, stamp: `${state.dev}:${state.ino}:${state.size}:${state.mtimeNs}:${state.ctimeNs}` };
-  };
-  const stamps = new Map<string, string>();
-  for (const entry of expected) {
-    const before = identity(entry.path);
-    const sha = createHash("sha256");
-    for await (const chunk of createReadStream(entry.path, { highWaterMark: archiveChunkBytes, signal })) sha.update(chunk);
-    if (before.bytes !== BigInt(entry.bytes) || sha.digest("hex") !== entry.sha256 || before.stamp !== identity(entry.path).stamp) {
-      throw new ArchiveFormatError("validated stage changed");
-    }
-    stamps.set(entry.path, before.stamp);
-  }
-  return () => {
-    for (const [path, stamp] of stamps) if (identity(path).stamp !== stamp) throw new ArchiveFormatError("validated stage changed");
-  };
+function* archiveObjectEntries(objects: Iterable<RecoveryObject>) {
+  for (const { digest, bytes } of objects) yield { name: join(digest.slice(0, 2), digest), bytes, sha256: digest };
 }
 
 async function flushObjectTree(path: string, objects: Iterable<RecoveryObject>) {

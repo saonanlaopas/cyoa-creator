@@ -1,18 +1,20 @@
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { createReadStream, existsSync } from "node:fs";
+import { createReadStream, existsSync, openSync, closeSync, writeSync } from "node:fs";
 import { mkdtemp, open, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
 import { ArtifactRepository, ArtworkStoragePilot, artworkBinaryStore, ConversationRepository, encodeAssetPng, ImageAssetRepository, PortableProjectRepository, ProjectRepository } from "@story-to-cyoa/persistence";
 import { AssetLibraryService } from "../src/services/asset-library-service.js";
+import { V3RecoveryWorkers } from "../src/services/recovery/v3-workers.js";
 import { V3RecoveryService } from "../src/services/recovery/v3-service.js";
 import { validatePortableAuthoringProject } from "../src/services/portable-project-validator.js";
 import { unavailableSource } from "@story-to-cyoa/domain";
 import { smallSource } from "../../../packages/persistence/test/source-analysis-fixture.js";
+import * as verifiedFiles from "../src/services/recovery/verified-files.js";
 import { Zip64SpoolReader, Zip64SpoolWriter } from "../src/services/recovery/zip64.js";
 import { buildApp } from "../src/app.js";
 import { imageMetadata } from "../../../e2e/helpers/image-assets.js";
@@ -422,4 +424,105 @@ it("checks the pinned attachment again while delivering and safely expires an op
   await expect(service.attachment(project.id, record.backupId)).rejects.toThrow("expired");
   await expect(delivered(active.stream)).resolves.toBe(record.archiveSha256);
   expect(await service.status(project.id)).toMatchObject({ freshness: "current", latestVerifiedBackup: { downloadState: "expired" } });
+});
+
+
+it("refuses explicit redaction and invalid modes before the legacy backup service runs", async () => {
+  const { pilot, database, project } = await fixture();
+  const legacy = new ProjectRepository(database).create("Disposable inactive library");
+  const pilotApp = buildApp({ artworkStoragePilot: pilot });
+  const ordinaryApp = buildApp();
+  cleanups.push(() => pilotApp.close(), () => ordinaryApp.close());
+  const ordinary = (await ordinaryApp.inject({ method: "POST", url: "/api/projects", payload: { name: "Disposable legacy library" } })).json();
+  const requests = [
+    [ordinaryApp, ordinary.id, "mode=privacy-redacted"],
+    [pilotApp, legacy.id, "mode=privacy-redacted"],
+    [pilotApp, project.id, "mode=unknown"],
+    [pilotApp, project.id, "mode="],
+    [pilotApp, project.id, "mode=privacy-redacted&mode=full-fidelity"],
+    [pilotApp, project.id, "mode%5B%5D=privacy-redacted"],
+  ] as const;
+  const responses = await Promise.all(requests.map(([app, id, query]) => app.inject({
+    method: "POST", url: `/api/projects/${id}/recovery/backups?${query}`,
+  })));
+  expect(responses.map((response) => response.statusCode)).toEqual([409, 409, 400, 400, 400, 400]);
+  for (const response of responses) expect(response.headers["content-disposition"]).toBeUndefined();
+  expect(database.prepare("SELECT COUNT(*) count FROM recovery_v3_backups").get()).toMatchObject({ count: 0 });
+});
+
+it.each(["digest", "promotion", "commit"] as const)("rejects same-length duplicate corruption at the %s check and permits an exact retry", async (boundary) => {
+  const { database, pilot, project, source, approved } = await fixture();
+  const service = new V3RecoveryService(database);
+  const digest = createHash("sha256").update(source).digest("hex");
+  const store = artworkBinaryStore(database)!;
+  const corrupt = (directory: string) => {
+    const path = join(directory, digest.slice(0, 2), digest);
+    const fd = openSync(path, "r+");
+    try { writeSync(fd, Buffer.from([source[0]! ^ 0xff]), 0, 1, 0); } finally { closeSync(fd); }
+  };
+  const verify = verifiedFiles.verifyStageFiles;
+  const original = store.duplicateArchiveInTransaction;
+  const inject = boundary === "digest"
+    ? vi.spyOn(verifiedFiles, "verifyStageFiles").mockImplementationOnce((directory, ...args) => {
+      corrupt(directory);
+      return verify(directory, ...args);
+    })
+    : vi.spyOn(Object.getPrototypeOf(store) as typeof store, "duplicateArchiveInTransaction").mockImplementationOnce(function (this: typeof store, ...args) {
+      if (boundary === "promotion") corrupt(args[3]);
+      const checkPublished = original.apply(this, args);
+      if (boundary === "commit") corrupt(join(pilot.directory, "objects", args[2]));
+      return checkPublished;
+    });
+  const operationId = randomUUID();
+  try { await expect(service.duplicate(project.id, "Faulted copy", operationId)).rejects.toThrow(/stage.*changed|digest/i); }
+  finally { inject.mockRestore(); }
+  expect(new ProjectRepository(database).list()).toHaveLength(1);
+  const claim = database.prepare("SELECT namespace,result_json FROM recovery_v3_duplicates WHERE operation_id=?").get(operationId)!;
+  expect(claim.result_json).toBeNull();
+  expect(existsSync(join(pilot.directory, "objects", String(claim.namespace)))).toBe(false);
+  expect(database.prepare("SELECT COUNT(*) count FROM recovery_v3_spools").get()).toMatchObject({ count: 0 });
+  expect(store.readOriginal(project.id, approved.assetId, approved.versionId)).toEqual(source);
+  const copy = await service.duplicate(project.id, "Faulted copy", operationId);
+  expect(await service.duplicate(project.id, "Faulted copy", operationId)).toEqual(copy);
+});
+
+
+it("bounds worker overlap and cancels a worker blocked in SQLite without blocking Creator reads", async () => {
+  const { pilot, database, project } = await fixture();
+  const service = new V3RecoveryService(database);
+  const workers = new V3RecoveryWorkers(pilot.directory, database, service);
+  const app = buildApp({ artworkStoragePilot: pilot });
+  cleanups.push(() => app.close(), () => workers.close());
+  const first = new AbortController(), second = new AbortController();
+  database.exec("BEGIN IMMEDIATE");
+  const canceled = workers.createBackup(project.id, first.signal);
+  const other = workers.createBackup(project.id, second.signal);
+  try {
+    await expect(workers.createBackup(project.id)).rejects.toMatchObject({ code: "recovery_v3_busy" });
+    expect((await app.inject(`/api/projects/${project.id}`)).statusCode).toBe(200);
+    first.abort();
+    await expect(canceled).rejects.toMatchObject({ name: "AbortError" });
+    expect(database.isTransaction).toBe(true);
+  } finally {
+    database.exec("ROLLBACK");
+    first.abort();
+    second.abort();
+    await Promise.allSettled([canceled, other]);
+  }
+  const receipt = await workers.createBackup(project.id);
+  expect(receipt.record.projectId).toBe(project.id);
+  expect(database.prepare("SELECT COUNT(*) count FROM recovery_v3_spools").get()).toMatchObject({ count: 0 });
+}, 30_000);
+
+it("binds a privacy download to its verified archive mode", async () => {
+  const { pilot, project } = await fixture();
+  const app = buildApp({ artworkStoragePilot: pilot });
+  cleanups.push(() => app.close());
+  const path = `/api/projects/${project.id}/recovery/backups`;
+  const full = (await app.inject({ method: "POST", url: path })).json();
+  const redacted = await app.inject({ method: "POST", url: path + "?mode=privacy-redacted" });
+  expect(redacted.statusCode, redacted.body).toBe(200);
+  expect(redacted.json().record.exportMode).toBe("privacy-redacted");
+  expect((await app.inject(full.downloadUrl + "?mode=privacy-redacted")).statusCode).toBe(404);
+  expect((await app.inject(redacted.json().downloadUrl + "?mode=privacy-redacted")).statusCode).toBe(200);
 });

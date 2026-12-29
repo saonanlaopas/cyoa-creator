@@ -73,6 +73,25 @@ describe("Foundation 8A recovery workspace", () => {
     expect(screen.queryByText(/browser retained it$/)).toBeNull();
   });
 
+  it.each(["legacy ZIP", "unmarked receipt", "full-fidelity receipt"] as const)(
+    "blocks the %s when stale UI requested privacy redaction", async (kind) => {
+      const clicked = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+      const downloadUrl = `/api/projects/${record.projectId}/recovery/backups/${record.backupId}/download`;
+      const body = kind === "legacy ZIP"
+        ? response("unredacted bytes", 200, { "content-type": "application/zip" })
+        : response({ downloadUrl, record: { ...record, ...(kind === "full-fidelity receipt" ? { exportMode: "full-fidelity" } : {}) } });
+      const blob = vi.spyOn(body, "blob");
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (request) => String(request).endsWith("?mode=privacy-redacted")
+        ? body : response({ ...status, streamingBackup: true }));
+      render(<RecoveryWorkspace projectId={record.projectId} onProjectDeleted={() => undefined} onProjectRestored={() => undefined} />);
+      await userEvent.setup().click(await screen.findByRole("button", { name: "Export privacy-redacted archive" }));
+      await waitFor(() => expect(clicked.mock.calls.length + screen.queryAllByRole("alert").length).toBeGreaterThan(0));
+      expect(clicked).not.toHaveBeenCalled();
+      expect(blob).not.toHaveBeenCalled();
+      expect((await screen.findByRole("alert")).textContent).toMatch(/privacy-redacted/i);
+    },
+  );
+
   it("previews identity, scope, exclusions, and requires explicit confirmation before restore", async () => {
     const restored = vi.fn();
     vi.spyOn(globalThis, "fetch").mockImplementation(async (request, init) => {

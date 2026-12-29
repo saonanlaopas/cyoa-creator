@@ -120,7 +120,7 @@ export function RecoveryWorkspace({ projectId, onProjectDeleted, onProjectRestor
         <code>{record.portableProjectFingerprint}</code>
         {record.exportMode === "privacy-redacted" && <small>Privacy-redacted capture</small>}
         {record.downloadState === "available"
-          ? <a href={`/api/projects/${encodeURIComponent(projectId)}/recovery/backups/${encodeURIComponent(record.backupId)}/download`}>Download verified archive</a>
+          ? <a href={`/api/projects/${encodeURIComponent(projectId)}/recovery/backups/${encodeURIComponent(record.backupId)}/download${record.exportMode === "privacy-redacted" ? "?mode=privacy-redacted" : ""}`}>Download verified archive</a>
           : record.downloadState && <small>Server attachment {attachmentText[record.downloadState].toLowerCase()}</small>}
       </article>)}
     </section>}

@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { RecoveryOperationError, PROJECT_BACKUP_LIMITS, type RecoveryService } from "../services/recovery-service.js";
 
+import type { V3RecoveryWorkers } from "../services/recovery/v3-workers.js";
 import { V3OperationError, type V3RecoveryService } from "../services/recovery/v3-service.js";
 
 interface ProjectParams { projectId: string }
@@ -10,6 +11,7 @@ export function registerRecoveryRoutes(
   service: RecoveryService,
   maximumUploadBytes = PROJECT_BACKUP_LIMITS.archiveBytes,
   v3?: V3RecoveryService,
+  workers?: V3RecoveryWorkers,
 ): void {
   const uploadLimit = resolveBackupUploadLimit(maximumUploadBytes);
 
@@ -23,9 +25,13 @@ export function registerRecoveryRoutes(
 
   app.post<{ Params: ProjectParams; Querystring: { mode?: string } }>("/api/projects/:projectId/recovery/backups", async (request, reply) => {
     try {
+      const mode = recoveryExportMode(request.query);
       if (v3?.active(request.params.projectId)) {
         assertRecoveryPilotRequest(request);
-        return await v3.createBackup(request.params.projectId, connectionSignal(reply), request.query.mode === "privacy-redacted" ? "privacy-redacted" : "full-fidelity");
+        return await (workers ?? v3).createBackup(request.params.projectId, connectionSignal(reply), mode);
+      }
+      if (mode === "privacy-redacted") {
+        throw new V3OperationError("recovery_v3_redaction_unavailable", "Privacy-redacted backup is unavailable for this project.");
       }
       const result = await service.createVerifiedBackup(request.params.projectId);
       return reply
@@ -108,10 +114,10 @@ export function registerRecoveryRoutes(
   });
 
   if (v3) {
-    app.get<{ Params: ProjectParams & { id: string } }>("/api/projects/:projectId/recovery/backups/:id/download", async (request, reply) => {
+    app.get<{ Params: ProjectParams & { id: string }; Querystring: { mode?: string } }>("/api/projects/:projectId/recovery/backups/:id/download", async (request, reply) => {
       try {
         assertRecoveryPilotRequest(request);
-        const { stream, record } = await v3.attachment(request.params.projectId, request.params.id, connectionSignal(reply));
+        const { stream, record } = await v3.attachment(request.params.projectId, request.params.id, connectionSignal(reply), recoveryExportMode(request.query));
         return reply.header("content-type", "application/zip")
           .header("content-length", record.bytes)
           .header("content-disposition", `attachment; filename="${record.projectId}.cyoa-backup.zip"`)
@@ -130,7 +136,7 @@ export function registerRecoveryRoutes(
             archiveSha256: String(request.headers["x-cyoa-recovery-digest"] ?? ""),
             projectId: String(request.headers["x-cyoa-recovery-project"] ?? ""),
           } : undefined;
-          return reply.code(restore ? 201 : 200).send(await v3.upload(file.file, {
+          return reply.code(restore ? 201 : 200).send(await (workers ?? v3).upload(file.file, {
             restore, truncated: () => file.file.truncated, signal: connectionSignal(reply),
           }));
         } catch (error) { return sendRecoveryError(reply, error); }
@@ -178,13 +184,20 @@ export function assertRecoveryPilotRequest(request: FastifyRequest) {
   }
 }
 
-function connectionSignal(reply: FastifyReply) {
+function recoveryExportMode(query: Record<string, unknown>) {
+  const { mode } = query;
+  if (Object.keys(query).every((key) => key === "mode")
+    && (mode === undefined || mode === "full-fidelity" || mode === "privacy-redacted")) return mode;
+  throw new V3OperationError("recovery_v3_invalid_export_mode", "Choose a supported backup export mode.");
+}
+
+export function connectionSignal(reply: FastifyReply) {
   const controller = new AbortController();
   reply.raw.once("close", () => { if (!reply.raw.writableFinished) controller.abort(); });
   return controller.signal;
 }
 
-function sendRecoveryError(reply: FastifyReply, error: unknown) {
+export function sendRecoveryError(reply: FastifyReply, error: unknown) {
   const io = error as { code?: string; errcode?: number };
   if (io.code === "ENOSPC" || io.code === "EDQUOT" || io.errcode === 13) {
     return reply.code(507).send({ code: "recovery_v3_disk_space", error: "Storage was exhausted. Free space and retry the exact operation." });
@@ -192,9 +205,10 @@ function sendRecoveryError(reply: FastifyReply, error: unknown) {
   const operation = error instanceof RecoveryOperationError || error instanceof V3OperationError
     ? error
     : new RecoveryOperationError("recovery_operation_failed", "The recovery operation failed safely.", { cause: error });
-  const status = operation.code === "recovery_v3_access_denied" ? 403
+  const status = operation.code === "recovery_v3_busy" || io.errcode !== undefined && (io.errcode & 255) === 5 ? 503
+    : operation.code === "recovery_v3_access_denied" ? 403
     : operation.code === "project_not_found" ? 404
-    : operation.code.includes("conflict") || operation.code.includes("preview_stale") ? 409
+    : operation.code === "recovery_v3_redaction_unavailable" || operation.code.includes("conflict") || operation.code.includes("preview_stale") ? 409
       : operation.code.includes("attachment_unavailable") ? 404
       : operation.code.includes("disk_space") ? 507
       : operation.code.includes("too_large") ? 413

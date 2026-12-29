@@ -96,7 +96,7 @@ export class ProjectRepository {
 
   duplicate(id: string, name?: string, validateProject?: (database: StoryDatabase, projectId: string) => void,
     prepareHistory?: (database: StoryDatabase, projectId: string, copyId: string, ids: Map<string, string>) => Map<string, unknown>,
-    binary?: { namespace: string; directory: string; checkCapture: () => void; replay: () => ProjectRecord | undefined; record: (project: ProjectRecord) => void }): ProjectRecord {
+    binary?: { namespace: string; directory: string; checkStage: (directory: string) => void; checkCapture: () => void; replay: () => ProjectRecord | undefined; record: (project: ProjectRecord) => void }): ProjectRecord {
     const source = this.get(id);
     if (!source) throw new Error("Project not found");
     return transaction(this.database, () => {
@@ -332,12 +332,14 @@ export class ProjectRepository {
       copyFoundationBootstrapRows(this.database, id, allIds);
       validateFoundationBootstrapDatabase(this.database, copy.id);
       new FoundationBootstrapRepository(this.database).recoverInterrupted(copy.id);
+      let checkPublished: (() => void) | undefined;
       if (binary) {
-        store!.duplicateArchiveInTransaction(id, copy.id, binary.namespace, binary.directory, versionIdMap);
+        checkPublished = store!.duplicateArchiveInTransaction(id, copy.id, binary.namespace, binary.directory, versionIdMap, binary.checkStage);
         validateImageAssets(this.database, copy.id, { inlineFilesVerified: true });
       }
       validateProject?.(this.database, copy.id);
       binary?.record(copy);
+      checkPublished?.();
       return copy;
     });
   }

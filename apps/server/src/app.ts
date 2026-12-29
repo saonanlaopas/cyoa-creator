@@ -64,7 +64,8 @@ import { PublicationExportService } from "./services/publication-export-service.
 import { registerPublicationExportRoutes } from "./routes/publication-exports.js";
 import { RecoveryService } from "./services/recovery-service.js";
 import { V3RecoveryService } from "./services/recovery/v3-service.js";
-import { registerRecoveryRoutes } from "./routes/recovery.js";
+import { V3RecoveryWorkers } from "./services/recovery/v3-workers.js";
+import { connectionSignal, registerRecoveryRoutes } from "./routes/recovery.js";
 import { registerProjectHealthRoutes } from "./routes/project-health.js";
 import { ProjectHealthService } from "./services/project-health-service.js";
 import { registerAuthorMemoryRoutes } from "./routes/author-memory.js";
@@ -163,6 +164,16 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     applicationVersion: process.env.npm_package_version ?? null,
   });
   const streamingRecovery = options.artworkStoragePilot ? new V3RecoveryService(database) : undefined;
+  const recoveryWorkers = options.artworkStoragePilot && streamingRecovery
+    ? new V3RecoveryWorkers(options.artworkStoragePilot.directory, database, streamingRecovery) : undefined;
+  if (recoveryWorkers) app.addHook("onRequest", async (request, reply) => {
+    if (!request.url.startsWith("/api/") || !["POST", "PUT", "PATCH", "DELETE"].includes(request.method)) return;
+    if (!await recoveryWorkers.waitForAuthoring(connectionSignal(reply))) {
+      return reply.code(503).header("retry-after", "1").send({
+        code: "recovery_v3_writer_busy", error: "Recovery is publishing a project. Retry this edit when it finishes.",
+      });
+    }
+  });
   const projectHealthService = new ProjectHealthService(database, projects, options.databasePath ?? ":memory:");
   const playtestService = new PlaytestService(projects, artifacts, simulationService);
   const useOfflineE2EProvider = process.env.NODE_ENV === "test"
@@ -255,6 +266,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     await narrativeReviewService.shutdown();
     await repairProposalService.shutdown();
     await passageGenerationService.shutdown();
+    await recoveryWorkers?.close();
     database.close();
   });
 
@@ -263,7 +275,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     service: "story-to-cyoa",
   }));
 
-  registerProjectRoutes(app, projects, artifacts, longFormProjects, streamingRecovery);
+  registerProjectRoutes(app, projects, artifacts, longFormProjects, streamingRecovery, recoveryWorkers);
   registerLongFormRoutes(app, projects, artifacts, workflow, longFormProjects);
   registerLongFormChatRoutes(app, openRouter, projects, artifacts, conversations, authorMemory, changeSets, longFormProjects);
   registerConversationalEditRoutes(app, conversationalEdits);
@@ -289,7 +301,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   registerSimulationRoutes(app, simulationService);
   registerNativeCompilationRoutes(app, nativeCompilationService);
   registerPublicationExportRoutes(app, publicationExportService, options.maxPortableProjectBytes);
-  registerRecoveryRoutes(app, recoveryService, options.maxProjectBackupBytes, streamingRecovery);
+  registerRecoveryRoutes(app, recoveryService, options.maxProjectBackupBytes, streamingRecovery, recoveryWorkers);
   registerProjectHealthRoutes(app, projectHealthService);
   registerPlaytestingRoutes(app, playtestService);
   registerNarrativeReviewRoutes(app, narrativeReviewService);

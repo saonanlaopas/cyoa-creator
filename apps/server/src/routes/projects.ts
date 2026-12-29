@@ -2,7 +2,8 @@ import type { FastifyInstance, FastifyReply } from "fastify";
 import type { ArtifactRepository, ProjectRepository } from "@story-to-cyoa/persistence";
 import type { LongFormProjectService } from "../services/long-form-project-service.js";
 import { validatePortableAuthoringProject } from "../services/portable-project-validator.js";
-import { assertRecoveryPilotRequest } from "./recovery.js";
+import { assertRecoveryPilotRequest, connectionSignal, sendRecoveryError } from "./recovery.js";
+import type { V3RecoveryWorkers } from "../services/recovery/v3-workers.js";
 import type { V3RecoveryService } from "../services/recovery/v3-service.js";
 import { prepareStudioHistoryDuplicate } from "../services/studio-history-duplication.js";
 
@@ -15,6 +16,7 @@ export function registerProjectRoutes(
   artifacts: ArtifactRepository,
   longFormProjects?: LongFormProjectService,
   v3?: V3RecoveryService,
+  workers?: V3RecoveryWorkers,
 ): void {
   app.post<{ Body: { name?: string; mode?: "quick" | "long-form" } }>("/api/projects", async (request, reply) => {
     try {
@@ -49,9 +51,12 @@ export function registerProjectRoutes(
     try {
       const project = projects.get(request.params.projectId);
       if (v3?.active(request.params.projectId)) {
-        assertRecoveryPilotRequest(request);
-        const operation = request.headers["x-cyoa-recovery-operation"];
-        return reply.code(201).send(await v3.duplicate(request.params.projectId, request.body?.name, typeof operation === "string" ? operation : undefined));
+        try {
+          assertRecoveryPilotRequest(request);
+          const operation = request.headers["x-cyoa-recovery-operation"];
+          return reply.code(201).send(await (workers ?? v3).duplicate(request.params.projectId, request.body?.name,
+            typeof operation === "string" ? operation : undefined, connectionSignal(reply)));
+        } catch (error) { return sendRecoveryError(reply, error); }
       }
       return reply.code(201).send(projects.duplicate(request.params.projectId, request.body?.name, project?.mode === "long-form" ? validatePortableAuthoringProject : undefined,
         project?.mode === "long-form" ? prepareStudioHistoryDuplicate : undefined));

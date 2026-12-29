@@ -84,7 +84,11 @@ export class ArtworkStoragePilot {
     requirePilotWorkspace(directory);
     return new ArtworkStoragePilot(pilotWorkspace, directory, fault);
   }
-  open() {
+  open() { return this.openConnection(2_000); }
+
+  openRecoveryWorker() { return this.openConnection(60_000); }
+
+  private openConnection(busyTimeout: number) {
     const qualification = requirePilotWorkspace(this.#directory);
     const root = join(this.#directory, "objects");
     requireDirectory(root);
@@ -96,7 +100,7 @@ export class ArtworkStoragePilot {
 
     const database = new DatabaseSync(path);
     try {
-      database.exec("PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL; PRAGMA busy_timeout=2000");
+      database.exec(`PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL; PRAGMA busy_timeout=${busyTimeout}`);
       transaction(database, () => {
         const target = ARTWORK_PILOT_SCHEMA_VERSION;
         const { user_version: userVersion } = database.prepare("PRAGMA user_version").get() as { user_version: number };
@@ -587,7 +591,7 @@ export class ArtworkBinaryStore {
 
   // The recovery service has already hashed the files and flushed the owned sharded directory.
   promoteArchiveInTransaction(projectId: string, namespace: string, directory: string, objects: Iterable<ObjectInfo>,
-    edges: Iterable<{ versionId: string; role: string; digest: string }>) {
+    edges: Iterable<{ versionId: string; role: string; digest: string }>, checkStage: (directory: string) => void) {
     if (!this.database.isTransaction || !namespacePattern.test(namespace)) throw new ArtworkStorageError("ownership", "invalid archive promotion");
     const workspace = join(this.recoveryRoot(), "recovery-v3");
     const location = relative(workspace, directory);
@@ -611,15 +615,18 @@ export class ArtworkBinaryStore {
       if (!stat?.isFile() || stat.nlink !== 1 || stat.size !== object.bytes) throw new ArtworkStorageError("corrupt", "archive stage changed");
       register.run(projectId, object.digest, object.bytes);
     }
+    checkStage(directory);
     renameSync(directory, final);
     syncDirectory(this.root);
     syncDirectory(dirname(directory));
     const insert = this.database.prepare("INSERT INTO artwork_binary_edges VALUES (?,?,?,?)");
     for (const edge of edges) insert.run(edge.versionId, edge.role, projectId, edge.digest);
     this.database.prepare("UPDATE artwork_binary_projects SET mode='binary' WHERE project_id=?").run(projectId);
+    return () => checkStage(final);
   }
 
-  duplicateArchiveInTransaction(source: string, destination: string, namespace: string, directory: string, ids: ReadonlyMap<string, string>) {
+  duplicateArchiveInTransaction(source: string, destination: string, namespace: string, directory: string, ids: ReadonlyMap<string, string>,
+    checkStage: (directory: string) => void) {
     if (!this.active(source) || !this.database.isTransaction) throw new Error("image_binary_install_requires_transaction");
     const objects = this.database.prepare("SELECT digest,bytes FROM artwork_binary_objects WHERE project_id=? ORDER BY digest");
     const sourceEdges = this.database.prepare("SELECT version_id versionId,role,digest FROM artwork_binary_edges WHERE project_id=?");
@@ -630,7 +637,7 @@ export class ArtworkBinaryStore {
         yield { ...edge, versionId };
       }
     };
-    this.promoteArchiveInTransaction(destination, namespace, directory, objects.iterate(source) as Iterable<ObjectInfo>, copyEdges());
+    const checkPublished = this.promoteArchiveInTransaction(destination, namespace, directory, objects.iterate(source) as Iterable<ObjectInfo>, copyEdges(), checkStage);
     if (this.hasRedactionRegistry()) {
       const rows = this.database.prepare("SELECT version_id FROM artwork_binary_redactions WHERE project_id=?");
       const insert = this.database.prepare("INSERT INTO artwork_binary_redactions VALUES (?,?)");
@@ -640,6 +647,7 @@ export class ArtworkBinaryStore {
         insert.run(destination, versionId);
       }
     }
+    return checkPublished;
   }
 
   discardUnpublishedArchiveInTransaction(namespace: string) {

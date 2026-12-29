@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
-import { constants, type BigIntStats } from "node:fs";
+import { constants, lstatSync, realpathSync, type BigIntStats } from "node:fs";
 import { lstat, open, type FileHandle } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
 
 const readSize = 256 * 1024;
@@ -84,4 +85,46 @@ export async function openVerifiedAttachment(path: string, bytes: number, sha256
     await file.close();
     throw error;
   }
+}
+
+
+export class VerifiedStageError extends Error {
+  readonly code = "recovery_v3_stage_damaged";
+}
+
+export async function verifyStageFiles(root: string, entries: Iterable<{ name: string; bytes: number; sha256: string }>, signal?: AbortSignal) {
+  const verified: Array<{ name: string; bytes: number; seal: string }> = [];
+  const requireDirectory = (path: string) => {
+    if (!lstatSync(path, { throwIfNoEntry: false })?.isDirectory() || realpathSync(path) !== path) {
+      throw new VerifiedStageError("recovery_stage_changed: unsafe stage directory");
+    }
+  };
+  requireDirectory(root);
+  const parents = new Set<string>([root]);
+  for (const entry of entries) {
+    signal?.throwIfAborted();
+    const path = join(root, entry.name), parent = dirname(path);
+    if (!parents.has(parent)) { requireDirectory(parent); parents.add(parent); }
+    try {
+      verified.push({ name: entry.name, bytes: entry.bytes, seal: await verifyFile(path, entry.bytes, entry.sha256, signal) });
+    } catch (cause) {
+      signal?.throwIfAborted();
+      const code = (cause as NodeJS.ErrnoException).code;
+      if (code === "ENOSPC" || code === "EDQUOT") throw cause;
+      throw new VerifiedStageError("recovery_stage_changed: staged material differs from its digest", { cause });
+    }
+  }
+  return (directory = root) => {
+    signal?.throwIfAborted();
+    requireDirectory(directory);
+    const parents = new Set<string>([directory]);
+    for (const { name, bytes, seal } of verified) {
+      const path = join(directory, name), parent = dirname(path);
+      if (!parents.has(parent)) { requireDirectory(parent); parents.add(parent); }
+      try {
+        if (fileSeal(lstatSync(path, { bigint: true }), bytes) === seal) continue;
+      } catch { /* Report missing and altered files with the same operation failure. */ }
+      throw new VerifiedStageError("recovery_stage_changed: verified material changed before publication");
+    }
+  };
 }
