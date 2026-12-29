@@ -1,6 +1,6 @@
 # PF-024A2.2 · Disposable streaming recovery
 
-[Independent-review corrections and qualification](corrections.md)
+[Independent-review corrections and qualification](corrections.md) · [Fail-closed export and isolated worker follow-up](worker-followup.md)
 
 The implementation branch starts at accepted A2.1 head `e5138b8ed35e06f36574d2c64a8812422c5399b7`. The recovery paths here require an explicit disposable pilot. Ordinary Creator still uses schema 23 and its existing artwork and upload limits. The isolated qualification factory has its own private workspace marker and policy. Production startup, environment settings and archive headers have no path to that factory. [Architecture](../pf-024a2/README.md) · [Acceptance matrix](../pf-024a2/acceptance-matrix.md) · [Accepted storage pilot](../pf-024a2-1/README.md)
 
@@ -25,13 +25,15 @@ The implementation branch starts at accepted A2.1 head `e5138b8ed35e06f36574d2c6
 
 [Streaming tests](../../../apps/server/test/streamed-recovery.test.ts) · [Native-history tests](../../../apps/server/test/native-history-recovery.test.ts) · [Chromium test](../../../e2e/streaming-recovery.spec.ts) · [Qualification driver](../../../scripts/qualify-pf024a2-recovery.mjs)
 
-## Near-tier measurements and open gates
+## Initial near-tier measurements
+
+The original implementation results below are retained for comparison. Follow-up reports contain the mixed-fixture measurements and the current open gates. [Memory, fidelity, attachment and status corrections](corrections.md) · [Export, duplicate integrity and request responsiveness](worker-followup.md)
 
 The qualification workload contains 1,200 disposable assets, 4,800 immutable lifecycle records and 957,149,558 unique binary bytes. It uses mixed raster dimensions and a shared original/display digest. PNG/JPEG/WebP and non-shared exact originals have separate smaller coverage. The qualification workspace is distinct from the ordinary 80 MB pilot. The earlier A1 investigation reached 2,187,152 KiB RSS for a legacy backup of a 75.2 MB retained-artwork fixture. That is a separate measured workload. [Baseline evidence](../pf-024a2/measurements.json)
 
 The first integrated near-tier run created a 967,194,667-byte archive and verified an isolated reconstruction in 307.473 seconds. Peak sampled source allocation was 5,509,021,696 bytes. The combined-process peak RSS reached 3,793,972 KiB and the host killed the following restore for memory pressure. Statement reuse, artifact cursor changes, a smaller SQLite page cache and phase-isolated measurement were added after that run. The qualification driver samples allocated blocks from outside each worker so synchronous SQLite phases are included. Final retest results belong with the exact-head review evidence.
 
-Outstanding boundaries for independent review:
+Boundaries recorded at the initial implementation checkpoint
 
 - The approved 512 MiB integrated worker target must be demonstrated. The initial benchmark missed it. Each metadata row, object and central directory has a hard limit, but some domain-history remapping and privacy validation still collect bounded metadata in memory. Browser peak memory, throttled transfers and sustained parallel recovery require qualification.
 - The Linux workspace could not create a private mount namespace for an independently sized filesystem. A SQLite page quota and an injected write error exercised failure and retry. They do not establish real filesystem ENOSPC, power-loss, or cross-platform durability.

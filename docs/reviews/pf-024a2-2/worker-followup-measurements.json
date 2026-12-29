@@ -1,0 +1,502 @@
+{
+  "reviewedHead": "731dcdb18438c4a5141030bc681df988488602e8",
+  "applicationCodeMeasured": "04aed7837f54c9ff6d114df5345ce1bfa451ec32",
+  "beforeAfterRegressions": {
+    "exportModeRequests": {
+      "cases": [
+        "redacted on schema 23",
+        "redacted with inactive binary library",
+        "unknown mode",
+        "conflicting duplicate mode parameters",
+        "array mode parameter"
+      ],
+      "reviewedHttpStatuses": [
+        200,
+        200,
+        200,
+        200,
+        400
+      ],
+      "correctedHttpStatuses": [
+        409,
+        409,
+        400,
+        400,
+        400
+      ],
+      "correctedUnexpectedArchivesCreated": 0
+    },
+    "staleUi": {
+      "legacyUnmarkedAndFullFidelityCases": 3,
+      "reviewedDownloadClicks": 3,
+      "correctedDownloadClicks": 0
+    },
+    "duplicateStageMutation": {
+      "reviewedPublicationAccepted": true,
+      "correctedRejectedBoundaries": [
+        "before stage digest",
+        "before promotion",
+        "after promotion before commit"
+      ],
+      "correctedPartialProjects": 0,
+      "correctedFalseReceipts": 0,
+      "correctedExactRetrySucceeded": true
+    }
+  },
+  "host": {
+    "kernel": "6.18.64",
+    "architecture": "x86_64",
+    "cpuQuotaCores": 2,
+    "cgroupLimitBytes": 8589934592,
+    "httpAndWorkerOldSpaceMiB": 192,
+    "workerRssBudgetMiB": 512
+  },
+  "nearTier": {
+    "seed": {
+      "bytes": 953683882,
+      "assets": 1200,
+      "records": 4800,
+      "formats": {
+        "png": 400,
+        "jpeg": 400,
+        "webp": 400
+      },
+      "roleBytes": {
+        "display": 509066586,
+        "thumbnail": 226198836,
+        "original": 218418460
+      },
+      "distinctOriginals": 1200,
+      "history": {
+        "drafts": 37,
+        "messages": 962,
+        "nativeBuilds": 1,
+        "artworkHistory": 4800
+      },
+      "rssKiB": 209192
+    },
+    "correctedVerifiedArchiveBytes": 972923432,
+    "correctedStrictRestoreMatchedFingerprint": true,
+    "reviewedInProcess": {
+      "backup": {
+        "seconds": 338.719,
+        "get": {
+          "count": 1932,
+          "p95": 106.583,
+          "max": 18998.835,
+          "statuses": {
+            "200": 1932
+          }
+        },
+        "patch": {
+          "count": 571,
+          "p95": 143.835,
+          "max": 18790.05,
+          "statuses": {
+            "200": 571
+          }
+        },
+        "peakHttpKiB": 419672,
+        "peakWorkerKiB": 0,
+        "peakTreeKiB": 419672,
+        "synchronousPhases": [
+          {
+            "method": "importRowsInTransaction",
+            "database": "isolated",
+            "milliseconds": 17098.0,
+            "execution": "http"
+          },
+          {
+            "method": "verifyRows",
+            "database": "isolated",
+            "milliseconds": 5731.8,
+            "execution": "http"
+          }
+        ],
+        "largestLoggedHttpLoopPauseMs": 19109.249
+      },
+      "restore": {
+        "seconds": 210.21,
+        "get": {
+          "count": 1220,
+          "p95": 52.723,
+          "max": 19725.571,
+          "statuses": {
+            "200": 1220
+          }
+        },
+        "patch": {
+          "count": 338,
+          "p95": 79.317,
+          "max": 19661.018,
+          "statuses": {
+            "200": 338
+          }
+        },
+        "peakHttpKiB": 436852,
+        "peakWorkerKiB": 0,
+        "peakTreeKiB": 436852,
+        "synchronousPhases": [
+          {
+            "method": "importRowsInTransaction",
+            "database": "isolated",
+            "milliseconds": 8897.8,
+            "execution": "http"
+          },
+          {
+            "method": "verifyRows",
+            "database": "isolated",
+            "milliseconds": 3509.7,
+            "execution": "http"
+          },
+          {
+            "method": "importRowsInTransaction",
+            "database": "creator",
+            "milliseconds": 12134.2,
+            "execution": "http"
+          },
+          {
+            "method": "verifyRows",
+            "database": "creator",
+            "milliseconds": 3523.9,
+            "execution": "http"
+          },
+          {
+            "method": "install",
+            "database": "creator",
+            "milliseconds": 19666.4,
+            "execution": "http"
+          }
+        ],
+        "largestLoggedHttpLoopPauseMs": 19746.783
+      },
+      "duplicate": {
+        "seconds": 124.986,
+        "get": {
+          "count": 700,
+          "p95": 51.466,
+          "max": 23036.923,
+          "statuses": {
+            "200": 700
+          }
+        },
+        "patch": {
+          "count": 195,
+          "p95": 64.807,
+          "max": 22834.906,
+          "statuses": {
+            "200": 195
+          }
+        },
+        "peakHttpKiB": 414752,
+        "peakWorkerKiB": 0,
+        "peakTreeKiB": 414752,
+        "synchronousPhases": [
+          {
+            "method": "duplicate",
+            "database": "creator",
+            "milliseconds": 22951.3,
+            "execution": "http"
+          }
+        ],
+        "largestLoggedHttpLoopPauseMs": 23035.118
+      }
+    },
+    "correctedIsolated": {
+      "backup": {
+        "seconds": 250.358,
+        "get": {
+          "count": 1858,
+          "p95": 26.868,
+          "max": 236.406,
+          "statuses": {
+            "200": 1858
+          }
+        },
+        "patch": {
+          "count": 486,
+          "p95": 47.734,
+          "max": 110.069,
+          "statuses": {
+            "200": 486
+          }
+        },
+        "peakHttpKiB": 149296,
+        "peakWorkerKiB": 403392,
+        "peakTreeKiB": 509392,
+        "synchronousPhases": [
+          {
+            "method": "importRowsInTransaction",
+            "database": "isolated",
+            "milliseconds": 12648.9,
+            "execution": "recovery-worker"
+          },
+          {
+            "method": "verifyRows",
+            "database": "isolated",
+            "milliseconds": 6995.2,
+            "execution": "recovery-worker"
+          }
+        ],
+        "largestLoggedHttpLoopPauseMs": 154.403,
+        "workerHighWaterKiB": 406388
+      },
+      "restore": {
+        "seconds": 284.242,
+        "get": {
+          "count": 2049,
+          "p95": 41.292,
+          "max": 283.644,
+          "statuses": {
+            "200": 2049
+          }
+        },
+        "patch": {
+          "count": 523,
+          "p95": 58.649,
+          "max": 2025.586,
+          "statuses": {
+            "200": 516,
+            "503": 7
+          }
+        },
+        "peakHttpKiB": 133936,
+        "peakWorkerKiB": 405840,
+        "peakTreeKiB": 531124,
+        "synchronousPhases": [
+          {
+            "method": "importRowsInTransaction",
+            "database": "isolated",
+            "milliseconds": 9472.2,
+            "execution": "recovery-worker"
+          },
+          {
+            "method": "verifyRows",
+            "database": "isolated",
+            "milliseconds": 5208.1,
+            "execution": "recovery-worker"
+          },
+          {
+            "method": "importRowsInTransaction",
+            "database": "creator",
+            "milliseconds": 10911.1,
+            "execution": "recovery-worker"
+          },
+          {
+            "method": "verifyRows",
+            "database": "creator",
+            "milliseconds": 3659.1,
+            "execution": "recovery-worker"
+          },
+          {
+            "method": "install",
+            "database": "creator",
+            "milliseconds": 18667.7,
+            "execution": "recovery-worker"
+          }
+        ],
+        "largestLoggedHttpLoopPauseMs": 273.678,
+        "workerHighWaterKiB": 406532
+      },
+      "duplicate": {
+        "seconds": 127.425,
+        "get": {
+          "count": 970,
+          "p95": 9.651,
+          "max": 519.822,
+          "statuses": {
+            "200": 970
+          }
+        },
+        "patch": {
+          "count": 221,
+          "p95": 59.672,
+          "max": 2012.089,
+          "statuses": {
+            "200": 214,
+            "503": 7
+          }
+        },
+        "peakHttpKiB": 108464,
+        "peakWorkerKiB": 332200,
+        "peakTreeKiB": 440656,
+        "synchronousPhases": [
+          {
+            "method": "duplicate",
+            "database": "creator",
+            "milliseconds": 17419.0,
+            "execution": "recovery-worker"
+          }
+        ],
+        "largestLoggedHttpLoopPauseMs": 548.93,
+        "workerHighWaterKiB": 332200
+      }
+    },
+    "method": {
+      "getIntervalMs": 125,
+      "patchIntervalMs": 500,
+      "rssSampleIntervalMs": 200,
+      "authoringWritesAffectIndependentProject": true,
+      "restoreSource": "reviewed capture restored then copied to an owned disposable pilot",
+      "loopPauseNullMeaning": "No pause above the 100 ms logging threshold was observed in the HTTP process during this operation."
+    }
+  },
+  "repeatedOverlapAndActualCancellation": [
+    {
+      "kind": "overlap",
+      "round": 1,
+      "retainedBytes": 75231194,
+      "wallSeconds": 24.645,
+      "concurrentWorkerSamples": 195,
+      "sampleIntervalMs": 100,
+      "peakTreeKiB": 597948,
+      "peakWorkerKiB": 305988,
+      "thirdRequest": "503",
+      "httpHeapMiB": 64
+    },
+    {
+      "kind": "overlap",
+      "round": 2,
+      "retainedBytes": 75231194,
+      "wallSeconds": 24.203,
+      "concurrentWorkerSamples": 180,
+      "sampleIntervalMs": 100,
+      "peakTreeKiB": 593828,
+      "peakWorkerKiB": 347068,
+      "thirdRequest": "503",
+      "httpHeapMiB": 64
+    },
+    {
+      "kind": "overlap",
+      "round": 3,
+      "retainedBytes": 75231194,
+      "wallSeconds": 25.238,
+      "concurrentWorkerSamples": 192,
+      "sampleIntervalMs": 100,
+      "peakTreeKiB": 610304,
+      "peakWorkerKiB": 337116,
+      "thirdRequest": "503",
+      "httpHeapMiB": 64
+    },
+    {
+      "kind": "cancel",
+      "method": "importRowsInTransaction",
+      "database": "isolated",
+      "clientMs": 33.754,
+      "nextCreatorReadMs": 20.864,
+      "exitAndSpoolCleanupMs": 874.844,
+      "projectPublished": false,
+      "spoolsRemaining": 0
+    },
+    {
+      "kind": "cancel",
+      "method": "install",
+      "database": "creator",
+      "clientMs": 2.331,
+      "nextCreatorReadMs": 46.811,
+      "exitAndSpoolCleanupMs": 854.264,
+      "projectPublished": false,
+      "spoolsRemaining": 0
+    },
+    {
+      "kind": "cancel",
+      "method": "duplicate",
+      "database": "creator",
+      "clientMs": 5.556,
+      "nextCreatorReadMs": 23.742,
+      "exitAndSpoolCleanupMs": 888.571,
+      "projectPublished": false,
+      "spoolsRemaining": 0
+    },
+    {
+      "kind": "retries",
+      "restoreIdentityMatched": true,
+      "duplicateReplayMatched": true
+    }
+  ],
+  "reviewedCancellation": [
+    {
+      "kind": "cancel",
+      "method": "importRowsInTransaction",
+      "database": "isolated",
+      "clientMs": 19.227,
+      "nextCreatorReadMs": 2000.889,
+      "exitAndSpoolCleanupMs": 2074.939,
+      "httpProcessStayedResident": true,
+      "projectPublished": false,
+      "spoolsRemaining": 0
+    },
+    {
+      "kind": "cancel",
+      "method": "install",
+      "database": "creator",
+      "clientMs": 0.925,
+      "nextCreatorReadMs": 1887.825,
+      "exitAndSpoolCleanupMs": 1897.939,
+      "httpProcessStayedResident": true,
+      "projectPublished": true,
+      "spoolsRemaining": 0
+    },
+    {
+      "kind": "cancel",
+      "method": "duplicate",
+      "database": "creator",
+      "clientMs": 12.635,
+      "nextCreatorReadMs": 1592.426,
+      "exitAndSpoolCleanupMs": 1637.531,
+      "httpProcessStayedResident": true,
+      "projectPublished": true,
+      "spoolsRemaining": 0
+    },
+    {
+      "kind": "retries",
+      "restoreIdentityMatched": true,
+      "duplicateReplayMatched": true
+    }
+  ],
+  "actualV8HeapExhaustion": {
+    "forcedOldSpaceMiB": 24,
+    "actualV8HeapExhaustion": true,
+    "exitSignal": "SIGABRT",
+    "workerScratchRecordsBeforeReap": 2,
+    "workerScratchRecordsAfterReap": 0,
+    "falseReceiptCount": 0,
+    "normalWorkerRetrySucceeded": true
+  },
+  "gates": {
+    "dedicatedVolumeEnospc": "Open. Mount namespace creation was denied and the Cloud worker has no FUSE device.",
+    "hardReferenceHostMemoryConstraint": "Open. The cgroup filesystem was read-only. The 64 MiB app, 192 MiB worker and 24 MiB forced fault were V8 old-generation limits.",
+    "platformSpecificRecoveryAndDurability": "Open on Windows and macOS.",
+    "sustainedOverlapAtNearTier": "Open. Repeated overlap used the 75,231,194-byte fixture. The mixed near-tier HTTP stages ran individually."
+  },
+  "concurrentPublication": {
+    "kind": "concurrentPublication",
+    "retainedBytes": 75231194,
+    "restoreSeconds": 28.187,
+    "duplicateSeconds": 27.405,
+    "concurrentWorkerSamples": 496,
+    "sampleIntervalMs": 100,
+    "peakTreeKiB": 749044,
+    "peakWorkerKiB": 320864,
+    "restoreReceipts": 1,
+    "restoreProjects": 1,
+    "conflictingRestoresRejected": 1,
+    "duplicateReceipts": 2,
+    "duplicateProjects": 2,
+    "spoolsRemaining": 0
+  },
+  "committedProjectAudit": {
+    "history": {
+      "drafts": 37,
+      "messages": 962,
+      "nativeBuilds": 1,
+      "artworkHistory": 4800
+    },
+    "restoreArtworkVersionIdsExact": true,
+    "verifiedRemappedBinaryRoles": 14400,
+    "exactOriginalEdges": 4800,
+    "binaryObjectsWithIndependentDuplicateFiles": 3600,
+    "retainedBytes": 953683882,
+    "outstandingSpoolRows": 0
+  }
+}
