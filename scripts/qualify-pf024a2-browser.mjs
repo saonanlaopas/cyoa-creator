@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
@@ -23,12 +23,22 @@ async function usage(pids) {
     try {
       const stats = await readFile(`/proc/${pid}/smaps_rollup`, "utf8");
       total.rssKiB += Number(stats.match(/^Rss:\s+(\d+)/m)?.[1] ?? 0);
-      total.pssKiB += Number(stats.match(/^Pss:\s+(\d+)/m)?.[1] ?? 0);
+      if (total.pssKiB !== null) total.pssKiB += Number(stats.match(/^Pss:\s+(\d+)/m)?.[1] ?? 0);
     } catch (error) {
-      if (!["ENOENT", "ESRCH"].includes(error.code)) throw error;
+      if (["EACCES", "EPERM"].includes(error.code)) {
+        const stats = await readFile(`/proc/${pid}/status`, "utf8").catch(() => "");
+        total.rssKiB += Number(stats.match(/^VmRSS:\s+(\d+)/m)?.[1] ?? 0);
+        total.pssKiB = null;
+      } else if (!["ENOENT", "ESRCH"].includes(error.code)) throw error;
     }
   }
   return total;
+}
+
+const phaseMetrics = () => ({ chromium: peak(), serverTree: peak(), sourceWorker: peak(), restoreWorker: peak() });
+function measurePeak(target, sample) {
+  target.rssKiB = Math.max(target.rssKiB, sample.rssKiB);
+  target.pssKiB = target.pssKiB === null || sample.pssKiB === null ? null : Math.max(target.pssKiB, sample.pssKiB);
 }
 
 export async function qualifyBrowser(state) {
@@ -50,7 +60,7 @@ export async function qualifyBrowser(state) {
   let browser, sampler, sampling;
   let phase = "startup";
   const metrics = {};
-  const throughput = 16 * 1024 * 1024;
+  const throughput = 24 * 1024 * 1024;
   try {
     const source = await start(state.pilot);
     const target = await start(ArtworkStoragePilot.createQualification(state.restore).directory);
@@ -68,21 +78,26 @@ export async function qualifyBrowser(state) {
       const label = phase;
       sampling = (async () => {
         const { processInfo } = await session.send("SystemInfo.getProcessInfo");
-        const chrome = await usage(processInfo.map(({ id }) => id));
-        const node = await usage(children.map(({ pid }) => pid));
-        const stats = metrics[label] ??= { chromium: peak(), serverTree: peak() };
-        for (const measure of ["rssKiB", "pssKiB"]) {
-          stats.chromium[measure] = Math.max(stats.chromium[measure], chrome[measure]);
-          stats.serverTree[measure] = Math.max(stats.serverTree[measure], node[measure]);
-        }
+        const [chrome, source, target] = await Promise.all([
+          usage(processInfo.map(({ id }) => id)), usage([children[0].pid]), usage([children[1].pid]),
+        ]);
+        const stats = metrics[label] ??= phaseMetrics();
+        measurePeak(stats.chromium, chrome);
+        measurePeak(stats.sourceWorker, source);
+        measurePeak(stats.restoreWorker, target);
+        measurePeak(stats.serverTree, { rssKiB: source.rssKiB + target.rssKiB,
+          pssKiB: source.pssKiB === null || target.pssKiB === null ? null : source.pssKiB + target.pssKiB });
       })().catch(() => {}).finally(() => { sampling = undefined; });
     }, 300);
     const timed = async (label, action) => {
       phase = label;
       const started = performance.now();
       const result = await action();
-      const stats = metrics[label] ??= { chromium: peak(), serverTree: peak() };
+      const stats = metrics[label] ??= phaseMetrics();
       stats.seconds = (performance.now() - started) / 1000;
+      if (process.env.CYOA_RECOVERY_BROWSER_PROGRESS) {
+        await writeFile(process.env.CYOA_RECOVERY_BROWSER_PROGRESS, JSON.stringify({ networkBytesPerSecond: throughput, metrics }, null, 2));
+      }
       return result;
     };
     const file = await timed("download", async () => {
@@ -115,19 +130,29 @@ export async function qualifyBrowser(state) {
       assert.equal((await page.request.get(`${target}/api/projects/${state.projectId}`)).status(), 404);
     });
     await timed("preview", async () => {
+      const pending = page.waitForResponse((response) =>
+        new URL(response.url()).pathname === "/api/recovery/streaming-backups/preview" && response.request().method() === "POST");
       await form.getByRole("button", { name: "Verify & preview" }).click();
+      const response = await pending;
+      assert.equal(response.status(), 200, "preview response");
       await form.getByText("Full-fidelity ZIP64").waitFor();
       assert.equal((await page.request.get(`${target}/api/projects/${state.projectId}`)).status(), 404);
     });
-    await timed("restore", async () => {
+    const recovery = await timed("restore", async () => {
       await form.getByLabel("I reviewed the identity, scope, exclusions, and collision state.").check();
+      const pending = page.waitForResponse((response) =>
+        new URL(response.url()).pathname === "/api/recovery/streaming-backups/restore" && response.request().method() === "POST");
       await form.getByRole("button", { name: "Restore as project" }).click();
-      await page.waitForFunction((id) => document.querySelector('select[aria-label="Switch project"]')?.value === id, state.projectId);
+      const response = await pending;
+      assert.equal(response.status(), 201, "strict restore response");
+      const receipt = await response.json();
+      assert.equal(receipt.fingerprint, state.receipt.fingerprint);
+      await page.getByLabel("Switch project").locator(`option[value="${state.projectId}"]:checked`).waitFor({ state: "attached" });
       const status = await page.request.get(`${target}/api/projects/${state.projectId}/recovery`);
       assert(status.ok());
-      assert.equal((await status.json()).currentProjectFingerprint, state.receipt.fingerprint);
+      return { restoredFingerprint: receipt.fingerprint, fingerprintAfterOpening: (await status.json()).currentProjectFingerprint };
     });
-    return { networkBytesPerSecond: throughput, latencyMs: 25, metrics };
+    return { networkBytesPerSecond: throughput, latencyMs: 25, metrics, ...recovery };
   } finally {
     clearInterval(sampler);
     await sampling;
@@ -139,4 +164,35 @@ export async function qualifyBrowser(state) {
     }
     await rm(downloads, { recursive: true, force: true });
   }
+}
+
+// Chromium's native download can bypass target-level CDP throttling. This probe
+// measures the same HTTP attachment under real consumer backpressure.
+if (process.argv[2] === "--slow-delivery") {
+  const { createHash } = await import("node:crypto");
+  const { setTimeout } = await import("node:timers/promises");
+  const { ArtworkStoragePilot } = await import("../packages/persistence/dist/index.js");
+  const { buildApp } = await import("../apps/server/dist/app.js");
+  const state = JSON.parse(await readFile(process.argv[3], "utf8"));
+  const app = buildApp({ artworkStoragePilot: ArtworkStoragePilot.reopen(state.pilot) });
+  const rate = 8 * 1024 * 1024;
+  try {
+    const address = await app.listen({ host: "127.0.0.1", port: 0 });
+    const started = performance.now();
+    const result = await fetch(`${address}/api/projects/${state.projectId}/recovery/backups/${state.receipt.backupId}/download`);
+    assert.equal(result.status, 200);
+    let bytes = 0;
+    const hash = createHash("sha256");
+    const transferring = performance.now();
+    for await (const chunk of result.body) {
+      hash.update(chunk);
+      bytes += chunk.length;
+      const wait = transferring + 1000 * bytes / rate - performance.now();
+      if (wait > 0) await setTimeout(wait);
+    }
+    assert.equal(bytes, state.receipt.bytes);
+    assert.equal(hash.digest("hex"), state.receipt.archiveSha256);
+    console.log(JSON.stringify({ bytes, bytesPerSecond: rate, seconds: (performance.now() - started) / 1000,
+      transferSeconds: (performance.now() - transferring) / 1000, rssKiB: process.resourceUsage().maxRSS }));
+  } finally { await app.close(); }
 }

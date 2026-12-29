@@ -1,0 +1,718 @@
+{
+  "reviewedBase": "81198d8fac5ba03e574f891be4590bb9dc94c215",
+  "qualificationApplicationCode": "b0d935a9aa64cfa8eec4300b29b4467ae9dfe238",
+  "host": {
+    "operatingSystem": "Linux",
+    "kernel": "6.18.64",
+    "architecture": "x86_64",
+    "cgroupLimitBytes": 8589934592,
+    "isolatedWorkerOldSpaceMiB": 192,
+    "reviewWorkerBudgetMiB": 512,
+    "sourceFilesystem": "overlay",
+    "targetFilesystem": "tmpfs"
+  },
+  "unmodifiedBaseline": {
+    "fixture": "shared PNG original/display digest; 1,200 assets, 4,800 lifecycle records; no combined authoring corpus",
+    "operations": [
+      {
+        "phase": "seed",
+        "elapsedSeconds": 77.635,
+        "status": 0,
+        "signal": null,
+        "peaks": {
+          "source": 2264956928,
+          "restore": 0
+        },
+        "bytes": 957149558,
+        "assets": 1200,
+        "records": 4800,
+        "rssKiB": 1504344
+      },
+      {
+        "phase": "backup",
+        "elapsedSeconds": 128.425,
+        "status": 0,
+        "signal": null,
+        "peaks": {
+          "source": 5509836800,
+          "restore": 0
+        },
+        "seconds": 127.937,
+        "rssKiB": 1651432,
+        "archiveBytes": 967194690,
+        "fingerprint": "fbe3d4724271b33295648bde79c3aeb90bf52035b1a488a08b8f343123debbe9"
+      },
+      {
+        "phase": "restore",
+        "elapsedSeconds": 322.512,
+        "status": 0,
+        "signal": null,
+        "peaks": {
+          "source": 3232292864,
+          "restore": 3235909632
+        },
+        "seconds": 322.078,
+        "rssKiB": 1654840,
+        "fingerprint": "fbe3d4724271b33295648bde79c3aeb90bf52035b1a488a08b8f343123debbe9"
+      },
+      {
+        "phase": "duplicate",
+        "elapsedSeconds": 496.806,
+        "status": 0,
+        "signal": null,
+        "peaks": {
+          "source": 4528414720,
+          "restore": 2263953408
+        },
+        "seconds": 496.199,
+        "rssKiB": 2770112,
+        "copiedBytes": 957149558
+      }
+    ],
+    "sampledProcessMemoryBytes": {
+      "backup": {
+        "sampleCount": 130,
+        "rss": 1685057536,
+        "heapTotal": 246796288,
+        "heapUsed": 116599808,
+        "external": 1263390654,
+        "arrayBuffers": 1250418563
+      },
+      "restore": {
+        "sampleCount": 322,
+        "rss": 1683755008,
+        "heapTotal": 237658112,
+        "heapUsed": 104419624,
+        "external": 1244086022,
+        "arrayBuffers": 1229898679
+      },
+      "duplicate": {
+        "sampleCount": 466,
+        "rss": 2823487488,
+        "heapTotal": 261021696,
+        "heapUsed": 128143760,
+        "external": 2451914817,
+        "arrayBuffers": 2445047482
+      }
+    }
+  },
+  "canonicalPngPressureProbe": {
+    "iterations": 600,
+    "width": 520,
+    "height": 440,
+    "oldSpaceMiB": 192,
+    "synchronous": {
+      "index": 600,
+      "rss": 745943040,
+      "heapTotal": 183009280,
+      "heapUsed": 48458472,
+      "external": 632878531,
+      "arrayBuffers": 618420804,
+      "peakRssKiB": 746456
+    },
+    "yieldEveryFourFiles": {
+      "index": 600,
+      "rss": 161394688,
+      "heapTotal": 177152000,
+      "heapUsed": 42617880,
+      "external": 57472486,
+      "arrayBuffers": 44236071,
+      "peakRssKiB": 178544
+    }
+  },
+  "correctedMixedFixture": {
+    "seed": {
+      "phase": "seed",
+      "elapsedSeconds": 129.114,
+      "status": 0,
+      "signal": null,
+      "peaks": {
+        "source": 2937532416,
+        "restore": 0
+      },
+      "bytes": 953683882,
+      "assets": 1200,
+      "records": 4800,
+      "formats": {
+        "png": 400,
+        "jpeg": 400,
+        "webp": 400
+      },
+      "roleBytes": {
+        "display": 509066586,
+        "thumbnail": 226198836,
+        "original": 218418460
+      },
+      "distinctOriginals": 1200,
+      "history": {
+        "drafts": 37,
+        "messages": 962,
+        "nativeBuilds": 1,
+        "artworkHistory": 4800
+      },
+      "rssKiB": 201216
+    },
+    "backupAndIsolatedVerification": {
+      "phase": "backup",
+      "elapsedSeconds": 265.585126674,
+      "status": 0,
+      "signal": null,
+      "peaks": {
+        "source": 4956811264,
+        "restore": 0
+      },
+      "seconds": 264.965,
+      "rssKiB": 395308,
+      "memoryBytes": {
+        "rss": 358912000,
+        "heapTotal": 95944704,
+        "heapUsed": 24756832,
+        "external": 3252479,
+        "arrayBuffers": 734533
+      },
+      "eventLoop": {
+        "maxMs": 19864.223743,
+        "p95Ms": 65.699839,
+        "utilization": 0.8516647092403338
+      },
+      "archiveBytes": 972923552,
+      "fingerprint": "942a054072305c19f573a79e7a5cecfe6af54911bc8ea305df32633d7f24d117"
+    },
+    "strictRestore": {
+      "phase": "restore",
+      "elapsedSeconds": 178.78092572199998,
+      "status": 0,
+      "signal": null,
+      "peaks": {
+        "source": 2949943296,
+        "restore": 3832258560
+      },
+      "seconds": 178.324,
+      "rssKiB": 417412,
+      "memoryBytes": {
+        "rss": 346202112,
+        "heapTotal": 165937152,
+        "heapUsed": 23321696,
+        "external": 5374821,
+        "arrayBuffers": 2087722
+      },
+      "eventLoop": {
+        "maxMs": 14143.193087,
+        "p95Ms": 43.450367,
+        "utilization": 0.8814870136963414
+      },
+      "fingerprint": "7c2c9899d7c533b452f50c808e4bb34a96261eba411fd113c522a020005d14fd",
+      "history": {
+        "drafts": 37,
+        "messages": 962,
+        "nativeBuilds": 1,
+        "artworkHistory": 4800
+      }
+    },
+    "duplicate": {
+      "phase": "duplicate",
+      "elapsedSeconds": 114.17616636999999,
+      "status": 0,
+      "signal": null,
+      "peaks": {
+        "source": 4976201728,
+        "restore": 1975865344
+      },
+      "seconds": 113.66,
+      "rssKiB": 327484,
+      "memoryBytes": {
+        "rss": 335343616,
+        "heapTotal": 188391424,
+        "heapUsed": 52669768,
+        "external": 2890692,
+        "arrayBuffers": 346615
+      },
+      "eventLoop": {
+        "maxMs": 18605.932543,
+        "p95Ms": 49.577983,
+        "utilization": 0.8913979470528497
+      },
+      "copiedBytes": 953683882,
+      "history": {
+        "drafts": 37,
+        "messages": 962,
+        "nativeBuilds": 1,
+        "artworkHistory": 4800
+      }
+    },
+    "independentCopyWithSourceOffline": {
+      "objects": 3600,
+      "checkedBytes": 953683882,
+      "sourceNamespaceTemporarilyOffline": true,
+      "originalsCheckedByFormat": [
+        "image/png",
+        "image/jpeg",
+        "image/webp"
+      ],
+      "seconds": 6.552092990999999,
+      "rssKiB": 90124
+    },
+    "browser": {
+      "phase": "browser",
+      "elapsedSeconds": 530.745520765,
+      "status": 0,
+      "signal": null,
+      "peaks": {
+        "source": 3923017728,
+        "restore": 3639459840
+      },
+      "networkBytesPerSecond": 25165824,
+      "latencyMs": 25,
+      "metrics": {
+        "download": {
+          "chromium": {
+            "rssKiB": 255832,
+            "pssKiB": 171164
+          },
+          "serverTree": {
+            "rssKiB": 360728,
+            "pssKiB": 310050
+          },
+          "sourceWorker": {
+            "rssKiB": 218872,
+            "pssKiB": 193512
+          },
+          "restoreWorker": {
+            "rssKiB": 142284,
+            "pssKiB": 116858
+          },
+          "seconds": 19.391231641999997
+        },
+        "cancel": {
+          "chromium": {
+            "rssKiB": 257116,
+            "pssKiB": 172080
+          },
+          "serverTree": {
+            "rssKiB": 319896,
+            "pssKiB": 268928
+          },
+          "sourceWorker": {
+            "rssKiB": 165684,
+            "pssKiB": 140210
+          },
+          "restoreWorker": {
+            "rssKiB": 154212,
+            "pssKiB": 128718
+          },
+          "seconds": 0.930819367
+        },
+        "preview": {
+          "chromium": {
+            "rssKiB": 243764,
+            "pssKiB": 166596
+          },
+          "serverTree": {
+            "rssKiB": 542824,
+            "pssKiB": 493208
+          },
+          "sourceWorker": {
+            "rssKiB": 165704,
+            "pssKiB": 140187
+          },
+          "restoreWorker": {
+            "rssKiB": 427484,
+            "pssKiB": 402570
+          },
+          "seconds": 224.660922393
+        },
+        "restore": {
+          "chromium": {
+            "rssKiB": 255928,
+            "pssKiB": 169755
+          },
+          "serverTree": {
+            "rssKiB": 552664,
+            "pssKiB": 502245
+          },
+          "sourceWorker": {
+            "rssKiB": 115344,
+            "pssKiB": 90636
+          },
+          "restoreWorker": {
+            "rssKiB": 437804,
+            "pssKiB": 411851
+          },
+          "seconds": 278.20922605300007
+        }
+      },
+      "restoredFingerprint": "942a054072305c19f573a79e7a5cecfe6af54911bc8ea305df32633d7f24d117",
+      "fingerprintAfterOpening": "942a054072305c19f573a79e7a5cecfe6af54911bc8ea305df32633d7f24d117"
+    },
+    "pacedDigestCheckedDownload": {
+      "bytes": 972923552,
+      "bytesPerSecond": 8388608,
+      "seconds": 120.534699494,
+      "transferSeconds": 115.98194981900001,
+      "rssKiB": 219096
+    },
+    "firstMeasuredBackup": {
+      "phase": "backup",
+      "elapsedSeconds": 197.184815632,
+      "status": 0,
+      "signal": null,
+      "peaks": {
+        "source": 4956811264,
+        "restore": 0
+      },
+      "seconds": 196.77,
+      "rssKiB": 389128,
+      "memoryBytes": {
+        "rss": 357650432,
+        "heapTotal": 96206848,
+        "heapUsed": 24814864,
+        "external": 17408131,
+        "arrayBuffers": 734409
+      },
+      "eventLoop": {
+        "maxMs": 13748.928511,
+        "p95Ms": 40.861695,
+        "utilization": 0.8267853171997956
+      },
+      "archiveBytes": 972923428,
+      "fingerprint": "7c2c9899d7c533b452f50c808e4bb34a96261eba411fd113c522a020005d14fd"
+    },
+    "sampledProcessMemoryBytes": {
+      "backup": {
+        "sampleCount": 262,
+        "rss": 391688192,
+        "heapTotal": 237801472,
+        "heapUsed": 102929440,
+        "external": 82229860,
+        "arrayBuffers": 79715990
+      },
+      "duplicate": {
+        "sampleCount": 114,
+        "rss": 335343616,
+        "heapTotal": 233132032,
+        "heapUsed": 110922728,
+        "external": 79939835,
+        "arrayBuffers": 77425965
+      },
+      "restore": {
+        "sampleCount": 178,
+        "rss": 412639232,
+        "heapTotal": 234119168,
+        "heapUsed": 121824152,
+        "external": 81818410,
+        "arrayBuffers": 77229001
+      }
+    },
+    "statusLatencyMatchedFixture": {
+      "before": {
+        "phase": "status-before",
+        "elapsedSeconds": 33.74367873300001,
+        "status": 0,
+        "signal": null,
+        "peaks": {
+          "source": 2950021120,
+          "restore": 0
+        },
+        "seconds": 33.276,
+        "rssKiB": 351588,
+        "memoryBytes": {
+          "rss": 320548864,
+          "heapTotal": 169656320,
+          "heapUsed": 31346504,
+          "external": 35063131,
+          "arrayBuffers": 14326165
+        },
+        "eventLoop": {
+          "maxMs": 7998.537727,
+          "p95Ms": 7230.980095,
+          "utilization": 0.9826713907234872
+        },
+        "cold": {
+          "ms": 8178.1,
+          "freshness": "current"
+        },
+        "warm": [
+          {
+            "ms": 2787.3,
+            "freshness": "current"
+          },
+          {
+            "ms": 2609,
+            "freshness": "current"
+          },
+          {
+            "ms": 2532.9,
+            "freshness": "current"
+          }
+        ],
+        "duringWrite": {
+          "ms": 7988.5,
+          "freshness": "current"
+        },
+        "reverted": {
+          "ms": 7220.3,
+          "freshness": "current"
+        }
+      },
+      "after": {
+        "phase": "status",
+        "elapsedSeconds": 24.319094443999987,
+        "status": 0,
+        "signal": null,
+        "peaks": {
+          "source": 2950021120,
+          "restore": 0
+        },
+        "seconds": 23.997,
+        "rssKiB": 325112,
+        "memoryBytes": {
+          "rss": 264097792,
+          "heapTotal": 169316352,
+          "heapUsed": 56263048,
+          "external": 3119900,
+          "arrayBuffers": 608078
+        },
+        "eventLoop": {
+          "maxMs": 111.411199,
+          "p95Ms": 19.136511,
+          "utilization": 0.8809218552613478
+        },
+        "cold": {
+          "ms": 9954,
+          "freshness": "current"
+        },
+        "warm": [
+          {
+            "ms": 1422.1,
+            "freshness": "current"
+          },
+          {
+            "ms": 1012.9,
+            "freshness": "current"
+          },
+          {
+            "ms": 901,
+            "freshness": "current"
+          }
+        ],
+        "duringWrite": {
+          "ms": 5306.8,
+          "freshness": "unknown"
+        },
+        "reverted": {
+          "ms": 4660.3,
+          "freshness": "current"
+        }
+      }
+    },
+    "statusLatencyFirstRun": {
+      "before": {
+        "phase": "status-before",
+        "elapsedSeconds": 31.923163585,
+        "status": 0,
+        "signal": null,
+        "peaks": {
+          "source": 2950021120,
+          "restore": 0
+        },
+        "seconds": 31.452,
+        "rssKiB": 366008,
+        "memoryBytes": {
+          "rss": 324988928,
+          "heapTotal": 169132032,
+          "heapUsed": 32808520,
+          "external": 53224956,
+          "arrayBuffers": 32487990
+        },
+        "eventLoop": {
+          "maxMs": 7088.373759,
+          "p95Ms": 12.312575,
+          "utilization": 0.9792941716345249
+        },
+        "cold": {
+          "ms": 8703.4,
+          "freshness": "current"
+        },
+        "warm": [
+          {
+            "ms": 2183.5,
+            "freshness": "current"
+          },
+          {
+            "ms": 2233.9,
+            "freshness": "current"
+          },
+          {
+            "ms": 2094.1,
+            "freshness": "current"
+          }
+        ],
+        "duringWrite": {
+          "ms": 6971.6,
+          "freshness": "changes-since-backup"
+        },
+        "reverted": {
+          "ms": 7066.8,
+          "freshness": "current"
+        }
+      },
+      "after": {
+        "phase": "status",
+        "elapsedSeconds": 16.469083822999995,
+        "status": 0,
+        "signal": null,
+        "peaks": {
+          "source": 2950021120,
+          "restore": 0
+        },
+        "seconds": 15.993,
+        "rssKiB": 319672,
+        "memoryBytes": {
+          "rss": 264794112,
+          "heapTotal": 191016960,
+          "heapUsed": 75799368,
+          "external": 3097852,
+          "arrayBuffers": 586030
+        },
+        "eventLoop": {
+          "maxMs": 115.736575,
+          "p95Ms": 18.169855,
+          "utilization": 0.9101651991137946
+        },
+        "cold": {
+          "ms": 6881.1,
+          "freshness": "current"
+        },
+        "warm": [
+          {
+            "ms": 598.8,
+            "freshness": "current"
+          },
+          {
+            "ms": 858.9,
+            "freshness": "current"
+          },
+          {
+            "ms": 554.3,
+            "freshness": "current"
+          }
+        ],
+        "duringWrite": {
+          "ms": 3290.1,
+          "freshness": "unknown"
+        },
+        "reverted": {
+          "ms": 3190.8,
+          "freshness": "current"
+        }
+      }
+    },
+    "writerContentionControlled": {
+      "before": {
+        "phase": "status-before",
+        "status": 0,
+        "seconds": 63.431,
+        "rssKiB": 430088,
+        "memoryBytes": {
+          "rss": 368144384,
+          "heapTotal": 168345600,
+          "heapUsed": 31498032,
+          "external": 31040492,
+          "arrayBuffers": 10303526
+        },
+        "eventLoop": {
+          "maxMs": 10192.158719,
+          "p95Ms": 32.882687,
+          "utilization": 0.9670571682682731
+        },
+        "cold": {
+          "ms": 20108.5,
+          "freshness": "current"
+        },
+        "warm": [
+          {
+            "ms": 8013.2,
+            "freshness": "current"
+          },
+          {
+            "ms": 7450,
+            "freshness": "current"
+          },
+          {
+            "ms": 7718.4,
+            "freshness": "current"
+          }
+        ],
+        "duringWrite": {
+          "ms": 7511.6,
+          "freshness": "changes-since-backup"
+        },
+        "reverted": {
+          "ms": 10180.6,
+          "freshness": "current"
+        },
+        "writerMilliseconds": {
+          "waitedForWriteMs": 7502.7,
+          "beganAfterSignalMs": 25,
+          "signaledAfterWriterLockAcquired": true
+        }
+      },
+      "after": {
+        "phase": "status",
+        "status": 0,
+        "seconds": 22.226,
+        "rssKiB": 284540,
+        "memoryBytes": {
+          "rss": 258162688,
+          "heapTotal": 160694272,
+          "heapUsed": 20692792,
+          "external": 3314796,
+          "arrayBuffers": 346206
+        },
+        "eventLoop": {
+          "maxMs": 183.107583,
+          "p95Ms": 31.735807,
+          "utilization": 0.9035967154502834
+        },
+        "cold": {
+          "ms": 13248.5,
+          "freshness": "current"
+        },
+        "warm": [
+          {
+            "ms": 865.8,
+            "freshness": "current"
+          },
+          {
+            "ms": 820,
+            "freshness": "current"
+          },
+          {
+            "ms": 780.7,
+            "freshness": "current"
+          }
+        ],
+        "duringWrite": {
+          "ms": 4716.9,
+          "freshness": "current"
+        },
+        "reverted": {
+          "ms": 678.4,
+          "freshness": "current"
+        },
+        "writerMilliseconds": {
+          "waitedForWriteMs": 11.1,
+          "beganAfterSignalMs": 38,
+          "signaledAfterWriterLockAcquired": false
+        }
+      }
+    }
+  },
+  "scope": [
+    "Each worker uses the same Creator service and guarded pilot data paths. The initial and final mixed captures occurred before and after a disposable Creator reopen, respectively. Each restore is compared to its own capture.",
+    "Peak disk values are independently sampled allocated blocks for each fixture filesystem tree, including resident data; they are not concurrent aggregate estimates.",
+    "External includes ArrayBuffer backing stores, so those counters overlap. SQLite page caches were set to 8 MiB per recovery connection; allocator-specific SQLite bytes were not sampled.",
+    "The original disk sampler raced the asynchronous scratch cleanup after a verified backup. A later Browser attempt was stopped while correcting its restore-completion selector. Recorded completed results exclude the interrupted phases.",
+    "A real SQLite page quota and injected filesystem errors were tested. Dedicated filesystem ENOSPC, power-loss and cross-platform qualification were unavailable here."
+  ]
+}

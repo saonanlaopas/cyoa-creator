@@ -32,3 +32,23 @@ Both storage parents must exist and have space for the retained binaries, the in
 ## Disk qualification boundary
 
 The Cloud worker has no effective mount capabilities. Creating a private filesystem failed with `unshare: cannot open /proc/self/uid_map: Read-only file system`. There was also no FUSE device. The review evidence covers injected filesystem exhaustion and a real disposable SQLite page limit with exact retry. Actual dedicated-volume ENOSPC and platform-specific power-loss durability remain open.
+
+## Measured results
+
+The mixed project retained 953,683,882 unique bytes, including 1,200 exact, distinct originals divided equally among PNG, JPEG and WebP. Its 4,800 artwork lifecycle records shared the project with 37 prose draft versions, 962 discussion messages, and native build, review and repair history. The large restore and duplicate retained those counts. Smaller focused tests cover quarantined builds and approved historical artwork pins. [Complete measurements](corrections-measurements.json)
+
+| Operation | Wall time | Peak worker RSS | Peak allocated blocks |
+| --- | ---: | ---: | --- |
+| Backup and isolated verification | 265.0 s | 386 MiB | 4.96 GB on source |
+| Strict restore | 178.3 s | 408 MiB | 2.95 GB on source, 3.83 GB on target |
+| Independent duplication | 113.7 s | 320 MiB | 4.98 GB on the instance hosting both projects |
+
+The two large backup runs measured 196.8 s and 265.0 s. The direct restore matched the first capture. The later Chromium run matched the refreshed capture both at commit and after opening the project. The duplicate remapped all artwork version IDs and checked every mapped role. A separate check temporarily took the disposable source namespace offline and rehashed all 3,600 objects in the copy. The exact original reads for PNG, JPEG and WebP succeeded in the copy. Every corresponding source and destination object had a distinct filesystem identity.
+
+The reviewed build's separate near-tier corpus shared original and display PNG digests. Its worker peaks were 1,613 MiB for backup, 1,616 MiB for restore and 2,705 MiB for duplication. Those workloads differ from the mixed corpus. The matched 600-image PNG probe isolated the native allocation change. The synchronous loop peaked at 729 MiB RSS and the yielding loop at 174 MiB. The reviewed duplicate's samples reached 2,332 MiB in ArrayBuffer backing stores. The corrected duplicate's sampled ArrayBuffer peak is recorded separately from total RSS in the measurements.
+
+On the same mixed project, the matched warm status measurements fell from 2.53–2.79 s to 0.90–1.42 s. The longest observed status event-loop pause fell from 8.00 s to 111 ms. The cold status remained sensitive to a complete integrity pass and took 9.95 s in that run. A competing writer, signaled after the reviewed status had acquired its writer lock, waited 7.50 s. With the corrected read-only snapshot and concurrent browser restore on a separate installation, the same writer operation took 11.1 ms. A changed revision can temporarily report unknown coverage while the snapshot is being checked. The revert recovered the matching historical receipt.
+
+Chromium natively downloaded the 972,923,552-byte ZIP64 archive in 19.4 s. Under the configured 24 MiB/s upload limit, a partial upload was canceled after 0.93 s, then preview completed in 224.7 s and strict restore in 278.2 s. Preview left the target unpublished. Chromium's process tree peaked at 251 MiB sampled RSS and 168 MiB sampled proportional set size. The target Creator worker peaked at 428 MiB sampled RSS. The two Creator workers together peaked at 540 MiB sampled RSS. The separate 8 MiB/s backpressure probe took 120.5 s including attachment verification and matched the exact archive SHA-256.
+
+The measured Windows and macOS recovery paths, a 2 GiB reference-host rerun, sustained overlapping near-tier operations and dedicated-volume exhaustion remain outside this evidence. Synchronous SQLite import, row comparison and remapping still produced 14–20 s event-loop pauses during the large recovery operations. The status path no longer holds that writer lock during archive or library integrity work. Production binary activation and the 1 GB production tier remain gated for independent review.

@@ -195,13 +195,27 @@ async function runPhase(step, statePath) {
           const ready = await Promise.race([once(lines, "line"), exited]);
           assert.equal(ready[0], "ready");
           const reply = Promise.race([once(lines, "line"), exited]);
-          const requestedAt = Date.now();
-          writer.stdin.write(JSON.stringify({ name, delay: 20 }) + "\n");
-          duringWrite = await measure();
+          let requestedAt;
+          const send = () => {
+            requestedAt = Date.now();
+            writer.stdin.write(JSON.stringify({ name, delay: 20 }) + "\n");
+          };
+          if (before) {
+            const exec = database.exec;
+            database.exec = function (sql) {
+              const result = exec.call(this, sql);
+              if (sql === "BEGIN IMMEDIATE" && requestedAt === undefined) send();
+              return result;
+            };
+          } else send();
+          try { duringWrite = await measure(); }
+          finally { if (before) delete database.exec; }
+          assert.notEqual(requestedAt, undefined);
           const result = await reply;
           writer.stdin.end();
           const { waitedForWriteMs, writeStartedAt } = JSON.parse(result[0]);
-          writerMilliseconds = { waitedForWriteMs, beganAfterStatusStartMs: writeStartedAt - requestedAt };
+          writerMilliseconds = { waitedForWriteMs, beganAfterSignalMs: writeStartedAt - requestedAt,
+            signaledAfterWriterLockAcquired: Boolean(before) };
           await exited;
         } finally {
           lines.close();
