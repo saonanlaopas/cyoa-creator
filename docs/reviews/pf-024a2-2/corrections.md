@@ -19,7 +19,7 @@ Create the authoring fixture in a new disposable file. The fixture uses Creator'
 
 ```sh
 pnpm build
-pnpm --filter @story-to-cyoa/server exec tsx --conditions=development \
+NODE_ENV=test pnpm --filter @story-to-cyoa/server exec tsx --conditions=development \
   test/fixtures/qualify-recovery-history.ts /absolute/disposable/history.sqlite
 CYOA_RECOVERY_HISTORY_FIXTURE=/absolute/disposable/history.sqlite \
 CYOA_RECOVERY_ORIGINALS=mixed CYOA_RECOVERY_BROWSER=1 \
@@ -27,7 +27,7 @@ CYOA_RECOVERY_PRIOR_HEAD=81198d8fac5ba03e574f891be4590bb9dc94c215 \
   node scripts/qualify-pf024a2-recovery.mjs /absolute/disposable/source-parent /absolute/disposable/restore-parent
 ```
 
-Both storage parents must exist and have space for the retained binaries, the intact inline compatibility bodies, the ZIP64 attachment and validation scratch. The driver removes only the fixture directories it creates. Source and destination allocation peaks are sampled independently. Each server phase runs in a fresh process with a 192 MiB old-generation setting. Browser measurements report process-tree RSS and proportional set size separately. The status comparison executes the reviewed status implementation on the same corrected fixture and measures an independent SQLite writer.
+Both storage parents must exist and have space for the retained binaries, the intact inline compatibility bodies, the ZIP64 attachment and validation scratch. The driver removes only the fixture directories it creates. Source and destination allocation peaks are sampled independently. Each server phase runs in a fresh process with a 192 MiB old-generation setting. Browser measurements report process-tree RSS and proportional set size separately. The status comparison executes the reviewed status implementation on the same corrected fixture and measures an independent SQLite writer. The optional Linux sampler uses `NODE_OPTIONS=--import=/absolute/repo/scripts/profile-pf024a2-memory.mjs` and a writable `CYOA_RECOVERY_PROFILE` output prefix. It samples V8 heap, native Buffer backing stores and Linux resident mappings by phase. SQLite page-cache size is configured and disk allocation is observed separately. Node does not expose SQLite allocator counters, so the report does not attribute residual native RSS to SQLite.
 
 ## Disk qualification boundary
 

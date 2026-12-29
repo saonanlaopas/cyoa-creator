@@ -7,7 +7,7 @@ import { mkdtemp, open, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
-import { ArtifactRepository, ArtworkStoragePilot, artworkBinaryStore, encodeAssetPng, ImageAssetRepository, PortableProjectRepository, ProjectRepository } from "@story-to-cyoa/persistence";
+import { ArtifactRepository, ArtworkStoragePilot, artworkBinaryStore, ConversationRepository, encodeAssetPng, ImageAssetRepository, PortableProjectRepository, ProjectRepository } from "@story-to-cyoa/persistence";
 import { AssetLibraryService } from "../src/services/asset-library-service.js";
 import { V3RecoveryService } from "../src/services/recovery/v3-service.js";
 import { validatePortableAuthoringProject } from "../src/services/portable-project-validator.js";
@@ -123,6 +123,34 @@ it("keeps current coverage when an older verified capture completes last and sup
     database.prepare("UPDATE projects SET name=?,updated_at=? WHERE id=?").run(project.name, new Date().toISOString(), project.id);
     expect((await service.status(project.id))).toMatchObject({ freshness: "current", coverageBackupId: older.record.backupId });
   } finally { unblock.resolve(); await first.catch(() => {}); }
+}, 30_000);
+
+it("captures authoring rows from one snapshot while a competing connection adds prose", async () => {
+  const { root, pilot, database, project } = await fixture();
+  const writer = pilot.open();
+  cleanups.push(() => writer.close());
+  const conversations = new ConversationRepository(writer);
+  const scope = { kind: "project" as const, projectId: project.id };
+  const thread = conversations.create(project.id, scope, "Disposable authoring conversation");
+  const service = new V3RecoveryService(database);
+  const inFlight = service.createBackup(project.id);
+  const message = await new Promise<ReturnType<ConversationRepository["addMessage"]>>((resolve, reject) => queueMicrotask(() => {
+    try {
+      resolve(conversations.addMessage({ conversationId: thread.id, role: "user", intent: "discuss", scope,
+        content: "Retain these disposable author notes after the snapshot.", context: {}, metadata: {} }));
+    } catch (error) { reject(error); }
+  }));
+  const old = await inFlight;
+  expect(await service.status(project.id)).toMatchObject({ freshness: "changes-since-backup", coverageBackupId: null });
+  const target = ArtworkStoragePilot.create(root).open();
+  cleanups.push(() => target.close());
+  const path = join(artworkBinaryStore(database)!.recoveryRoot(), "recovery-v3", old.record.backupId, "backup.zip");
+  await new V3RecoveryService(target).upload(createReadStream(path), { truncated: () => false,
+    restore: { projectId: project.id, operationId: randomUUID(), archiveSha256: old.record.archiveSha256 } });
+  expect(new ConversationRepository(target).get(thread.id)).toMatchObject({ title: thread.title });
+  expect(new ConversationRepository(target).getMessage(message.id)).toBeUndefined();
+  const newer = await service.createBackup(project.id);
+  expect(await service.status(project.id)).toMatchObject({ freshness: "current", coverageBackupId: newer.record.backupId });
 }, 30_000);
 
 it("cancels an upload without publishing a project", async () => {
@@ -278,6 +306,10 @@ it("keeps a current backup after an interrupted newer attempt and separates veri
   expect(existsSync(join(artworkBinaryStore(database)!.recoveryRoot(), "recovery-v3", baseline.record.backupId))).toBe(false);
   expect((await service.status(project.id))).toMatchObject({ freshness: "current", latestVerifiedBackup: { downloadAvailable: false } });
   expect(database.prepare("SELECT COUNT(*) count FROM recovery_v3_spools").get()).toMatchObject({ count: 0 });
+  const replacement = await service.createBackup(project.id);
+  expect(replacement.record.capturedRevision).toBe(baseline.record.capturedRevision);
+  expect(await service.status(project.id)).toMatchObject({ freshness: "current",
+    latestVerifiedBackup: { backupId: replacement.record.backupId, downloadState: "available" } });
 });
 
 it("recovers an exact restore retry after SQLite reaches a disposable database page quota", async () => {
@@ -365,4 +397,29 @@ it("does not certify status after same-size committed binary corruption or delet
     lastVerificationFailure: { code: "recovery_v3_committed_material_damaged" } });
   await rm(path);
   expect(await service.status(project.id)).toMatchObject({ freshness: "backup-verification-failed", coverageBackupId: null });
+});
+
+it("checks the pinned attachment again while delivering and safely expires an open copy", async () => {
+  const { database, project } = await fixture();
+  const store = artworkBinaryStore(database)!;
+  const service = new V3RecoveryService(database);
+  const { record } = await service.createBackup(project.id);
+  const path = join(store.recoveryRoot(), "recovery-v3", record.backupId, "backup.zip");
+  const pinned = await service.attachment(project.id, record.backupId);
+  const file = await open(path, "r+");
+  try { await file.write(Buffer.from("X"), 0, 1, 0); } finally { await file.close(); }
+  const delivered = async (stream: typeof pinned.stream) => {
+    const hash = createHash("sha256");
+    for await (const data of stream) hash.update(data);
+    return hash.digest("hex");
+  };
+  await expect(delivered(pinned.stream)).rejects.toThrow("recovery_attachment_changed");
+
+  const repair = await open(path, "r+");
+  try { await repair.write(Buffer.from("P"), 0, 1, 0); } finally { await repair.close(); }
+  const active = await service.attachment(project.id, record.backupId);
+  database.prepare("UPDATE recovery_v3_backups SET record_json=json_set(record_json,'$.expiresAt',0) WHERE id=?").run(record.backupId);
+  await expect(service.attachment(project.id, record.backupId)).rejects.toThrow("expired");
+  await expect(delivered(active.stream)).resolves.toBe(record.archiveSha256);
+  expect(await service.status(project.id)).toMatchObject({ freshness: "current", latestVerifiedBackup: { downloadState: "expired" } });
 });

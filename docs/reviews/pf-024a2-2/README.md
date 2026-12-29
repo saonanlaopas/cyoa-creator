@@ -1,5 +1,7 @@
 # PF-024A2.2 · Disposable streaming recovery
 
+[Independent-review corrections and qualification](corrections.md)
+
 The implementation branch starts at accepted A2.1 head `e5138b8ed35e06f36574d2c64a8812422c5399b7`. The recovery paths here require an explicit disposable pilot. Ordinary Creator still uses schema 23 and its existing artwork and upload limits. The isolated qualification factory has its own private workspace marker and policy. Production startup, environment settings and archive headers have no path to that factory. [Architecture](../pf-024a2/README.md) · [Acceptance matrix](../pf-024a2/acceptance-matrix.md) · [Accepted storage pilot](../pf-024a2-1/README.md)
 
 ## Format and visibility

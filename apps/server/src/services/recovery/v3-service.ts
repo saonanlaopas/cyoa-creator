@@ -364,7 +364,8 @@ export class V3RecoveryService {
     const state = await this.readSnapshot(async (reader) => {
       const revision = this.revision(projectId, reader)!;
       const saved = reader.prepare(`SELECT b.record_json,d.seal FROM recovery_v3_backups b
-        LEFT JOIN recovery_v3_delivery_state d ON d.id=b.id WHERE b.project_id=? ORDER BY b.revision DESC,b.id`).all(projectId);
+        LEFT JOIN recovery_v3_delivery_state d ON d.id=b.id WHERE b.project_id=?
+        ORDER BY b.revision DESC,json_extract(b.record_json,'$.verifiedAt') DESC,b.id`).all(projectId);
       const records = saved.map((row) => JSON.parse(String(row.record_json)) as V3Receipt);
       const seals = new Map(saved.flatMap((row, index) => typeof row.seal === "string" ? [[records[index]!.backupId, row.seal] as const] : []));
       const redacted = this.redactedOriginals(projectId, reader);

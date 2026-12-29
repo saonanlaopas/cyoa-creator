@@ -56,12 +56,23 @@ if (mode === "--phase") {
 }
 
 function allocated(path) {
-  return readdirSync(path, { recursive: true, withFileTypes: true }).reduce((sum, entry) => {
-    try { return sum + statSync(join(entry.parentPath, entry.name)).blocks * 512; } catch (error) {
-      if (error.code === "ENOENT") return sum;
-      throw error;
+  let entries;
+  try { entries = readdirSync(path, { withFileTypes: true }); }
+  catch (error) {
+    if (error.code === "ENOENT") return 0;
+    throw error;
+  }
+  let bytes = 0;
+  for (const entry of entries) {
+    const child = join(path, entry.name);
+    try {
+      bytes += statSync(child).blocks * 512;
+      if (entry.isDirectory()) bytes += allocated(child);
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
     }
-  }, 0);
+  }
+  return bytes;
 }
 
 async function runPhase(step, statePath) {
@@ -184,10 +195,13 @@ async function runPhase(step, statePath) {
           const ready = await Promise.race([once(lines, "line"), exited]);
           assert.equal(ready[0], "ready");
           const reply = Promise.race([once(lines, "line"), exited]);
-          writer.stdin.end(JSON.stringify({ name, delay: 20 }));
+          const requestedAt = Date.now();
+          writer.stdin.write(JSON.stringify({ name, delay: 20 }) + "\n");
           duringWrite = await measure();
           const result = await reply;
-          writerMilliseconds = JSON.parse(result[0]);
+          writer.stdin.end();
+          const { waitedForWriteMs, writeStartedAt } = JSON.parse(result[0]);
+          writerMilliseconds = { waitedForWriteMs, beganAfterStatusStartMs: writeStartedAt - requestedAt };
           await exited;
         } finally {
           lines.close();
@@ -330,13 +344,16 @@ async function runWriter(statePath) {
   try {
     database.exec("PRAGMA busy_timeout=12000");
     const update = database.prepare("UPDATE projects SET name=? WHERE id=?");
+    const lines = createInterface({ input: process.stdin });
+    const pending = once(lines, "line");
     console.log("ready");
-    const chunks = [];
-    for await (const chunk of process.stdin) chunks.push(chunk);
-    const { name, delay } = JSON.parse(Buffer.concat(chunks).toString());
+    const [command] = await pending;
+    lines.close();
+    process.stdin.destroy();
+    const { name, delay } = JSON.parse(command);
     await setTimeout(delay);
-    const started = performance.now();
+    const writeStartedAt = Date.now(), started = performance.now();
     update.run(name, state.projectId);
-    console.log(JSON.stringify({ waitedForWriteMs: Number((performance.now() - started).toFixed(1)) }));
+    console.log(JSON.stringify({ writeStartedAt, waitedForWriteMs: Number((performance.now() - started).toFixed(1)) }));
   } finally { database.close(); }
 }
