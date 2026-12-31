@@ -1,0 +1,270 @@
+{
+  "chromium": "151.0.7922.34",
+  "node": "v24.19.0",
+  "corpus": {
+    "counts": {
+      "scenes": 2050,
+      "maps": 4,
+      "references": 6154,
+      "artworkVersions": 1200,
+      "artworkObjects": 1200
+    },
+    "release": "fbbaa2e3251e896e92d40a97b391ec2eb3a3aec05e4648bb9c6bf247cfb0e4aa",
+    "archiveBytes": 741387056,
+    "kitBytes": 143898,
+    "gameplayBytes": 2372449,
+    "writeMs": 11057,
+    "verifyMs": 301486,
+    "slowDigest": "5a646de12a289f1d29dcdc6391e6cbd97f663540530f5cc4900716852a4390d6"
+  },
+  "coldControlsMs": 1023,
+  "coldArtMs": 1218,
+  "coldCore": {
+    "gameplayValidationMs": 534.7000000029802
+  },
+  "coldRequests": [
+    "index.html",
+    "assets/deferred-player-v1.css",
+    "assets/deferred-player-v1.js",
+    "manifest.json",
+    "presentation/index.json",
+    "gameplay.json",
+    "presentation/shard-00009.json",
+    "presentation/shard-00001.json",
+    "presentation/shard-00007.json",
+    "media/9ecfb01206ade89457f7ee8d70996996d45e54261222d341dc7a40e185c7f5ec.png",
+    "presentation/shard-00000.json",
+    "presentation/shard-00008.json",
+    "media/bce3b20ca3c02e2479a5d30763b16b416bb987a1677f39ddccaac5e462d7108a.png",
+    "presentation/shard-00003.json",
+    "presentation/shard-00006.json",
+    "media/7a9d7c288442b034e4522d995e7237e3adff7b0df1202619a9abd47f40bde166.png"
+  ],
+  "offline": {
+    "launcherMs": 137,
+    "controlsAfterSelectMs": 985,
+    "artAfterSelectMs": 1084,
+    "fileReads": {
+      "opened": 13,
+      "media": 3,
+      "bytes": 3621357
+    },
+    "memory": {
+      "treeMiB": 332.27,
+      "renderersMiB": [
+        140.56
+      ]
+    },
+    "remoteRequests": 0
+  },
+  "transitionsMs": {
+    "n": 120,
+    "p50": 149,
+    "p95": 231,
+    "max": 254
+  },
+  "nextControlsMs": {
+    "n": 120,
+    "p50": 80,
+    "p95": 128,
+    "max": 181
+  },
+  "warmRewindArtworkMs": 106,
+  "manualSaveMs": 57,
+  "slow": {
+    "firstControlsMs": 71,
+    "secondChoiceCommittedMs": 130,
+    "finalArtworkMs": 3253,
+    "delayMs": 650,
+    "nominalKiBPerSecond": 582
+  },
+  "memory": {
+    "checkpoints": [
+      {
+        "label": "cold",
+        "treeMiB": 362.96,
+        "renderersMiB": [
+          164.19
+        ],
+        "heapMiB": 16.82,
+        "canvasPixels": 624640
+      },
+      {
+        "label": "passage-25",
+        "treeMiB": 481.35,
+        "renderersMiB": [
+          270.56
+        ],
+        "heapMiB": 12.92,
+        "canvasPixels": 624640
+      },
+      {
+        "label": "passage-50",
+        "treeMiB": 493.34,
+        "renderersMiB": [
+          294.77
+        ],
+        "heapMiB": 34.81,
+        "canvasPixels": 624640
+      },
+      {
+        "label": "passage-75",
+        "treeMiB": 529.88,
+        "renderersMiB": [
+          328.7
+        ],
+        "heapMiB": 22.05,
+        "canvasPixels": 624640
+      },
+      {
+        "label": "passage-100",
+        "treeMiB": 543.68,
+        "renderersMiB": [
+          348.37
+        ],
+        "heapMiB": 25.31,
+        "canvasPixels": 624640
+      },
+      {
+        "label": "passage-121",
+        "treeMiB": 582.86,
+        "renderersMiB": [
+          384.43
+        ],
+        "heapMiB": 35.48,
+        "canvasPixels": 774400
+      },
+      {
+        "label": "load-manual",
+        "treeMiB": 591.62,
+        "renderersMiB": [
+          387.6
+        ],
+        "heapMiB": 12.43,
+        "canvasPixels": 774400
+      },
+      {
+        "label": "map-swaps",
+        "treeMiB": 630.47,
+        "renderersMiB": [
+          404.5
+        ],
+        "heapMiB": 34.92,
+        "canvasPixels": 774400
+      },
+      {
+        "label": "two-tabs",
+        "treeMiB": 737.14,
+        "renderersMiB": [
+          390.97,
+          139.22
+        ],
+        "heapMiB": 10.98,
+        "canvasPixels": 419840
+      },
+      {
+        "label": "idle-5s",
+        "treeMiB": 567.15,
+        "renderersMiB": [
+          380.16
+        ],
+        "heapMiB": 11.01,
+        "canvasPixels": 419840
+      },
+      {
+        "label": "idle-20s",
+        "treeMiB": 477.95,
+        "renderersMiB": [
+          291.02
+        ],
+        "heapMiB": 10.78,
+        "canvasPixels": 419840
+      },
+      {
+        "label": "scene-surfaces-released",
+        "treeMiB": 500.68,
+        "renderersMiB": [
+          305.05
+        ],
+        "heapMiB": 11.36,
+        "canvasPixels": 921600
+      }
+    ],
+    "bitmaps": {
+      "open": 416,
+      "closed": 416,
+      "peakConcurrent": 1,
+      "peakPixels": 921600,
+      "live": 0,
+      "encodedHighWaterInput": 1300667
+    },
+    "caches": {
+      "metadata": {
+        "highWaterBytes": 490446,
+        "highWaterEntries": 8,
+        "evicted": 143
+      },
+      "encoded": {
+        "highWaterBytes": 4599377,
+        "highWaterEntries": 8,
+        "evicted": 366
+      }
+    },
+    "peakPeriodicTreeMiB": 725.18,
+    "peakTreeMiB": 737.14
+  },
+  "reads": {
+    "cold": {
+      "files": 16,
+      "media": 3,
+      "completedMediaBytes": 895033,
+      "abortedMedia": 0
+    },
+    "actions": {
+      "files": 8,
+      "media": 2,
+      "completedMediaBytes": 2028215,
+      "abortedMedia": 0
+    },
+    "traversal": {
+      "files": 497,
+      "media": 362,
+      "completedMediaBytes": 120689600,
+      "abortedMedia": 0
+    },
+    "warm": {
+      "files": 1,
+      "media": 1,
+      "completedMediaBytes": 1298239,
+      "abortedMedia": 0
+    },
+    "map-swaps": {
+      "files": 3,
+      "media": 3,
+      "completedMediaBytes": 2547823,
+      "abortedMedia": 0
+    },
+    "slow": {
+      "files": 5,
+      "media": 4,
+      "completedMediaBytes": 611549,
+      "abortedMedia": 1
+    },
+    "second-tab": {
+      "files": 16,
+      "media": 4,
+      "completedMediaBytes": 959568,
+      "abortedMedia": 0
+    }
+  },
+  "environment": {
+    "platform": "Linux x86-64",
+    "cpuQuotaCores": 2,
+    "hostMemoryLimitGiB": 8
+  },
+  "baselineBeforeSingleValidation": {
+    "sameCorpus": true,
+    "coldControlsMs": 3136,
+    "coldArtMs": 3522
+  }
+}

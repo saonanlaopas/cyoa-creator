@@ -1,0 +1,67 @@
+{
+  "historicalApprovedInput": {
+    "bytes": 15669,
+    "archiveSha256": "a26566e682768dce0ce43d6f9d8f814bdba367d463149dcebbf9b974fae50771",
+    "identities": {
+      "config": "7cc26b9e69ee28e2dac146e5f5daacd423e9cd2ee98c2deb7351f12601a3c84c",
+      "gameplay": "474944344aca8e75f750e2f9ef79623aa98372eb706c8d71abf8660a66417801",
+      "presentation": "fcc50e359aa03527d39f45a62dff581593d69d4d2c07a2836b9b4b803cbbbc2b",
+      "release": "df8224e4cbaaa74e1824c782b7ae412ebdff7f22b830ee9d331f4f9dba13ca97"
+    },
+    "counts": {
+      "scenes": 1,
+      "maps": 1,
+      "references": 3,
+      "artworkVersions": 2,
+      "artworkObjects": 1
+    }
+  },
+  "currentArtRevision": {
+    "bytes": 16209,
+    "archiveSha256": "88087fcfc55dd84b992e06023dd49fff922b17d4aba4aaa86e46ea74956667bb",
+    "identities": {
+      "config": "7cc26b9e69ee28e2dac146e5f5daacd423e9cd2ee98c2deb7351f12601a3c84c",
+      "gameplay": "474944344aca8e75f750e2f9ef79623aa98372eb706c8d71abf8660a66417801",
+      "presentation": "a5ce1dc2015dceb49c4e5e34c811436a7b65c81b2b5bafa1bcaa1ce8329edb17",
+      "release": "681f4f4aab9c7df5a39994d5fe9c7cca9317ebadc538f934f5bee5aee4514e91"
+    },
+    "counts": {
+      "scenes": 1,
+      "maps": 1,
+      "references": 3,
+      "artworkVersions": 2,
+      "artworkObjects": 2
+    }
+  },
+  "redactedRestore": {
+    "bytes": 16209,
+    "archiveSha256": "5ffb8b9a8734cb91b6a62843887e188fbd1b61ac287e615e9fd032d3fa9b5722",
+    "identities": {
+      "config": "7cc26b9e69ee28e2dac146e5f5daacd423e9cd2ee98c2deb7351f12601a3c84c",
+      "gameplay": "474944344aca8e75f750e2f9ef79623aa98372eb706c8d71abf8660a66417801",
+      "presentation": "a5ce1dc2015dceb49c4e5e34c811436a7b65c81b2b5bafa1bcaa1ce8329edb17",
+      "release": "ab562e070181afc0d880407b999d761c344f97f3b882b3c3dc8bd59cf3a44b5c"
+    },
+    "counts": {
+      "scenes": 1,
+      "maps": 1,
+      "references": 3,
+      "artworkVersions": 2,
+      "artworkObjects": 2
+    }
+  },
+  "worldMinutesAfterWait": 1440,
+  "browserRenderer": {
+    "pilotKitOnly": true,
+    "offlineHistoricalArtwork": true,
+    "mapArtwork": true,
+    "folderMoveAndReconnect": true,
+    "crossReleaseReconnectRefused": true,
+    "crossVisualAutosaveAndManualLoad": true,
+    "rawNativeAutosaveRefused": true,
+    "sameLengthCorruptionAndMissingArtwork": true,
+    "retryAndExactDigestDeduplication": true,
+    "damagedCoreRefused": true,
+    "sessionOnlyStorageFallback": true
+  }
+}
