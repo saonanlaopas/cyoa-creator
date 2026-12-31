@@ -7,7 +7,7 @@ import { hostedPublicationSource, openDeferredRelease, selectedPublicationSource
 import { deferredStorage } from "./features/deferred-player/storage.js";
 import "./app/app.css";
 
-type Release = Pick<Awaited<ReturnType<typeof openDeferredRelease>>, "manifest" | "publication">;
+type Release = Pick<Awaited<ReturnType<typeof openDeferredRelease>>, "manifest" | "publication" | "dialogue">;
 type OpenGame = Release & Awaited<ReturnType<typeof deferredStorage>>;
 
 function DeferredPublication() {
@@ -32,11 +32,11 @@ function DeferredPublication() {
     setStatus(folder ? "Checking selected folder…" : "Checking publication…");
     try {
       await connections.run(signal, async () => {
-        const { manifest, index, publication } = await openDeferredRelease(source, signal, current ?? undefined);
+        const { manifest, index, publication, dialogue } = await openDeferredRelease(source, signal, current ?? undefined);
         if (!current) {
           const saves = await deferredStorage(manifest.save.compatibilityId, publication.config.configFingerprint, publication.config.manualSlotLimit);
           signal.throwIfAborted();
-          setGame({ manifest, publication, ...saves });
+          setGame({ manifest, publication, dialogue, ...saves });
         }
         const library = new ArtworkLibrary(source, index);
         signal.throwIfAborted();
@@ -53,8 +53,9 @@ function DeferredPublication() {
     }
   };
 
+  const openHosted = () => void connect(hostedPublicationSource(new URL(".", location.href)), false, null);
   useEffect(() => {
-    if (!local) void connect(hostedPublicationSource(new URL(".", location.href)), false, null);
+    if (!local) openHosted();
     return () => request.current?.abort();
   }, [local]);
 
@@ -92,19 +93,28 @@ function DeferredPublication() {
       setStatus("Publication folder disconnected. Reconnect it to display artwork.");
     }}>Disconnect publication folder</button>}
     {error && <p className="error" role="alert">{error}</p>}
+    {!local && !game && !checking && error && <button type="button" onClick={openHosted}>Retry opening publication</button>}
     {artwork?.folder && <p>If files moved or access expired, reselect the same publication folder.</p>}
     <p role="status">{status}</p>
   </section>;
 
   if (!game) return chooser;
-  const { publication, storage, persistent } = game;
+  const { publication, storage, persistent, dialogue } = game;
   return <>
     {chooser}
     {!persistent && <p className="warning deferred-entry" role="status">Browser save storage is unavailable. This story remains playable, but saves last only while this page stays open.</p>}
     <NativePlayer publication={publication} storage={storage}
       route={{ gameId: publication.gameId, bundleFingerprint: publication.bundleFingerprint, debug: false }}
-      sceneArtwork={(id, nextPassage) => artwork && <DeferredArtwork key={`scene:${artwork.generation}:${id}`}
-        queue={queue} library={artwork.library} kind="scene" id={id} nextPassage={nextPassage} />}
+      sceneArtwork={(id, nextPassage) => {
+        const lines = dialogue.get(id);
+        return <>
+          {artwork && <DeferredArtwork key={`scene:${artwork.generation}:${id}`}
+            queue={queue} library={artwork.library} kind="scene" id={id} nextPassage={nextPassage} />}
+          {lines && <section className="scene-dialogue" aria-label="Dialogue">
+            {lines.map((line, index) => <p key={index}><strong>{line.speaker}</strong><span>{line.text}</span></p>)}
+          </section>}
+        </>;
+      }}
       mapArtwork={(id, surface) => artwork && <DeferredArtwork key={`map:${artwork.generation}:${id}`}
         queue={queue} library={artwork.library} kind="map" id={id} mapSurface={surface} />} />
   </>;

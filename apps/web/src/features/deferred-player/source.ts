@@ -1,20 +1,31 @@
 import type { NativePublicationInstallation } from "@story-to-cyoa/runtime";
 import {
-  DEFERRED_PUBLICATION_LIMITS as limits, DeferredIndexSchema, DeferredManifestSchema, deferredCanonical,
-  deferredGameplayIdentities, deferredReleaseIdentity, deferredReleasePayload, parseDeferredDocument,
-  prepareDeferredGameplay, type DeferredFileDescriptor, type DeferredManifest,
+  DEFERRED_PUBLICATION_LIMITS as limits, DeferredIndexSchema, DeferredManifestSchema, DeferredShardSchema, deferredCanonical,
+  deferredGameplayIdentities, deferredRecordKey, deferredReleaseIdentity, deferredReleasePayload, parseDeferredDocument,
+  prepareDeferredGameplay, type DeferredFileDescriptor, type DeferredIndex, type DeferredManifest, type DeferredPresentationRecord,
 } from "@story-to-cyoa/runtime/deferred-publication";
 
-export type PublicationSource = (path: string, maximum: number, exact: number | undefined, signal: AbortSignal) => Promise<Uint8Array<ArrayBuffer>>;
+export type PublicationSource = (path: string, maximum: number, exact: number | undefined,
+  signal: AbortSignal, onProgress?: () => void) => Promise<Uint8Array<ArrayBuffer>>;
 
 const dataPath = /^(?:manifest\.json|gameplay\.json|presentation\/(?:index|shard-[0-9]{5})\.json|media\/[a-f0-9]{64}\.png)$/;
 const fileCountLimit = limits.artworkObjects + limits.shardCount + 32;
+const presentationIdleMs = 10_000;
+const presentationReadMs = 60_000;
+
+type SceneRecord = Extract<DeferredPresentationRecord, { kind: "scene" }>;
+type VerifiedRelease = {
+  manifest: DeferredManifest;
+  publication: NativePublicationInstallation;
+  dialogue: ReadonlyMap<string, SceneRecord["dialogue"]>;
+};
 
 function checkPath(path: string) {
   if (!dataPath.test(path)) throw new Error("Unexpected publication file path.");
 }
 
-async function boundedRead(stream: ReadableStream<Uint8Array>, capacity: number, exact: number | undefined, signal: AbortSignal) {
+async function boundedRead(stream: ReadableStream<Uint8Array>, capacity: number, exact: number | undefined,
+  signal: AbortSignal, onProgress?: () => void) {
   const reader = stream.getReader();
   const cancel = () => { void reader.cancel().catch(() => undefined); };
   signal.addEventListener("abort", cancel, { once: true });
@@ -29,6 +40,7 @@ async function boundedRead(stream: ReadableStream<Uint8Array>, capacity: number,
       if (value.byteLength > bytes.length - offset) throw new Error("Publication file exceeds its declared size.");
       bytes.set(value, offset);
       offset += value.byteLength;
+      if (value.byteLength) onProgress?.();
     }
     if (!offset || (exact !== undefined && exact !== offset)) throw new Error("Publication file has the wrong size.");
     return bytes.subarray(0, offset);
@@ -42,7 +54,7 @@ async function boundedRead(stream: ReadableStream<Uint8Array>, capacity: number,
 export function hostedPublicationSource(root: URL): PublicationSource {
   if (!["http:", "https:"].includes(root.protocol) || root.origin !== location.origin || !root.pathname.endsWith("/"))
     throw new Error("Hosted playback requires its own publication directory.");
-  return async (path, maximum, exact, signal) => {
+  return async (path, maximum, exact, signal, onProgress) => {
     checkPath(path);
     const response = await fetch(new URL(path, root), { signal, redirect: "error", mode: "same-origin", credentials: "omit", cache: "no-store" });
     const body = response.body;
@@ -51,7 +63,8 @@ export function hostedPublicationSource(root: URL): PublicationSource {
       await body?.cancel();
       throw new Error("Publication file is missing or exceeds its declared size.");
     }
-    return boundedRead(body, maximum, exact, signal);
+    onProgress?.();
+    return boundedRead(body, maximum, exact, signal, onProgress);
   };
 }
 
@@ -67,20 +80,21 @@ export function selectedPublicationSource(selection: FileList): PublicationSourc
     if (files.has(path)) throw new Error("A publication file was selected more than once.");
     files.set(path, file);
   }
-  return async (path, maximum, exact, signal) => {
+  return async (path, maximum, exact, signal, onProgress) => {
     checkPath(path);
     signal.throwIfAborted();
     const file = files.get(path);
     if (!file) throw new Error("A required file is missing from the selected folder.");
     if (file.size < 1 || file.size > maximum || (exact !== undefined && file.size !== exact))
       throw new Error("A selected file has the wrong size.");
-    return boundedRead(file.stream(), maximum, file.size, signal);
+    return boundedRead(file.stream(), maximum, file.size, signal, onProgress);
   };
 }
 
-export async function verifiedFile(source: PublicationSource, entry: DeferredFileDescriptor, maximum: number, signal: AbortSignal) {
+export async function verifiedFile(source: PublicationSource, entry: DeferredFileDescriptor, maximum: number,
+  signal: AbortSignal, onProgress?: () => void) {
   if (entry.bytes > maximum) throw new Error("Publication file exceeds its byte budget.");
-  const bytes = await source(entry.path, maximum, entry.bytes, signal);
+  const bytes = await source(entry.path, maximum, entry.bytes, signal, onProgress);
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
   signal.throwIfAborted();
   if (Array.from(hash, byte => byte.toString(16).padStart(2, "0")).join("") !== entry.sha256)
@@ -88,8 +102,68 @@ export async function verifiedFile(source: PublicationSource, entry: DeferredFil
   return bytes;
 }
 
+export async function verifiedPresentationFile(source: PublicationSource, entry: DeferredFileDescriptor, maximum: number, signal: AbortSignal) {
+  signal.throwIfAborted();
+  const attempt = new AbortController();
+  const cancel = () => attempt.abort(signal.reason);
+  signal.addEventListener("abort", cancel, { once: true });
+  const expire = () => attempt.abort(new DOMException("Artwork took too long to load.", "TimeoutError"));
+  let idle: ReturnType<typeof setTimeout> | undefined;
+  const onProgress = () => {
+    clearTimeout(idle);
+    idle = setTimeout(expire, presentationIdleMs);
+  };
+  const timer = setTimeout(expire, presentationReadMs);
+  onProgress();
+  try {
+    return await verifiedFile(source, entry, maximum, attempt.signal, onProgress);
+  } catch (error) {
+    attempt.signal.throwIfAborted();
+    throw error;
+  } finally {
+    clearTimeout(idle);
+    clearTimeout(timer);
+    signal.removeEventListener("abort", cancel);
+  }
+}
+
+export async function readPresentationShard(source: PublicationSource, entry: DeferredIndex["shards"][number], signal: AbortSignal) {
+  const bytes = await verifiedPresentationFile(source, entry, limits.shardBytes, signal);
+  const { records } = parseDeferredDocument(bytes, limits.shardBytes, DeferredShardSchema);
+  let previous = "";
+  for (const record of records) {
+    const key = deferredRecordKey(record);
+    if (previous >= key) throw new Error("Presentation shard contains repeated or unsorted records.");
+    previous = key;
+  }
+  if (deferredRecordKey(records[0]!) !== entry.first || previous !== entry.last) throw new Error("Presentation shard has the wrong range.");
+  return records;
+}
+
+async function readSceneDialogue(source: PublicationSource, index: DeferredIndex, signal: AbortSignal) {
+  const dialogue = new Map<string, SceneRecord["dialogue"]>();
+  let sceneCount = 0;
+  try {
+    // The format stores dialogue with the scene records. Verify each range that can contain
+    // that narrative, retaining only the text. The validated index bounds aggregate shard bytes.
+    for (const shard of index.shards) {
+      if (shard.last < "scene:" || shard.first >= "scene;") continue;
+      for (const record of await readPresentationShard(source, shard, signal)) {
+        if (record.kind !== "scene") continue;
+        if (++sceneCount > limits.scenes) throw new Error("Presentation exceeds its scene budget.");
+        if (record.dialogue.length) dialogue.set(record.passageId, record.dialogue);
+      }
+    }
+    signal.throwIfAborted();
+    return dialogue;
+  } catch (error) {
+    signal.throwIfAborted();
+    throw new Error("Authored scene dialogue could not be verified. Open an intact publication to continue.", { cause: error });
+  }
+}
+
 export async function openDeferredRelease(source: PublicationSource, signal: AbortSignal,
-  previous?: { manifest: DeferredManifest; publication: NativePublicationInstallation }) {
+  previous?: VerifiedRelease) {
   if (!globalThis.crypto?.subtle) throw new Error("Playback requires a browser with secure digest support.");
   const manifest = parseDeferredDocument(await source("manifest.json", limits.manifestBytes, undefined, signal), limits.manifestBytes, DeferredManifestSchema);
   if (await deferredReleaseIdentity(deferredReleasePayload(manifest)) !== manifest.identities.release
@@ -107,7 +181,7 @@ export async function openDeferredRelease(source: PublicationSource, signal: Abo
   }
   const gameplayBytes = await verifiedFile(source, manifest.gameplay, limits.gameplayBytes, signal);
   // Reconnection proves the same release and gameplay bytes again. Its frozen player is already validated.
-  if (previous) return { manifest, source, index, publication: previous.publication };
+  if (previous) return { manifest, source, index, publication: previous.publication, dialogue: previous.dialogue };
   const started = performance.now();
   const { gameplay, publication } = prepareDeferredGameplay(gameplayBytes);
   const validationMs = performance.now() - started;
@@ -117,5 +191,6 @@ export async function openDeferredRelease(source: PublicationSource, signal: Abo
     || deferredCanonical(identities.save) !== deferredCanonical(manifest.save)) throw new Error("Gameplay or save identity failed validation.");
   signal.throwIfAborted();
   dispatchEvent(new CustomEvent("cyoa-deferred-launch", { detail: { gameplayValidationMs: validationMs } }));
-  return { manifest, source, index, publication };
+  const dialogue = await readSceneDialogue(source, index, signal);
+  return { manifest, source, index, publication, dialogue };
 }

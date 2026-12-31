@@ -10,8 +10,10 @@ type Layer = {
   approval?: Approval;
   canvas?: HTMLCanvasElement;
   failed?: boolean;
+  timedOut?: boolean;
 };
-type Result = { layers: Layer[]; dialogue?: { speaker: string; text: string }[]; failed?: boolean; settled: boolean };
+type Result = { layers: Layer[]; failed?: boolean; timedOut?: boolean; settled: boolean };
+const timedOut = (error: unknown) => error instanceof DOMException && error.name === "TimeoutError";
 type Props = {
   library: ArtworkLibrary;
   queue: LatestArtworkTask;
@@ -71,7 +73,7 @@ export function DeferredArtwork(props: Props) {
       if (layers.length > rendererBudgets.visibleSurfaces) throw new Error("Presentation exceeds the visible surface budget.");
       const publish = (settled = false) => {
         signal.throwIfAborted();
-        setResult({ layers, dialogue: scene?.dialogue, settled });
+        setResult({ layers, settled });
       };
       const refreshed = new Set<string>();
       const failedDigests = new Set<string>();
@@ -91,10 +93,10 @@ export function DeferredArtwork(props: Props) {
           refreshed.add(approval.digest);
           surfaces.add(canvas);
           update({ ...layer, approval, canvas });
-        } catch {
+        } catch (error) {
           signal.throwIfAborted();
           if (approval) failedDigests.add(approval.digest);
-          update({ ...layer, approval, failed: true });
+          update({ ...layer, approval, failed: true, timedOut: timedOut(error) });
         }
       }
       publish(true);
@@ -107,7 +109,7 @@ export function DeferredArtwork(props: Props) {
         }, 250);
       }
     }).catch(error => {
-      if (!signal.aborted && (!(error instanceof DOMException) || error.name !== "AbortError")) setResult({ layers: [], failed: true, settled: true });
+      if (!signal.aborted && (!(error instanceof DOMException) || error.name !== "AbortError")) setResult({ layers: [], failed: true, timedOut: timedOut(error), settled: true });
     });
     return () => {
       controller.abort();
@@ -120,8 +122,9 @@ export function DeferredArtwork(props: Props) {
   }, [library, queue, kind, id, nextPassage, attempt]);
 
   const hasFailure = result?.settled && (result.failed || result.layers.some(layer => layer.failed));
+  const hasTimeout = result?.timedOut || result?.layers.some(layer => layer.timedOut);
   const artworkStatus = hasFailure ? <div className="deferred-artwork-status">
-    <span role="status">Some {kind === "map" ? "map" : "scene"} artwork is unavailable.</span>
+    <span role="status">{hasTimeout ? "Artwork took too long to load." : `Some ${kind} artwork is unavailable.`}</span>
     <button type="button" onClick={retry}>Retry {kind} artwork</button>
   </div> : null;
   if (kind === "map") {
@@ -133,7 +136,7 @@ export function DeferredArtwork(props: Props) {
       {result && <Credits layers={result.layers} />}
     </section>;
   }
-  if (result && !result.failed && !result.layers.length && !result.dialogue?.length) return null;
+  if (result && !result.failed && !result.layers.length) return null;
   const background = result?.layers.find(layer => layer.position === "background");
   return <section ref={region} tabIndex={-1} className="illustrated-scene deferred-scene" aria-label="Illustrated scene" aria-busy={!result?.settled}>
     {(!result || result.layers.length > 0 || result.failed) && <div className="scene-stage">
@@ -145,9 +148,6 @@ export function DeferredArtwork(props: Props) {
         </div>)}</div>
     </div>}
     {artworkStatus}
-    {!!result?.dialogue?.length && <div className="scene-dialogue" aria-label="Dialogue">
-      {result.dialogue.map((line, index) => <p key={index}><strong>{line.speaker}</strong><span>{line.text}</span></p>)}
-    </div>}
     {result && <Credits layers={result.layers} />}
   </section>;
 }

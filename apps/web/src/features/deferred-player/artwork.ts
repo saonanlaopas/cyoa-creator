@@ -1,8 +1,8 @@
 import {
-  DEFERRED_PUBLICATION_LIMITS as limits, DeferredShardSchema, deferredRecordKey, parseDeferredDocument,
+  DEFERRED_PUBLICATION_LIMITS as limits, deferredRecordKey,
   type DeferredIndex, type DeferredMedia, type DeferredPresentationRecord,
 } from "@story-to-cyoa/runtime/deferred-publication";
-import { verifiedFile, type PublicationSource } from "./source.js";
+import { readPresentationShard, verifiedPresentationFile, type PublicationSource } from "./source.js";
 
 export const rendererBudgets = Object.freeze({
   encodedBytes: 16 * 1024 * 1024, encodedObjects: 8, metadataBytes: 8 * 1024 * 1024, metadataShards: 8,
@@ -103,16 +103,8 @@ export class ArtworkLibrary {
       if (entry.last < key) { first = middle + 1; continue; }
       let shard = this.metadata.get(entry.path);
       if (!shard) {
-        const { records } = parseDeferredDocument(await verifiedFile(this.source, entry, limits.shardBytes, signal), limits.shardBytes, DeferredShardSchema);
-        shard = new Map();
-        let previous = "";
-        for (const record of records) {
-          const actual = deferredRecordKey(record);
-          if (previous >= actual) throw new Error("Presentation shard contains repeated or unsorted records.");
-          previous = actual;
-          shard.set(actual, record);
-        }
-        if (deferredRecordKey(records[0]!) !== entry.first || previous !== entry.last) throw new Error("Presentation shard has the wrong range.");
+        const records = await readPresentationShard(this.source, entry, signal);
+        shard = new Map(records.map(record => [deferredRecordKey(record), record]));
         this.metadata.set(entry.path, shard, entry.bytes);
       }
       return shard.get(key) as RecordOf<K> | undefined;
@@ -132,7 +124,7 @@ export class ArtworkLibrary {
     if (refresh) this.encoded.delete(path);
     let bytes = this.encoded.get(path);
     if (!bytes) {
-      bytes = await verifiedFile(this.source, { path, sha256: object.digest, bytes: object.bytes }, limits.imageBytes, signal);
+      bytes = await verifiedPresentationFile(this.source, { path, sha256: object.digest, bytes: object.bytes }, limits.imageBytes, signal);
       checkPng(bytes, object);
       this.encoded.set(path, bytes, bytes.byteLength);
     }

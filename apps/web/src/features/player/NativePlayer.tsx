@@ -27,14 +27,18 @@ export interface NativePlayerRoute {
 
 interface SlotView {
   slot: NativePlayerManualSlot | null;
-  raw: unknown;
+  storageKey: string | undefined;
   compatible: boolean;
   compatibilityCode: string | null;
 }
 
+export type NativePlayerViewStorage = NativePlayerStorage & {
+  listKeyedManualSlots?: () => Promise<{ storageKey: string; value: unknown }[]>;
+};
+
 interface NativePlayerProps {
   route: NativePlayerRoute;
-  storage?: NativePlayerStorage;
+  storage?: NativePlayerViewStorage;
   publication?: NativePublicationInstallation;
   sceneArtwork?: (passageId: string, nextPassageId: string | undefined) => ReactNode;
   mapArtwork?: (locationId: string, surface: HTMLElement | null) => ReactNode;
@@ -53,7 +57,7 @@ export function NativePlayer(props: NativePlayerProps) {
 function NativePlayerScreen({ route, storage: suppliedStorage, publication, sceneArtwork, mapArtwork }: NativePlayerProps) {
   const [worldView, setWorldView] = useState<PlayerWorldView | null>(null);
   const [rail, setRail] = useState<HTMLElement | null>(null);
-  const [storage] = useState<NativePlayerStorage>(() => suppliedStorage ?? new IndexedDbNativePlayerStorage());
+  const [storage] = useState<NativePlayerViewStorage>(() => suppliedStorage ?? new IndexedDbNativePlayerStorage());
   const [installation, setInstallation] = useState<ReturnType<typeof openStoredNativePlayer> | null>(null);
   const [session, setSession] = useState<NativePlayerSession | null>(null);
   const [slots, setSlots] = useState<SlotView[]>([]);
@@ -74,14 +78,18 @@ function NativePlayerScreen({ route, storage: suppliedStorage, publication, scen
   const worldInvoker = useRef<HTMLElement | null>(null);
 
   const refreshSlots = async (installed: ReturnType<typeof openStoredNativePlayer>): Promise<void> => {
-    const rawSlots = await storage.listManualSlots(installed.gameId);
-    setSlots(rawSlots.map((raw): SlotView => {
+    const entries = storage.listKeyedManualSlots
+      ? await storage.listKeyedManualSlots()
+      : (await storage.listManualSlots(installed.gameId)).map(value => ({ storageKey: undefined, value }));
+    setSlots(entries.map(({ storageKey, value }): SlotView => {
       try {
-        const slot = assertNativePlayerManualSlot(raw);
+        const slot = assertNativePlayerManualSlot(value);
+        if (storageKey !== undefined && (slot.slotId !== storageKey || slot.gameId !== installed.gameId))
+          throw new Error("Manual save identity differs from its storage key");
         const compatibility = installed.saveCompatibility(slot.save);
-        return { slot, raw, compatible: compatibility.compatible, compatibilityCode: compatibility.code };
+        return { slot, storageKey, compatible: compatibility.compatible, compatibilityCode: compatibility.code };
       } catch {
-        return { slot: null, raw, compatible: false, compatibilityCode: "manual_slot_invalid" };
+        return { slot: null, storageKey, compatible: false, compatibilityCode: "manual_slot_invalid" };
       }
     }).sort((left, right) => (right.slot?.savedAt ?? "").localeCompare(left.slot?.savedAt ?? "")));
   };
@@ -212,6 +220,7 @@ function NativePlayerScreen({ route, storage: suppliedStorage, publication, scen
     }
   };
 
+  const usedManualSlots = slots.filter(item => item.slot || item.storageKey !== undefined).length;
   const writeSlot = async (slotId?: string, label?: string) => {
     if (!installation || !session || busy) return;
     const effectiveLabel = (label ?? saveLabel).trim();
@@ -219,8 +228,7 @@ function NativePlayerScreen({ route, storage: suppliedStorage, publication, scen
       setError("Enter a name for this save.");
       return;
     }
-    const gameSlotCount = slots.filter((item) => item.slot).length;
-    if (!slotId && gameSlotCount >= installation.config.manualSlotLimit) {
+    if (!slotId && usedManualSlots >= installation.config.manualSlotLimit) {
       setError(`This game allows ${installation.config.manualSlotLimit} manual save slots.`);
       return;
     }
@@ -258,13 +266,14 @@ function NativePlayerScreen({ route, storage: suppliedStorage, publication, scen
   };
 
   const deleteSlot = async (view: SlotView) => {
-    if (!installation || !view.slot || busy) return;
+    const slotId = view.storageKey ?? view.slot?.slotId;
+    if (!installation || slotId === undefined || busy) return;
     setBusy(true);
     try {
-      await storage.deleteManualSlot(view.slot.gameId, view.slot.slotId, view.slot.bundleFingerprint);
+      await storage.deleteManualSlot(view.slot?.gameId ?? installation.gameId, slotId, view.slot?.bundleFingerprint ?? installation.bundleFingerprint);
       await refreshSlots(installation);
       closeDialog();
-      setMessage(`Deleted “${view.slot.label}”.`);
+      setMessage(view.slot ? `Deleted “${view.slot.label}”.` : "Deleted unreadable save.");
       setError(null);
     } catch (caught) {
       setError(playerErrorMessage(caught));
@@ -437,10 +446,10 @@ function NativePlayerScreen({ route, storage: suppliedStorage, publication, scen
     {dialog === "save" && <PlayerDialog labelId="save-game-title" onClose={closeDialog}>
       <h2 id="save-game-title">Save game</h2>
       <label>Save name<input autoFocus maxLength={80} value={saveLabel} onChange={(event) => setSaveLabel(event.target.value)} /></label>
-      <p>{slots.filter((item) => item.slot).length} / {installation.config.manualSlotLimit} slots used</p>
+      <p>{usedManualSlots} / {installation.config.manualSlotLimit} slots used</p>
       <div className="native-player-dialog-actions">
         <button disabled={busy} onClick={closeDialog}>Cancel</button>
-        <button className="primary" disabled={busy || !saveLabel.trim()} onClick={() => void writeSlot()}>Create save</button>
+        <button className="primary" disabled={busy || !saveLabel.trim() || Boolean(storage.listKeyedManualSlots && usedManualSlots >= installation.config.manualSlotLimit)} onClick={() => void writeSlot()}>Create save</button>
       </div>
       {slots.filter((item) => item.compatible && item.slot).map((item) => <div className="native-player-slot" key={item.slot!.slotId}>
         <span><strong>{item.slot!.label}</strong><small>{formatDate(item.slot!.savedAt)}</small></span>
@@ -475,7 +484,7 @@ function NativePlayerScreen({ route, storage: suppliedStorage, publication, scen
     </PlayerDialog>}
     {dialog === "load" && <PlayerDialog labelId="load-game-title" onClose={closeDialog}>
       <h2 id="load-game-title">Load game</h2>
-      {slots.length === 0 ? <p>No manual saves yet.</p> : slots.map((item, index) => <div className="native-player-slot" key={item.slot?.slotId ?? `invalid-${index}`}>
+      {slots.length === 0 ? <p>No manual saves yet.</p> : slots.map((item, index) => <div className="native-player-slot" key={item.storageKey ?? item.slot?.slotId ?? `invalid-${index}`}>
         <span>
           <strong>{item.slot?.label ?? "Unreadable save"}</strong>
           <small>{item.slot ? formatDate(item.slot.savedAt) : "Stored data is invalid"}</small>
@@ -483,7 +492,7 @@ function NativePlayerScreen({ route, storage: suppliedStorage, publication, scen
         </span>
         <div>
           <button disabled={busy || !item.compatible} onClick={() => void loadSlot(item)}>Load</button>
-          {item.slot && <button disabled={busy} onClick={() => openDialog("delete", item)}>Delete</button>}
+          {(item.slot || item.storageKey !== undefined) && <button disabled={busy} onClick={() => openDialog("delete", item)}>Delete</button>}
         </div>
       </div>)}
       <button autoFocus disabled={busy} onClick={closeDialog}>Close</button>
@@ -509,8 +518,8 @@ function NativePlayerScreen({ route, storage: suppliedStorage, publication, scen
       </div>
     </PlayerDialog>}
 
-    {dialog === "delete" && pendingSlot?.slot && <PlayerDialog labelId="delete-title" onClose={closeDialog}>
-      <h2 id="delete-title">Delete “{pendingSlot.slot.label}”?</h2>
+    {dialog === "delete" && pendingSlot && (pendingSlot.slot || pendingSlot.storageKey !== undefined) && <PlayerDialog labelId="delete-title" onClose={closeDialog}>
+      <h2 id="delete-title">{pendingSlot.slot ? `Delete “${pendingSlot.slot.label}”?` : "Delete unreadable save?"}</h2>
       <p>This removes only this browser-local manual save. The active game will not change.</p>
       <div className="native-player-dialog-actions">
         <button autoFocus disabled={busy} onClick={closeDialog}>Cancel</button>

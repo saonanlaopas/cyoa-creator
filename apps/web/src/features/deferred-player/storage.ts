@@ -1,7 +1,8 @@
 import {
   assertNativePlayerManualSlot, NativePlayerError, type NativePlayerManualSlot,
-  type NativePlayerSave, type NativePlayerStorage,
+  type NativePlayerSave,
 } from "@story-to-cyoa/runtime";
+import type { NativePlayerViewStorage } from "../player/NativePlayer.js";
 import { deferredSaveCodec } from "@story-to-cyoa/runtime/deferred-publication";
 
 const databaseName = "story-to-cyoa-deferred-player-v1";
@@ -11,9 +12,11 @@ const autosaves = "autosaves";
 type Key = string | [string, string];
 type EncodedSlot = Omit<NativePlayerManualSlot, "save"> & { save: ReturnType<ReturnType<typeof deferredSaveCodec>["wrap"]> };
 
+type SlotRecord = { storageKey: string; value: unknown };
+
 interface Records {
   read(store: string, key: Key): Promise<unknown>;
-  list(namespace: string, limit: number): Promise<unknown[]>;
+  list(namespace: string, limit: number): Promise<SlotRecord[]>;
   write(store: string, key: Key, value: unknown, quota?: number): Promise<void>;
   remove(key: Key): Promise<void>;
 }
@@ -68,8 +71,17 @@ const indexedRecords: Records = {
     request.onsuccess = () => done(request.result);
   }),
   list: (namespace, limit) => transaction(slots, "readonly", (records, done) => {
-    const request = records.getAll(range(namespace), limit);
-    request.onsuccess = () => done(request.result);
+    const entries: SlotRecord[] = [];
+    const request = records.openCursor(range(namespace));
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (!cursor) { done(entries); return; }
+      const key = cursor.primaryKey;
+      if (Array.isArray(key) && key.length === 2 && key[0] === namespace && typeof key[1] === "string")
+        entries.push({ storageKey: key[1], value: cursor.value });
+      if (entries.length === limit) done(entries);
+      else cursor.continue();
+    };
   }),
   write: (store, key, value, quota) => transaction<void>(store, "readwrite", (records, _done, fail) => {
     if (typeof key === "string" || quota === undefined) {
@@ -93,7 +105,7 @@ class SessionRecords implements Records {
   private autosave: unknown;
   private readonly manual = new Map<string, unknown>();
   async read() { return this.autosave; }
-  async list() { return [...this.manual.values()]; }
+  async list() { return [...this.manual].map(([storageKey, value]) => ({ storageKey, value })); }
   async write(_store: string, key: Key, value: unknown, quota?: number) {
     if (typeof key === "string") {
       this.autosave = value;
@@ -112,7 +124,13 @@ export async function deferredStorage(namespace: string, configFingerprint: stri
   try { (await openDatabase()).close(); }
   catch { records = new SessionRecords(); persistent = false; }
   const codec = deferredSaveCodec(namespace, configFingerprint);
-  const storage: NativePlayerStorage = {
+  const listKeyedManualSlots = async () => (await records.list(namespace, quota)).map(({ storageKey, value }): SlotRecord => {
+    try {
+      const slot = value as EncodedSlot;
+      return { storageKey, value: { ...slot, save: codec.unwrap(slot.save) } };
+    } catch { return { storageKey, value: null }; }
+  });
+  const storage: NativePlayerViewStorage = {
     install: async () => { throw new Error("Deferred players load only verified publication data."); },
     readInstallation: async () => null,
     writeAutosave: async (_gameId, _fingerprint, value: NativePlayerSave) => {
@@ -128,12 +146,8 @@ export async function deferredStorage(namespace: string, configFingerprint: stri
       const slot = assertNativePlayerManualSlot(value);
       await records.write(slots, [namespace, slot.slotId], { ...slot, save: codec.wrap(slot.save) }, quota);
     },
-    listManualSlots: async () => (await records.list(namespace, quota)).map(raw => {
-      try {
-        const slot = raw as EncodedSlot;
-        return { ...slot, save: codec.unwrap(slot.save) };
-      } catch { return { invalidDeferredSlot: true }; }
-    }),
+    listKeyedManualSlots,
+    listManualSlots: async () => (await listKeyedManualSlots()).map(({ value }) => value),
     deleteManualSlot: async (_gameId, slotId) => { await records.remove([namespace, slotId]); },
   };
   return { storage, persistent };
