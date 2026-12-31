@@ -2,6 +2,8 @@
 
 The renderer starts from the independently reviewed B1.1 commit `c54ed07058186980c9ecf9e18e924e5f89b6cf85`. Its launcher is a separate, versioned player kit. The B1.1 archive remains an inert ZIP containing gameplay, presentation descriptors and referenced display PNGs. The kit is available through the loopback-guarded disposable Creator pilot. Existing production routes, export choices, storage limits and schema 23 remain in place.
 
+The follow-up report covers the three corrections from independent review and the repeat qualification. [Renderer corrections](renderer-corrections.md)
+
 ## Reproduce the pilot
 
 1. Enable the existing `deferredPublicationPilot` option only with an `ArtworkStoragePilot` created inside a disposable workspace. The browser regression launches this arrangement on loopback with freshly generated projects and assets.
