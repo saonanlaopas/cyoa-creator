@@ -1,8 +1,8 @@
-import { openNativePublication } from "@story-to-cyoa/runtime";
+import type { NativePublicationInstallation } from "@story-to-cyoa/runtime";
 import {
   DEFERRED_PUBLICATION_LIMITS as limits, DeferredIndexSchema, DeferredManifestSchema, deferredCanonical,
   deferredGameplayIdentities, deferredReleaseIdentity, deferredReleasePayload, parseDeferredDocument,
-  parseDeferredGameplay, type DeferredFileDescriptor,
+  prepareDeferredGameplay, type DeferredFileDescriptor, type DeferredManifest,
 } from "@story-to-cyoa/runtime/deferred-publication";
 
 export type PublicationSource = (path: string, maximum: number, exact: number | undefined, signal: AbortSignal) => Promise<Uint8Array<ArrayBuffer>>;
@@ -88,12 +88,13 @@ export async function verifiedFile(source: PublicationSource, entry: DeferredFil
   return bytes;
 }
 
-export async function openDeferredRelease(source: PublicationSource, signal: AbortSignal, expectedRelease?: string) {
+export async function openDeferredRelease(source: PublicationSource, signal: AbortSignal,
+  previous?: { manifest: DeferredManifest; publication: NativePublicationInstallation }) {
   if (!globalThis.crypto?.subtle) throw new Error("Playback requires a browser with secure digest support.");
   const manifest = parseDeferredDocument(await source("manifest.json", limits.manifestBytes, undefined, signal), limits.manifestBytes, DeferredManifestSchema);
   if (await deferredReleaseIdentity(deferredReleasePayload(manifest)) !== manifest.identities.release
     || manifest.presentation.sha256 !== manifest.identities.presentation) throw new Error("Publication release failed its identity check.");
-  if (expectedRelease && expectedRelease !== manifest.identities.release)
+  if (previous && previous.manifest.identities.release !== manifest.identities.release)
     throw new Error("This is a different release. Select the current release to reconnect, or open the other release separately.");
   const index = parseDeferredDocument(await verifiedFile(source, manifest.presentation, limits.indexBytes, signal), limits.indexBytes, DeferredIndexSchema);
   let prior = "", bytes = 0;
@@ -104,11 +105,17 @@ export async function openDeferredRelease(source: PublicationSource, signal: Abo
       throw new Error("Presentation index has an invalid range or exceeds its budget.");
     prior = shard.last;
   }
-  const gameplay = parseDeferredGameplay(await verifiedFile(source, manifest.gameplay, limits.gameplayBytes, signal));
+  const gameplayBytes = await verifiedFile(source, manifest.gameplay, limits.gameplayBytes, signal);
+  // Reconnection proves the same release and gameplay bytes again. Its frozen player is already validated.
+  if (previous) return { manifest, source, index, publication: previous.publication };
+  const started = performance.now();
+  const { gameplay, publication } = prepareDeferredGameplay(gameplayBytes);
+  const validationMs = performance.now() - started;
   const identities = await deferredGameplayIdentities(gameplay);
   if (manifest.build.gameId !== gameplay.bundle.gameId
     || identities.gameplay !== manifest.identities.gameplay || identities.config !== manifest.identities.config
     || deferredCanonical(identities.save) !== deferredCanonical(manifest.save)) throw new Error("Gameplay or save identity failed validation.");
   signal.throwIfAborted();
-  return { manifest, source, index, publication: openNativePublication(gameplay.bundle, gameplay.config) };
+  dispatchEvent(new CustomEvent("cyoa-deferred-launch", { detail: { gameplayValidationMs: validationMs } }));
+  return { manifest, source, index, publication };
 }

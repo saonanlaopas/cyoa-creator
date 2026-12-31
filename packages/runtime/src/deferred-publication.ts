@@ -98,7 +98,7 @@ const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const encoder = new TextEncoder();
 export function encodeDeferredDocument(value: unknown) { return encoder.encode(deferredCanonical(value)); }
 
-export function parseDeferredDocument<T>(bytes: Uint8Array, limit: number, schema: z.ZodType<T>): T {
+function decodeDeferredDocument(bytes: Uint8Array, limit: number) {
   if (bytes.byteLength > limit) throw new Error("deferred_document_byte_limit");
   const text = decoder.decode(bytes);
   let depth = 0, quoted = false;
@@ -111,21 +111,45 @@ export function parseDeferredDocument<T>(bytes: Uint8Array, limit: number, schem
       if (++depth > DEFERRED_PUBLICATION_LIMITS.jsonDepth) throw new Error("deferred_document_depth_limit");
     } else if (char === "}" || char === "]") depth--;
   }
-  const value: unknown = JSON.parse(text);
+  return { text, value: JSON.parse(text) as unknown };
+}
+
+export function parseDeferredDocument<T>(bytes: Uint8Array, limit: number, schema: z.ZodType<T>): T {
+  const { text, value } = decodeDeferredDocument(bytes, limit);
   // Enforces deterministic lexical order and rejects duplicate members, including repeated keys with equal values.
   if (deferredCanonical(value) !== text) throw new Error("deferred_document_not_canonical");
   return schema.parse(value);
 }
 
-export function parseDeferredGameplay(bytes: Uint8Array): DeferredGameplay {
-  const value = parseDeferredDocument(bytes, DEFERRED_PUBLICATION_LIMITS.gameplayBytes, gameplayEnvelope);
-  const bundle = validateNativeGameBundle(value.bundle);
+function assertMediaFreeGameplay(bundle: NativeGameBundle) {
   if (bundle.preview || bundle.debug || bundle.illustratedPresentation || bundle.world?.assets.length
     || bundle.world?.locations.some(location => location.mapImage !== null)) throw new Error("deferred_gameplay_projection_invalid");
-  const config = assertNativePlayerConfig(value.config, bundle);
-  // Never accept schema defaults or alternate in-memory representations as published bytes.
-  if (deferredCanonical({ ...value, bundle, config }) !== decoder.decode(bytes)) throw new Error("deferred_gameplay_not_exact");
-  return { ...value, bundle, config };
+}
+
+function exactGameplay(bundle: NativeGameBundle, config: NativePlayerConfig, text: string): DeferredGameplay {
+  const checked = { schemaId: "cyoa.deferred-gameplay", schemaVersion: 1, bundle, config } as const;
+  // This comparison rejects defaults, duplicate keys and alternate JSON spellings against the validated native projection.
+  if (deferredCanonical(checked) !== text) throw new Error("deferred_gameplay_not_exact");
+  return checked;
+}
+
+export function parseDeferredGameplay(bytes: Uint8Array): DeferredGameplay {
+  const envelope = parseDeferredDocument(bytes, DEFERRED_PUBLICATION_LIMITS.gameplayBytes, gameplayEnvelope);
+  const bundle = validateNativeGameBundle(envelope.bundle);
+  assertMediaFreeGameplay(bundle);
+  return exactGameplay(bundle, assertNativePlayerConfig(envelope.config, bundle), decoder.decode(bytes));
+}
+
+export function prepareDeferredGameplay(bytes: Uint8Array) {
+  const { text, value } = decodeDeferredDocument(bytes, DEFERRED_PUBLICATION_LIMITS.gameplayBytes);
+  const envelope = gameplayEnvelope.parse(value);
+  let gameplay: DeferredGameplay | undefined;
+  const publication = openNativePublication(envelope.bundle, envelope.config, (bundle, config) => {
+    assertMediaFreeGameplay(bundle);
+    gameplay = exactGameplay(bundle, config, text);
+  });
+  if (!gameplay) throw new Error("deferred_gameplay_projection_invalid");
+  return { gameplay, publication };
 }
 
 async function sha256(bytes: Uint8Array<ArrayBuffer>): Promise<string> {

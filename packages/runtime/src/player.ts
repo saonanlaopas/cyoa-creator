@@ -871,8 +871,13 @@ const publicationInstallations = new WeakSet<object>();
 
 // Validation parses owned copies. Freeze the render data before exposing it and
 // keep the loaded runtime and its lookup maps within this closure.
-export function openNativePublication(bundleValue: unknown, configValue: unknown) {
-  return prepareNativePublication(loadPlayerContext(bundleValue, configValue), serializedBytes);
+export function openNativePublication(bundleValue: unknown, configValue: unknown,
+  checkProjection?: (bundle: NativeGameBundle, config: NativePlayerConfig) => void) {
+  const context = loadPlayerContext(bundleValue, configValue);
+  const publication = prepareNativePublication(context, serializedBytes);
+  // Only report the owned, validated and frozen projection. The caller cannot change what the player executes.
+  checkProjection?.(context.game.bundle, context.config);
+  return publication;
 }
 
 export function openNativePublicationJson(json: NativePublicationJson) {

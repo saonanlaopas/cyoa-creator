@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { encodeAssetPng, type ArtifactRepository, ArtworkStoragePilot } from "@story-to-cyoa/persistence";
 import { createNativePlayerConfig } from "@story-to-cyoa/runtime";
-import { deferredCanonical, encodeDeferredDocument, openDeferredPlayer, parseDeferredDocument } from "@story-to-cyoa/runtime/deferred-publication";
+import { deferredCanonical, encodeDeferredDocument, openDeferredPlayer, parseDeferredDocument, prepareDeferredGameplay } from "@story-to-cyoa/runtime/deferred-publication";
 import { playerConfigInput, playerFixture } from "../../../packages/runtime/test/native-player-fixture.js";
 import { buildApp } from "../src/app.js";
 import { verifyDeferredPackage, writeDeferredPackage } from "../src/services/deferred-publication-package.js";
@@ -47,6 +47,25 @@ it("rejects alternate JSON encodings, repeated members, overdepth and bytes abov
   expect(() => parseDeferredDocument(Buffer.from(value), 1000, z.unknown())).toThrow("deferred_document_depth_limit");
   expect(() => parseDeferredDocument(Buffer.from([255]), 64, schema)).toThrow();
   expect(deferredCanonical({ b: "é", a: 1 })).toBe('{"a":1,"b":"é"}');
+});
+
+it("validates the exact media-free gameplay projection before preparing the browser player", () => {
+  const source = playerFixture();
+  const { debug, ...bundle } = source;
+  const config = createNativePlayerConfig(playerConfigInput(bundle), bundle);
+  const game = { schemaId: "cyoa.deferred-gameplay", schemaVersion: 1, bundle, config };
+  const { gameplay, publication } = prepareDeferredGameplay(encodeDeferredDocument(game));
+  expect(gameplay.bundle).toEqual(bundle);
+  expect(Object.isFrozen(gameplay.bundle.passages[0])).toBe(true);
+  expect(publication.choose(publication.start(), "choice-0").session.state.currentPassageId).toBe("passage-1");
+  const text = deferredCanonical(game);
+  expect(() => prepareDeferredGameplay(Buffer.from(text.slice(0, -1) + ',"schemaVersion":1}')))
+    .toThrow("deferred_gameplay_not_exact");
+  expect(() => prepareDeferredGameplay(Buffer.from(text + " "))).toThrow("deferred_gameplay_not_exact");
+  expect(() => prepareDeferredGameplay(encodeDeferredDocument({ ...game, bundle: { ...bundle, debug } })))
+    .toThrow("deferred_gameplay_projection_invalid");
+  expect(() => prepareDeferredGameplay(encodeDeferredDocument({ ...game, bundle: { ...bundle, bundleFingerprint: "0".repeat(32) } })))
+    .toThrow();
 });
 
 it("separates save profiles across config or gameplay changes and revalidates native history", async () => {

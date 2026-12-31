@@ -32,7 +32,7 @@ function DeferredPublication() {
     setStatus(folder ? "Checking selected folder…" : "Checking publication…");
     try {
       await connections.run(signal, async () => {
-        const { manifest, index, publication } = await openDeferredRelease(source, signal, current?.manifest.identities.release);
+        const { manifest, index, publication } = await openDeferredRelease(source, signal, current ?? undefined);
         if (!current) {
           const saves = await deferredStorage(manifest.save.compatibilityId, publication.config.configFingerprint, publication.config.manualSlotLimit);
           signal.throwIfAborted();
