@@ -94,6 +94,15 @@ export class ArtifactRepository {
     };
     return store ? artworkReadSnapshot(this.database, read) : read();
   }
+  // Inline approvals bind to the project-scoped image-file hash. In the
+  // binary library each approval must also hold its own display edge.
+  assertAdditionalArtworkDisplayBinding(projectId: string, hash: string, approvedVersionId: string) {
+    const store = artworkBinaryStore(this.database);
+    if (store) artworkReadSnapshot(this.database, () => {
+      if (store.active(projectId)) store.assertDisplayBinding(projectId, hash, approvedVersionId);
+    });
+  }
+
   foundationAuthority(projectId: string, requireApprovals = true) { return foundationBootstrapAuthority(this.database, projectId, requireApprovals); }
 
   saveArtifact<T>(input: SaveArtifactInput<T>): ArtifactVersion<T> {

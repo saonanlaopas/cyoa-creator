@@ -98,10 +98,15 @@ function* publicationParts(value: unknown, undefinedValue = ""): IterableIterato
 }
 
 export function parsedPublicationFingerprint(value: unknown): string {
+  return fingerprintPublicationParts(publicationParts(value));
+}
+
+/** The caller supplies an already serialized plain-data canonical projection. */
+export function fingerprintPublicationParts(parts: Iterable<string>): string {
   return fingerprint(consume => {
     const buffer = new Uint8Array(BLOCK_UNITS);
     let pending = "";
-    for (const part of publicationParts(value)) {
+    for (const part of parts) {
       pending += part;
       if (pending.length < 4096) continue;
       write(pending);

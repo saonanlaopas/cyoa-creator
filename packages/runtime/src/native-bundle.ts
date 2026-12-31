@@ -221,7 +221,7 @@ export interface NativeChoiceView {
   availability: RuntimeChoiceAvailability;
 }
 
-function gameplayPayload(bundle: NativeGameBundle): unknown {
+export function nativeGameplayPayload(bundle: NativeGameBundle) {
   return {
     schemaId: bundle.schemaId,
     schemaVersion: bundle.schemaVersion,
@@ -243,7 +243,7 @@ function gameplayPayload(bundle: NativeGameBundle): unknown {
 }
 
 export function nativeBundleFingerprint(bundle: NativeGameBundle): string {
-  return stableFingerprint(gameplayPayload(bundle));
+  return stableFingerprint(nativeGameplayPayload(bundle));
 }
 
 function duplicateIds(values: string[]): string[] {
@@ -513,7 +513,7 @@ function validateBundle(value: unknown, options: NativeBundleValidationOptions,
   if (compiledRuntimeFingerprint(runtime) !== bundle.runtimeFingerprint) add({
     code: "native.bundle.runtime-fingerprint-mismatch", message: "Native runtime fingerprint does not match its semantic payload",
   });
-  if (encoding.fingerprint(gameplayPayload(bundle)) !== bundle.bundleFingerprint) add({
+  if (encoding.fingerprint(nativeGameplayPayload(bundle)) !== bundle.bundleFingerprint) add({
     code: "native.bundle.fingerprint-mismatch", message: "Native bundle fingerprint does not match its semantic payload",
   });
   const expectedInitial = initializeRuntimeState(runtime);

@@ -11,6 +11,12 @@
       "types": "./src/index.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./deferred-publication": {
+      "development": "./src/deferred-publication.ts",
+      "types": "./src/deferred-publication.ts",
+      "import": "./dist/deferred-publication.js",
+      "default": "./dist/deferred-publication.js"
     }
   },
   "scripts": {

@@ -89,7 +89,7 @@ function worldPassageRefs(world: WorldDefinition) {
 }
 
 export function resolveWorld(artifacts: Pick<ArtifactRepository, "getCurrent" | "getVersion" | "readArtworkFile">, projectId: string,
-  passages: Array<{ entityId: string; versionId: string }>, ref?: { versionId: string; contentFingerprint: string }, relationshipDefinitions?: Array<{ key: string; minimum: number; maximum: number; initial: number }>, journalMechanics?: JournalMechanics): ResolvedNativeCompilationInput["world"] {
+  passages: Array<{ entityId: string; versionId: string }>, ref?: { versionId: string; contentFingerprint: string }, relationshipDefinitions?: Array<{ key: string; minimum: number; maximum: number; initial: number }>, journalMechanics?: JournalMechanics, includeArtwork = true): ResolvedNativeCompilationInput["world"] {
   const version = ref ? artifacts.getVersion<WorldDefinition>(ref.versionId) : artifacts.getCurrent<WorldDefinition>(projectId, "world-definition");
   if (!version) { if (ref) throw new Error("world_input_missing"); return undefined; }
   if (version.projectId !== projectId || version.artifactId !== "world-definition" || version.artifactType !== "world-definition" || version.schemaVersion !== 1
@@ -103,13 +103,13 @@ export function resolveWorld(artifacts: Pick<ArtifactRepository, "getCurrent" | 
   const maps = new Map<string, ReturnType<typeof resolveApprovedImage>>();
   for (const l of content.locations) {
     if (l.passage && !passages.some((p) => p.entityId === l.passage!.passageId && p.versionId === l.passage!.versionId)) throw new Error("world_passage_stale_reload_and_review");
-    if (l.mapImage && !maps.has(l.mapImage.versionId)) maps.set(l.mapImage.versionId, resolveApprovedImage(artifacts, projectId, l.mapImage));
+    if (includeArtwork && l.mapImage && !maps.has(l.mapImage.versionId)) maps.set(l.mapImage.versionId, resolveApprovedImage(artifacts, projectId, l.mapImage));
   }
   const presentation = content.enabled ? NativeWorldSchema.parse({ schemaId: "cyoa.native-world", schemaVersion: 1,
     startLocationId: content.startLocationId, initialMinutes: content.initialMinutes, waitMinutes: content.waitMinutes,
     ...(content.waitUntil ? { waitUntil: true as const } : {}),
     ...(content.introduction ? { introductionPassageId: content.introduction.passageId } : {}),
-    locations: content.locations.map(({ passage, mapImage, ...l }) => ({ ...l, passageId: passage?.passageId ?? null, mapImage: mapImage?.versionId ?? null })),
+    locations: content.locations.map(({ passage, mapImage, ...l }) => ({ ...l, passageId: passage?.passageId ?? null, mapImage: includeArtwork ? mapImage?.versionId ?? null : null })),
     connections: content.connections, actions: content.actions, ...(content.journal ? { journal: projectWorldJournal(content.journal, exactMechanics) } : {}), ...(content.economy ? { economy: projectWorldEconomy(content.economy, relationshipOptions) } : {}), assets: [...maps.values()], ...(content.progression ? { progression: projectWorldProgression(content.progression) } : {}), ...(content.people ? { people: projectWorldPeople(content.people) } : {}) }) : null;
   return { versionId: version.id, content, presentation };
 }

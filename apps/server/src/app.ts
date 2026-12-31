@@ -62,6 +62,7 @@ import { NativeCompilationService } from "./services/native-compilation-service.
 import { registerNativeCompilationRoutes } from "./routes/native-compilation.js";
 import { PublicationExportService } from "./services/publication-export-service.js";
 import { registerPublicationExportRoutes } from "./routes/publication-exports.js";
+import { registerDeferredPublicationPilot } from "./routes/deferred-publication.js";
 import { RecoveryService } from "./services/recovery-service.js";
 import { V3RecoveryService } from "./services/recovery/v3-service.js";
 import { V3RecoveryWorkers } from "./services/recovery/v3-workers.js";
@@ -96,6 +97,7 @@ import { validateConnectedEditingConfig, type ConnectedEditingConfig } from "./c
 export interface BuildAppOptions {
   databasePath?: string;
   artworkStoragePilot?: ArtworkStoragePilot;
+  deferredPublicationPilot?: true;
   maxImportBytes?: number;
   maxPortableProjectBytes?: number;
   maxProjectBackupBytes?: number;
@@ -121,6 +123,7 @@ const webDistPath = resolve(
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const connectedConfig = options.connectedEditing && validateConnectedEditingConfig(options.connectedEditing);
   const app = fastify({ logger: false });
+  if (options.deferredPublicationPilot && !options.artworkStoragePilot) throw new Error("deferred_publication_requires_disposable_pilot");
   if (options.artworkStoragePilot && options.databasePath) throw new Error("image_binary_pilot_database_override");
   const database = options.artworkStoragePilot?.open() ?? openDatabase(options.databasePath ?? ":memory:");
   const assetLibrary = new AssetLibraryService(database, options.assetStagingDirectory);
@@ -301,6 +304,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   registerSimulationRoutes(app, simulationService);
   registerNativeCompilationRoutes(app, nativeCompilationService);
   registerPublicationExportRoutes(app, publicationExportService, options.maxPortableProjectBytes);
+  if (options.deferredPublicationPilot && options.artworkStoragePilot)
+    registerDeferredPublicationPilot(app, options.artworkStoragePilot, database, nativeCompilationService);
   registerRecoveryRoutes(app, recoveryService, options.maxProjectBackupBytes, streamingRecovery, recoveryWorkers);
   registerProjectHealthRoutes(app, projectHealthService);
   registerPlaytestingRoutes(app, playtestService);

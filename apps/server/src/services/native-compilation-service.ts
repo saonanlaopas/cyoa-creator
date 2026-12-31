@@ -1,6 +1,8 @@
+import { DEFERRED_PUBLICATION_LIMITS } from "@story-to-cyoa/runtime/deferred-publication";
 import { peopleDiagnostics, progressionDiagnostics } from "@story-to-cyoa/runtime";
-import { resolveIllustrations } from "./illustrated-scene-service.js";
+import { resolveIllustrations, resolveIllustrationSources } from "./illustrated-scene-service.js";
 import { resolveWorld, worldReference } from "./world-service.js";
+import { assertHistoricalPresentation, compileDeferredGameplay, type DeferredSceneCapture } from "./deferred-native-compilation.js";
 import { playerFlowDiagnostics } from "@story-to-cyoa/pipeline";
 import {
   LongFormEndingPlanSchema,
@@ -278,6 +280,29 @@ export class NativeCompilationService {
       ? this.requireInputVersion(projectId, inputArtifactVersionId)
       : this.captureInput(projectId, options);
     return this.persistBuild(projectId, inputVersion, options);
+  }
+
+  compileDeferred(projectId: string, inputArtifactVersionId?: string) {
+    this.requireProject(projectId);
+    const capture: DeferredSceneCapture = { scenes: [] };
+    if (inputArtifactVersionId) this.assertHistoryExecutable(projectId, "input", inputArtifactVersionId);
+    const exact = inputArtifactVersionId ? this.requireInputVersion(projectId, inputArtifactVersionId) : undefined;
+    const inspected = exact ? undefined : this.inspectCurrent(projectId, undefined, capture);
+    const resolved = exact ? this.resolveStoredInput(projectId, exact.content, capture) : inspected?.resolved;
+    if (!resolved) throw new NativeCompilationServiceError(
+      "publication_not_ready", "Current project is not ready for deferred compilation", inspected?.readiness,
+    );
+    if (exact) assertHistoricalPresentation(this.artifacts, resolved, capture.scenes);
+    const bundle = capture.bundle ?? compileDeferredGameplay(resolved);
+    const { playerConfig, playerConfigVersionId } = this.buildPlayerConfig(projectId, resolved, bundle);
+    return { bundle, playerConfig, playerConfigVersionId, inputArtifactVersionId: exact?.id ?? null,
+      sourceInputFingerprint: exact?.content.sourceInputFingerprint ?? stableFingerprint({
+        input: resolved.input, scenes: capture.scenes.map(scene => ({
+          versionId: scene.versionId, contentFingerprint: stableFingerprint(scene.content),
+        })),
+      }),
+      scenes: capture.scenes, world: resolved.world,
+    };
   }
 
   reviewPreview(projectId: string, selection: NativePreviewSelection) {
@@ -628,7 +653,7 @@ export class NativeCompilationService {
     return config;
   }
 
-  private inspectCurrent(projectId: string, selection?: NativePreviewSelection): Inspection {
+  private inspectCurrent(projectId: string, selection?: NativePreviewSelection, deferred?: DeferredSceneCapture): Inspection {
     if (selection) selection = { ...selection, passageIds: [...selection.passageIds].sort() };
     const blockers: PublicationDiagnostic[] = [];
     const warningDiagnostics: PublicationDiagnostic[] = [];
@@ -787,7 +812,7 @@ export class NativeCompilationService {
     let previewBoundary: ReturnType<typeof inspectNativePreviewBoundary> | undefined;
     const selectedIds = new Set(selection?.passageIds);
     const draftPassages = selection ? passages.filter(passage => selectedIds.has(passage.id)) : passages;
-    try { world = resolveWorld(this.artifacts, projectId, entityReferences(passageVersions)); }
+    try { world = resolveWorld(this.artifacts, projectId, entityReferences(passageVersions), undefined, undefined, undefined, !deferred); }
     catch (error) { blocker("publication.world-invalid", (error as Error).message, "project", projectId); }
     for (const finding of playerFlowDiagnostics(passages, choices, world?.presentation ?? undefined))
       warningDiagnostics.push(diagnostic(finding.code, "warning", finding.message, "choice", finding.entityId));
@@ -914,7 +939,11 @@ export class NativeCompilationService {
       const playableWorld = previewBoundary?.projection?.world ?? world?.presentation;
       if (playableWorld?.progression) for (const finding of progressionDiagnostics(playableWorld.progression, playableWorld.initialMinutes, playableWorld.economy)) warningDiagnostics.push(diagnostic(finding.code, "warning", `${finding.message} Limited static analysis; not exhaustive.`, "world-progression", finding.entityId));
       if (playableWorld?.people) for (const finding of peopleDiagnostics(playableWorld.people, playableWorld.progression)) warningDiagnostics.push(diagnostic(finding.code, "warning", finding.message, "world-people", finding.entityId));
-      try { illustrations = resolveIllustrations(this.artifacts, projectId, selection ? identity.passages.filter(passage => selectedIds.has(passage.entityId)) : identity.passages); }
+      try {
+        if (deferred) deferred.scenes = resolveIllustrationSources(this.artifacts, projectId, identity.passages, undefined, DEFERRED_PUBLICATION_LIMITS.presentationBytes);
+        else illustrations = resolveIllustrations(this.artifacts, projectId,
+          selection ? identity.passages.filter(passage => selectedIds.has(passage.entityId)) : identity.passages);
+      }
       catch (error) { blocker("publication.illustration-invalid", (error as Error).message, "illustrated-scene", projectId); }
       const input = NativeCompilationInputSchema.parse({
         ...identity,
@@ -938,10 +967,11 @@ export class NativeCompilationService {
       };
       resolved = resolvedCandidate;
       try {
-        const bundle = compileNativeGame(resolvedCandidate);
+        const bundle = deferred ? compileDeferredGameplay(resolvedCandidate) : compileNativeGame(resolvedCandidate);
         if (selection) this.buildPlayerConfig(projectId, resolvedCandidate, bundle);
         const loaded = loadNativeGame(bundle);
         currentNativePassage(loaded, initializeNativeGame(loaded));
+        if (deferred) deferred.bundle = bundle;
         info.push(diagnostic(
           "publication.runtime-smoke-valid",
           "info",
@@ -965,7 +995,7 @@ export class NativeCompilationService {
     return { readiness: finalReadiness, resolved: finalReadiness.ready ? resolved : null, boundary };
   }
 
-  private resolveStoredInput(projectId: string, value: unknown): ResolvedNativeCompilationInput {
+  private resolveStoredInput(projectId: string, value: unknown, deferred?: DeferredSceneCapture): ResolvedNativeCompilationInput {
     let input: NativeCompilationInput;
     try {
       input = assertNativeCompilationInput(value);
@@ -1029,6 +1059,8 @@ export class NativeCompilationService {
       parsedUpstream["creative-direction"] = CreativeDirectionSchema.parse(upstream["creative-direction"]);
     }
     const selected = input.preview ? new Set(input.preview.selection.passageIds) : null;
+    if (deferred && input.illustrations) deferred.scenes = resolveIllustrationSources(this.artifacts, projectId, input.passages,
+      input.illustrations.versions, DEFERRED_PUBLICATION_LIMITS.presentationBytes);
     const resolved: ResolvedNativeCompilationInput = {
       input,
       structure: { versionId: structureVersion.id, content: structure },
@@ -1040,8 +1072,8 @@ export class NativeCompilationService {
         content: parsedUpstream[reference.artifactId],
       })) as ResolvedNativeCompilationInput["upstreamArtifacts"],
       acceptedDrafts,
-      ...(input.illustrations ? { illustrations: resolveIllustrations(this.artifacts, projectId, selected ? input.passages.filter(passage => selected.has(passage.entityId)) : input.passages, input.illustrations.versions) } : {}),
-      ...(input.world ? { world: resolveWorld(this.artifacts, projectId, input.passages, input.world, LongFormMechanicsPlanSchema.parse(parsedUpstream.mechanics).relationships, LongFormMechanicsPlanSchema.parse(parsedUpstream.mechanics)) } : {}),
+      ...(input.illustrations && !deferred ? { illustrations: resolveIllustrations(this.artifacts, projectId, selected ? input.passages.filter(passage => selected.has(passage.entityId)) : input.passages, input.illustrations.versions) } : {}),
+      ...(input.world ? { world: resolveWorld(this.artifacts, projectId, input.passages, input.world, LongFormMechanicsPlanSchema.parse(parsedUpstream.mechanics).relationships, LongFormMechanicsPlanSchema.parse(parsedUpstream.mechanics), !deferred) } : {}),
     };
     return resolved;
   }

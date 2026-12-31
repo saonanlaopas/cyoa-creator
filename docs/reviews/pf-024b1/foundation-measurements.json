@@ -1,0 +1,116 @@
+{
+  "reviewedDesign": "593af4ed1018258d9f660b1be07eb7055fe0ffb7",
+  "creator": {
+    "inlineLibrary": {
+      "bytes": 15287,
+      "archiveSha256": "80a696d98fd51def4c3a481aee78fc9dd779e542214b1987e6b91e154692ff98",
+      "identities": {
+        "config": "d46fe77af26fd2dc300c9bb144e8b5ef2275179617638d7c6af2396e7f8c4ab4",
+        "gameplay": "6544bacb21cc31a9a6fd9fc7e136fd6e0bce9c84070b76e904a4eef13aea85a4",
+        "presentation": "f69b280bc79606a4c8a796fbe8559c966f26db664ee5c913aa32684eb77169e7",
+        "release": "141a20189628e408ccbe7d0d79965a6019f0dc3161a2df9224e0b3b30ffd10ce"
+      },
+      "counts": {
+        "scenes": 1,
+        "maps": 1,
+        "references": 2,
+        "artworkVersions": 1,
+        "artworkObjects": 1
+      }
+    },
+    "historicalApprovedInput": {
+      "bytes": 15669,
+      "archiveSha256": "a35ebb4bfab94baab613f137ba0636791523d312de8ec91a1ac10bba486a7263",
+      "identities": {
+        "config": "d46fe77af26fd2dc300c9bb144e8b5ef2275179617638d7c6af2396e7f8c4ab4",
+        "gameplay": "6544bacb21cc31a9a6fd9fc7e136fd6e0bce9c84070b76e904a4eef13aea85a4",
+        "presentation": "84699d90c0ebcb01c7468d77e7e6267fd7d60333542317602996c156ff887471",
+        "release": "958903378669cf0fa64dcc8f5a386cfea2538b19e6d447b20ba2ff17dbd89d12"
+      },
+      "counts": {
+        "scenes": 1,
+        "maps": 1,
+        "references": 3,
+        "artworkVersions": 2,
+        "artworkObjects": 1
+      }
+    },
+    "currentArtRevision": {
+      "bytes": 16209,
+      "archiveSha256": "0da8f672d4a77a211c093f936162bda3c76fc21daa8c4402fb5a6a6169fa7784",
+      "identities": {
+        "config": "d46fe77af26fd2dc300c9bb144e8b5ef2275179617638d7c6af2396e7f8c4ab4",
+        "gameplay": "6544bacb21cc31a9a6fd9fc7e136fd6e0bce9c84070b76e904a4eef13aea85a4",
+        "presentation": "ff3418ced1370324893367c84c0299142e571f82cb4be8ffbc0e6b92a7272a50",
+        "release": "43a945f7f33a6348498eb3d17d995ac2068589c8de449eaffa7bcf71cf65e643"
+      },
+      "counts": {
+        "scenes": 1,
+        "maps": 1,
+        "references": 3,
+        "artworkVersions": 2,
+        "artworkObjects": 2
+      }
+    },
+    "redactedRestore": {
+      "bytes": 16209,
+      "archiveSha256": "4e95a4d99d20c1ae0e69e8b01f13897981c6f7387abb816933c2e9080a4f5a86",
+      "identities": {
+        "config": "d46fe77af26fd2dc300c9bb144e8b5ef2275179617638d7c6af2396e7f8c4ab4",
+        "gameplay": "6544bacb21cc31a9a6fd9fc7e136fd6e0bce9c84070b76e904a4eef13aea85a4",
+        "presentation": "ff3418ced1370324893367c84c0299142e571f82cb4be8ffbc0e6b92a7272a50",
+        "release": "8d778542076414df41dcc22bf53096ca8d9faeca8ad39b42d3e90e50387259b6"
+      },
+      "counts": {
+        "scenes": 1,
+        "maps": 1,
+        "references": 3,
+        "artworkVersions": 2,
+        "artworkObjects": 2
+      }
+    },
+    "historyCount": 4,
+    "invalidPackagesRejected": 5,
+    "repeatHistoricalArchiveIdentical": true,
+    "candidateAssignmentRefused": true,
+    "mediaDigestsWithSharedPins": 1,
+    "sharedDisplayEdgeImmutable": true,
+    "redactedOriginalUnavailable": true,
+    "legacyOriginalUnavailable": true,
+    "exactOriginalRetainedDuringSourceTest": true,
+    "sharedOriginalAndDisplayIncludedOnlyThroughApprovedDisplay": true,
+    "worldMinutesAfterWait": 1440,
+    "crossVisualSaveRestored": true,
+    "uploadCanceled": true,
+    "parallelPilotRequestRefused": true,
+    "remainingSpools": 0
+  },
+  "isolatedScale": {
+    "node": "v24.19.0",
+    "oldGenerationLimitMiB": "192",
+    "retainedBytes": 115251926,
+    "archiveBytes": 119046852,
+    "counts": {
+      "scenes": 2050,
+      "maps": 0,
+      "references": 6150,
+      "artworkVersions": 1200,
+      "artworkObjects": 1200
+    },
+    "seed": {
+      "seconds": 9.411873662,
+      "peakRssKiB": 216656
+    },
+    "write": {
+      "seconds": 13.115932036,
+      "peakRssKiB": 278420
+    },
+    "verify": {
+      "seconds": 12.388229789,
+      "peakRssKiB": 318216
+    },
+    "rssInterpretation": "Cumulative process maximum sampled at each phase boundary.",
+    "fullCreatorCompilation": false
+  },
+  "legacyBrowserBundleHasNoDeferredSchemas": true
+}

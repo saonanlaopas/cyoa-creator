@@ -490,12 +490,15 @@ export class ArtworkBinaryStore {
     });
   }
 
+  assertDisplayBinding(projectId: string, digest: string, approvedVersionId: string) {
+    const edge = this.database.prepare("SELECT 1 FROM artwork_binary_edges WHERE project_id=? AND digest=? AND version_id=? AND role='display'")
+      .get(projectId, digest, approvedVersionId);
+    if (!edge) throw new ArtworkStorageError("missing", `display ${approvedVersionId} ${digest}`);
+  }
+
   rendition(projectId: string, digest: string, approvedVersionId?: string): ImageFile {
-    const edge = approvedVersionId
-      ? this.database.prepare("SELECT 1 FROM artwork_binary_edges WHERE project_id=? AND digest=? AND version_id=? AND role='display'").get(projectId, digest, approvedVersionId)
-      : this.database.prepare("SELECT 1 FROM artwork_binary_edges WHERE project_id=? AND digest=? AND role IN ('display','thumbnail')").get(projectId, digest);
-    if (!edge) {
-      if (approvedVersionId) throw new ArtworkStorageError("missing", `display ${approvedVersionId} ${digest}`);
+    if (approvedVersionId) this.assertDisplayBinding(projectId, digest, approvedVersionId);
+    else if (!this.database.prepare("SELECT 1 FROM artwork_binary_edges WHERE project_id=? AND digest=? AND role IN ('display','thumbnail')").get(projectId, digest)) {
       throw new Error("image_file_not_found");
     }
     const descriptor = this.database.prepare(`SELECT f.sha256,f.width,f.height,f.bytes FROM artwork_files f
