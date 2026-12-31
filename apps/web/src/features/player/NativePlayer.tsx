@@ -36,6 +36,8 @@ interface NativePlayerProps {
   route: NativePlayerRoute;
   storage?: NativePlayerStorage;
   publication?: NativePublicationInstallation;
+  sceneArtwork?: (passageId: string, nextPassageId: string | undefined) => ReactNode;
+  mapArtwork?: (locationId: string, surface: HTMLElement | null) => ReactNode;
 }
 
 export function NativePlayer(props: NativePlayerProps) {
@@ -48,7 +50,7 @@ export function NativePlayer(props: NativePlayerProps) {
   return <NativePlayerScreen key={JSON.stringify([gameId, bundleFingerprint, debug, launch.generation])} {...props} />;
 }
 
-function NativePlayerScreen({ route, storage: suppliedStorage, publication }: NativePlayerProps) {
+function NativePlayerScreen({ route, storage: suppliedStorage, publication, sceneArtwork, mapArtwork }: NativePlayerProps) {
   const [worldView, setWorldView] = useState<PlayerWorldView | null>(null);
   const [rail, setRail] = useState<HTMLElement | null>(null);
   const [storage] = useState<NativePlayerStorage>(() => suppliedStorage ?? new IndexedDbNativePlayerStorage());
@@ -368,7 +370,11 @@ function NativePlayerScreen({ route, storage: suppliedStorage, publication }: Na
             : <h2>{actionOutcome.kind === "choice" ? "Choice result" : "Action result"}</h2>}
           <section aria-label="Action outcome" aria-live="polite">{paragraphs(actionOutcome.text).map((paragraph, index) => <p key={index}>{paragraph}</p>)}</section>
         </div>}
-        {!focusedOutcome && !secondaryView && installation.illustratedPresentation && <IllustratedScene presentation={installation.illustratedPresentation} passageId={view.passage.id} />}
+        {!focusedOutcome && !secondaryView && (sceneArtwork
+          ? sceneArtwork(view.passage.id, !ended && (!world || worldMode === "decisions")
+            ? view.choices.find(({ availability, choice }) => availability.enabled && choice.destinationPassageId !== view.passage.id)?.choice.destinationPassageId
+            : undefined)
+          : installation.illustratedPresentation && <IllustratedScene presentation={installation.illustratedPresentation} passageId={view.passage.id} />)}
         {!focusedOutcome && (!secondaryView || ended) && <div className="native-player-prose">
           {paragraphs(view.passage.proseMarkdown).map((paragraph, index) => <p key={index}>{paragraph}</p>)}
         </div>}
@@ -388,7 +394,7 @@ function NativePlayerScreen({ route, storage: suppliedStorage, publication }: Na
           focusPassage();
         }}>Continue</button> : world ? <PlayerWorldViews world={world} state={session.state} view={worldMode} select={setWorldView}
           disabled={blocked || ended} preview={ended ? undefined : installation.preview} ended={ended}
-          rail={rail} hasDecisions={hasDecisions} decisions={decisions} onAction={selectWorldAction} onWaitUntil={ended ? undefined : openWaitPicker} onReturnFromMap={focusPassage} /> : decisions}
+          rail={rail} hasDecisions={hasDecisions} decisions={decisions} onAction={selectWorldAction} onWaitUntil={ended ? undefined : openWaitPicker} onReturnFromMap={focusPassage} mapArtwork={mapArtwork} /> : decisions}
         {world && worldMode === "explore" && !focusedOutcome && !ended && <PlayerWorldTravel world={world} state={session.state}
           disabled={blocked} onAction={selectWorldAction} />}
       </article>

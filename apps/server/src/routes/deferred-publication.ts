@@ -6,6 +6,7 @@ import { z } from "zod";
 import { ArtifactRepository, artworkReadSnapshot, type ArtworkStoragePilot, type StoryDatabase } from "@story-to-cyoa/persistence";
 import { DEFERRED_PUBLICATION_LIMITS } from "@story-to-cyoa/runtime/deferred-publication";
 import { archiveChunkBytes, writeAt } from "../services/recovery/zip64.js";
+import { deferredPublicationPlayerKit } from "../services/deferred-publication-player.js";
 import { verifyDeferredPackage, writeDeferredPackage } from "../services/deferred-publication-package.js";
 import type { NativeCompilationService } from "../services/native-compilation-service.js";
 import { assertRecoveryPilotRequest, connectionSignal } from "./recovery.js";
@@ -52,6 +53,15 @@ export function registerDeferredPublicationPilot(app: FastifyInstance, pilot: Ar
   }
 
   app.addHook("onClose", async () => { await idle; });
+  app.get("/api/pilot/deferred-publications/player-v1", async (request, reply) => {
+    try {
+      assertRecoveryPilotRequest(request);
+      return reply.type("application/zip").header("cache-control", "no-store")
+        .header("content-disposition", 'attachment; filename="cyoa-deferred-player-v1.zip"')
+        .header("x-content-type-options", "nosniff").send(Buffer.from(await deferredPublicationPlayerKit()));
+    } catch (error) { return sendError(reply, error); }
+  });
+
   app.post<{ Params: { projectId: string } }>("/api/pilot/deferred-publications/:projectId/export", async (request, reply) => {
     try {
       assertRecoveryPilotRequest(request);

@@ -1,0 +1,13 @@
+.deferred-access { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin: 1rem auto; padding: 0 1rem; max-width: 80rem; }
+.deferred-access p { margin: .25rem 0; }
+.deferred-access input { max-width: 100%; }
+.deferred-access label { display: grid; gap: .25rem; }
+.deferred-entry { max-width: 60rem; margin: 1rem auto; padding: 1rem; }
+.deferred-surface { display: block; min-height: 0; height: 100%; width: 100%; }
+.deferred-surface canvas { display: block; width: 100%; height: 100%; object-fit: contain; }
+.scene-character .deferred-surface canvas { object-position: bottom; }
+.deferred-fallback, .deferred-loading { display: block; padding: .6rem; color: #f7faf7; background: #171b1a; overflow: auto; }
+.deferred-artwork-status { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; padding: .4rem; }
+.deferred-map-layer { position: absolute; inset: 0; pointer-events: none; }
+.deferred-map-layer canvas { object-fit: fill; }
+.deferred-map-art:empty { display: none; }

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { nativeGameplayPayload, NATIVE_BUNDLE_LIMITS, validateNativeGameBundle, type NativeGameBundle } from "./native-bundle.js";
-import { assertNativePlayerConfig, NativePlayerSaveSchema, openNativePublication, type NativePlayerConfig, type NativePlayerSession } from "./player.js";
+import { assertNativePlayerConfig, NativePlayerSaveSchema, openNativePublication, type NativePlayerConfig, type NativePlayerSave, type NativePlayerSession } from "./player.js";
 
 export const DEFERRED_PUBLICATION_LIMITS = Object.freeze({
   archiveBytes: 1_100_000_000, manifestBytes: 512 * 1024, gameplayBytes: NATIVE_BUNDLE_LIMITS.maximumSerializedBytes + 128 * 1024,
@@ -157,22 +157,30 @@ const saveEnvelope = z.object({
   schemaId: z.literal("cyoa.deferred-save"), schemaVersion: SchemaVersion, compatibilityId: digest, native: NativePlayerSaveSchema,
 }).strict();
 
+export function deferredSaveCodec(compatibilityId: string, configFingerprint: string) {
+  return {
+    wrap: (native: NativePlayerSave) => saveEnvelope.parse({
+      schemaId: "cyoa.deferred-save", schemaVersion: 1, compatibilityId, native,
+    }),
+    unwrap: (value: unknown) => {
+      const parsed = saveEnvelope.safeParse(value);
+      if (!parsed.success || parsed.data.compatibilityId !== compatibilityId
+        || parsed.data.native.playerConfigFingerprint !== configFingerprint) throw new Error("deferred_save_profile_incompatible");
+      return parsed.data.native;
+    },
+  };
+}
+
 export async function openDeferredPlayer(gameplay: DeferredGameplay) {
   const checked = parseDeferredGameplay(encodeDeferredDocument(gameplay));
   const { save } = await deferredGameplayIdentities(checked);
   const native = openNativePublication(checked.bundle, checked.config);
+  const codec = deferredSaveCodec(save.compatibilityId, checked.config.configFingerprint);
   return {
     namespace: `${save.profile}:${save.compatibilityId}`,
     start: native.start, view: native.view, choose: native.choose, rewind: native.rewind,
     preflightWorld: native.preflightWorld, actWorld: native.actWorld,
-    save: (session: NativePlayerSession) => saveEnvelope.parse({
-      schemaId: "cyoa.deferred-save", schemaVersion: 1, compatibilityId: save.compatibilityId, native: native.save(session),
-    }),
-    restore: (value: unknown) => {
-      const parsed = saveEnvelope.safeParse(value);
-      if (!parsed.success || parsed.data.compatibilityId !== save.compatibilityId
-        || parsed.data.native.playerConfigFingerprint !== checked.config.configFingerprint) throw new Error("deferred_save_profile_incompatible");
-      return native.restore(parsed.data.native);
-    },
+    save: (session: NativePlayerSession) => codec.wrap(native.save(session)),
+    restore: (value: unknown) => native.restore(codec.unwrap(value)),
   };
 }

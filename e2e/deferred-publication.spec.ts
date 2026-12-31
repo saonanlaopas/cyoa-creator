@@ -1,11 +1,12 @@
-import { expect, test, type APIRequestContext } from "playwright/test";
+import { expect, test, type APIRequestContext, type Browser } from "playwright/test";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { mkdtemp, open, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, open, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { PassThrough, Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createWriteStream } from "node:fs";
@@ -50,7 +51,7 @@ async function verify(request: APIRequestContext, path: string) {
   });
 }
 
-test("B1.1 compiles and verifies exact deferred releases through disposable Creator", async ({ playwright }, testInfo) => {
+test("B1.1 compiles and verifies exact deferred releases through disposable Creator", async ({ playwright, browser }, testInfo) => {
   test.setTimeout(240_000);
   const root = await mkdtemp(join(tmpdir(), "cyoa-b11-review-"));
   const pilot = ArtworkStoragePilot.create(root), projectId = randomUUID(), token = randomBytes(32).toString("hex");
@@ -139,6 +140,9 @@ test("B1.1 compiles and verifies exact deferred releases through disposable Crea
       const { readFile } = await import("node:fs/promises");
       const buffer = await readFile(path);
       expect(Number(response.headers.get("content-length"))).toBe(buffer.length);
+      const workspace = app === request ? pilot : targetPilot;
+      // Client EOF can precede the server stream's close event and spool cleanup.
+      await expect.poll(async () => (await readdir(workspace.directory)).filter(name => name.startsWith("deferred-publication-"))).toEqual([]);
       const inspected = await verify(app, path);
       await expect(inspected).toBeOK();
       const checked = await inspected.json();
@@ -283,6 +287,19 @@ test("B1.1 compiles and verifies exact deferred releases through disposable Crea
     const media = `media/${sha256(image)}.png`;
     const corrupted = Buffer.from(pinned.files[media]!);
     corrupted[corrupted.length - 20] = corrupted[corrupted.length - 20]! ^ 1;
+    await test.step("Play the historical Creator release in the separate B1.2 renderer", async () => {
+      const playerKit = "/api/pilot/deferred-publications/player-v1";
+      const ordinary = await playwright.request.newContext({ baseURL: "http://127.0.0.1:3100" });
+      try { expect((await ordinary.get(playerKit)).status()).toBe(404); }
+      finally { await ordinary.dispose(); }
+      expect((await request.get(playerKit, { headers: { host: "example.invalid" } })).status()).toBe(403);
+      const kit = await request.get(playerKit);
+      await expect(kit).toBeOK();
+      const files = unzipSync(await kit.body());
+      expect(Object.keys(files).sort()).toEqual(["assets/deferred-player-v1.css", "assets/deferred-player-v1.js", "index.html"]);
+      await playDeferredRelease(browser, root, files, pinned.files, changed.files, media, corrupted);
+    });
+
     const unsupported = encodeDeferredDocument({ ...pinned.manifest, schemaVersion: 2 });
     const mutated: Record<string, Uint8Array>[] = [
       { ...pinned.files, [media]: corrupted }, // Valid ZIP CRC with a wrong media digest.
@@ -330,6 +347,10 @@ test("B1.1 compiles and verifies exact deferred releases through disposable Crea
       sharedOriginalAndDisplayIncludedOnlyThroughApprovedDisplay: true,
       worldMinutesAfterWait: state.state.world?.minutes, crossVisualSaveRestored: true,
       uploadCanceled: true, parallelPilotRequestRefused: true, remainingSpools: 0,
+      browserRenderer: { pilotKitOnly: true, offlineHistoricalArtwork: true, mapArtwork: true, folderMoveAndReconnect: true,
+        crossReleaseReconnectRefused: true, crossVisualAutosaveAndManualLoad: true, rawNativeAutosaveRefused: true,
+        sameLengthCorruptionAndMissingArtwork: true, retryAndExactDigestDeduplication: true,
+        damagedCoreRefused: true, sessionOnlyStorageFallback: true },
     }, null, 2) + "\n");
     await testInfo.attach("B1.1 sanitized disposable evidence", { path: report, contentType: "application/json" });
   } finally {
@@ -342,3 +363,167 @@ test("B1.1 compiles and verifies exact deferred releases through disposable Crea
     await rm(root, { recursive: true, force: true });
   }
 });
+
+async function extractFiles(root: string, files: Record<string, Uint8Array>) {
+  for (const [name, bytes] of Object.entries(files)) {
+    const path = join(root, name);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, bytes);
+  }
+}
+
+async function playDeferredRelease(browser: Browser, root: string, kit: Record<string, Uint8Array>,
+  historical: Record<string, Uint8Array>, repack: Record<string, Uint8Array>, media: string, corrupted: Uint8Array) {
+  const launcher = join(root, "local player");
+  const first = join(root, "historical artwork");
+  const moved = join(root, "moved artwork");
+  const second = join(root, "updated artwork");
+  await Promise.all([extractFiles(launcher, kit), extractFiles(first, historical), extractFiles(second, repack)]);
+  const local = await browser.newContext({ offline: true, viewport: { width: 390, height: 844 }, hasTouch: true });
+  try {
+    const page = await local.newPage();
+    page.setDefaultTimeout(8_000);
+    const remoteRequests: string[] = [];
+    page.on("request", request => { if (request.url().startsWith("http")) remoteRequests.push(request.url()); });
+    await page.goto(pathToFileURL(join(launcher, "index.html")).href);
+    const chooser = page.locator("input[type=file]");
+    await expect(chooser).toBeVisible();
+    await chooser.setInputFiles(first);
+    const scene = page.getByRole("region", { name: "Illustrated scene" });
+    await expect(scene.locator("canvas")).toHaveCount(2);
+    await scene.getByText("Artwork credits", { exact: true }).click();
+    await expect(scene.getByText(/Exact portrait credit/)).toBeVisible();
+    const world = page.getByRole("navigation", { name: "World views" });
+    await world.getByRole("button", { name: "Map", exact: true }).click();
+    await expect(page.getByRole("region", { name: "World map" }).locator("canvas")).toHaveCount(1);
+    await expect(scene.locator("canvas")).toHaveCount(0);
+    await page.getByRole("button", { name: /Back to (exploration|decisions)/ }).click();
+    await expect(scene.locator("canvas")).toHaveCount(2);
+
+    await world.getByRole("button", { name: "Explore", exact: true }).click();
+    await page.getByText("Wait…", { exact: true }).click();
+    await page.getByRole("button", { name: "Wait until…" }).click();
+    await page.getByRole("button", { name: "Next midnight" }).click();
+    await page.getByRole("button", { name: "Confirm wait" }).click();
+    await expect(page.getByText("Progress autosaved.", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Continue after result" }).click();
+    await page.getByText("Game menu", { exact: true }).click();
+    await page.getByRole("button", { name: "Save game", exact: true }).click();
+    await page.getByLabel("Save name").fill("Historical night");
+    await page.getByRole("button", { name: "Create save" }).click();
+    await expect(page.getByText("Saved “Historical night”.", { exact: true })).toBeVisible();
+
+    await page.getByRole("button", { name: "Disconnect publication folder" }).click();
+    await expect(scene.locator("canvas")).toHaveCount(0);
+    await rename(first, moved);
+    await chooser.setInputFiles(second);
+    await expect(page.getByRole("alert")).toContainText("different release");
+    await expect(scene.locator("canvas")).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "World views" })).toBeVisible();
+    await rm(join(moved, media));
+    await chooser.setInputFiles(moved);
+    await expect(page.getByText("Publication folder connected.")).toBeVisible();
+    await expect(scene.getByText("Some scene artwork is unavailable.")).toBeVisible();
+    await writeFile(join(moved, media), historical[media]!);
+    await chooser.setInputFiles(moved);
+    await expect(scene.locator("canvas")).toHaveCount(2);
+
+    // Reopen through the same launcher and choose a visual repack explicitly.
+    await page.reload();
+    await expect(chooser).toBeVisible();
+    await chooser.setInputFiles(second);
+    await expect(page.getByText("Autosave restored.", { exact: true })).toBeVisible();
+    await page.getByText("Game menu", { exact: true }).click();
+    await page.getByRole("button", { name: "Load game" }).click();
+    await expect(page.getByRole("dialog").getByText("Historical night")).toBeVisible();
+    await page.getByRole("dialog").getByRole("button", { name: "Load", exact: true }).click();
+    await expect(page.getByText("Loaded “Historical night”.", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Rewind", exact: true }).click();
+    await expect(page.getByText("Rewound and autosaved.", { exact: true })).toBeVisible();
+    const storedProfile = await page.evaluate(async () => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open("story-to-cyoa-deferred-player-v1", 1);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      try {
+        return await new Promise<string>((resolve, reject) => {
+          const tx = db.transaction("autosaves", "readwrite");
+          const saves = tx.objectStore("autosaves");
+          const cursor = saves.openCursor();
+          let profile = "missing";
+          cursor.onsuccess = () => {
+            const record = cursor.result;
+            if (record) {
+              profile = record.value.schemaId;
+              record.update(record.value.native); // A valid raw native save must never pass the deferred envelope gate.
+            }
+          };
+          tx.oncomplete = () => resolve(profile);
+          tx.onerror = () => reject(tx.error);
+        });
+      } finally { db.close(); }
+    });
+    expect(storedProfile).toBe("cyoa.deferred-save");
+    await page.reload();
+    await chooser.setInputFiles(second);
+    await expect(page.getByText("Saved progress needs attention.")).toBeVisible();
+    expect(remoteRequests).toEqual([]);
+  } finally { await local.close(); }
+
+  const hosted = await browser.newContext();
+  try {
+    const page = await hosted.newPage();
+    page.setDefaultTimeout(8_000);
+    const prefix = "http://127.0.0.1:41239/releases/historical/";
+    let damage: "corrupt" | "missing" | "healthy" = "corrupt";
+    let damagedCore = false;
+    const brokenGameplay = Buffer.from(historical["gameplay.json"]!);
+    brokenGameplay[50] = brokenGameplay[50]! ^ 1;
+    const requests: string[] = [];
+    await page.route(`${prefix}**`, async route => {
+      const path = route.request().url().slice(prefix.length);
+      requests.push(path);
+      const body = damagedCore && path === "gameplay.json" ? brokenGameplay
+        : path === media && damage !== "healthy" ? (damage === "corrupt" ? corrupted : undefined) : historical[path] ?? kit[path];
+      const contentType = path === "index.html" ? "text/html" : path.endsWith(".css") ? "text/css" : path.endsWith(".js") ? "text/javascript"
+        : path.endsWith(".png") ? "image/png" : "application/json";
+      await route.fulfill({ status: body ? 200 : 404, contentType, body: body ? Buffer.from(body) : "" });
+    });
+    await page.goto(prefix + "index.html");
+    const scene = page.getByRole("region", { name: "Illustrated scene" });
+    await expect(scene.getByText("Some scene artwork is unavailable.")).toBeVisible();
+    await expect(scene.getByText("Red signal tower beside blue water").first()).toBeVisible();
+    await expect(scene.locator("canvas")).toHaveCount(0);
+    expect(new Set(requests.filter(path => path.startsWith("media/")))).toEqual(new Set([media]));
+    const retry = scene.getByRole("button", { name: "Retry scene artwork" });
+    damage = "missing";
+    await retry.click();
+    await expect(retry).toBeVisible();
+    await expect(scene.locator("canvas")).toHaveCount(0);
+    damage = "healthy";
+    const reads = requests.filter(path => path === media).length;
+    await retry.click();
+    await expect(scene.locator("canvas")).toHaveCount(2);
+    expect(requests.filter(path => path === media)).toHaveLength(reads + 1);
+    await expect(scene).toBeFocused();
+
+    damagedCore = true;
+    await page.reload();
+    await expect(page.getByRole("alert")).toHaveText("Publication file failed its integrity check.");
+    await expect(page.getByRole("navigation", { name: "World views" })).toHaveCount(0);
+
+    damagedCore = false;
+    await page.addInitScript(() => {
+      Object.defineProperty(globalThis, "indexedDB", { get: () => { throw new DOMException("Storage disabled", "SecurityError"); } });
+    });
+    await page.reload();
+    await expect(page.getByText(/Browser save storage is unavailable/)).toBeVisible();
+    await expect(scene.locator("canvas")).toHaveCount(2);
+    await page.getByText("Game menu", { exact: true }).click();
+    await page.getByRole("button", { name: "Save game", exact: true }).click();
+    await page.getByLabel("Save name").fill("Session-only save");
+    await page.getByRole("button", { name: "Create save" }).click();
+    await expect(page.getByText("Saved “Session-only save”.")).toBeVisible();
+  } finally { await hosted.close(); }
+}

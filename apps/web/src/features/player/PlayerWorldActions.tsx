@@ -9,7 +9,7 @@ import "./world.css";
 import "./player-world-actions.css";
 
 export type WorldActionHandler = (command: WorldCommand, label: string, preview?: ChapterTransitionPreview) => void;
-export type WorldActionProps = { world: NativeWorld; state: RuntimeState; disabled: boolean; onAction: WorldActionHandler; onWaitUntil?: () => void; preview?: NativePreviewStop };
+export type WorldActionProps = { world: NativeWorld; state: RuntimeState; disabled: boolean; onAction: WorldActionHandler; onWaitUntil?: () => void; preview?: NativePreviewStop; mapArtwork?: (locationId: string, surface: HTMLElement | null) => import("react").ReactNode };
 
 const visibleLocations = (world: NativeWorld, state: RuntimeState) =>
   world.journal ? world.locations.filter(location => state.world!.journal?.knownLocationIds.includes(location.id)) : world.locations;
@@ -95,6 +95,7 @@ export function PlayerWorldMap(props: WorldActionProps) {
   const current = known.find(location => location.id === state.world!.locationId)!;
   const [area, setArea] = useState<string | null>(null), [selected, setSelected] = useState<string | null>(null), [failed, setFailed] = useState<string[]>([]);
   const destinationHeading = useRef<HTMLHeadingElement>(null);
+  const [mapSurface, setMapSurface] = useState<HTMLDivElement | null>(null);
   const map = known.find(location => location.id === area) ?? known.find(location => location.id === current.parentId) ?? current;
   const children = known.filter(location => location.parentId === map.id), points = children.filter(location => location.marker);
   const names = new Map(known.map(location => [location.id, location]));
@@ -118,13 +119,14 @@ export function PlayerWorldMap(props: WorldActionProps) {
     <p className="map-origin"><strong>You are here:</strong> {current.name}</p>
     <p className="map-note">Looking is free. Confirmed travel spends time.</p>
     <label className="map-area">Area<select value={map.id} onChange={e => { setArea(e.target.value); setSelected(null); }}>{known.map(location => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
-    {(image || points.length > 0) && <div className={`world-map ${image ? "" : "world-map-schematic"}`}>
+    {(image || points.length > 0 || props.mapArtwork) && <div className={`world-map ${image ? "" : "world-map-schematic"}`}>
       {image ? <img src={image.dataUrl} alt={image.altText} onError={() => setFailed(old => [...old, image.id])} /> : <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
         <defs><marker id={arrow} markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3 0 6z" fill="currentColor" /></marker></defs>
         {edges.map(edge => { const from = marker(edge.from), to = marker(edge.to); return from && to &&
           <polyline key={edge.id} points={`${from.x},${from.y} ${from.x + (to.x - from.x) * 0.65},${from.y + (to.y - from.y) * 0.65} ${to.x},${to.y}`}
             markerMid={`url(#${arrow})`} />; })}
       </svg>}
+      {props.mapArtwork && <div ref={setMapSurface} className="deferred-map-layer" />}
       {points.map(location => {
         const { x, y } = location.marker!, isHere = location.id === current.id;
         const routes = travel.filter(item => item.destination.id === location.id);
@@ -141,6 +143,7 @@ export function PlayerWorldMap(props: WorldActionProps) {
         </button>;
       })}
     </div>}
+    {props.mapArtwork?.(map.id, mapSurface)}
     {image && (image.credit || image.license) && <small>{image.credit} {image.license}</small>}
     {destination && <section className="map-destination" aria-label="Destination"><h4 ref={destinationHeading} tabIndex={-1}>{destination.name}</h4>
       {destination.id === current.id && <p>You are here.</p>}
