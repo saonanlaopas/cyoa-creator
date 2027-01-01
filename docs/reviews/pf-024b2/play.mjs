@@ -288,7 +288,7 @@ export async function runPlayback({ root, launcherPath, folder, visual, treeRss,
     assert.equal(requestCounts.remote, 0);
     const ownership = await page.evaluate(() => globalThis.b2Metrics);
     assert.equal(ownership.bitmapsOpened, ownership.bitmapsClosed);
-    return { coldControlsMs, coldArtMs, coldReads, ownership, maps, controlledWait: "Day 2 00:00", manualSaveNamespaceCompatibleAcrossVisualRepack: true,
+    return { chromium: browser.version(), coldControlsMs, coldArtMs, coldReads, ownership, maps, controlledWait: "Day 2 00:00", manualSaveNamespaceCompatibleAcrossVisualRepack: true,
       parallelManualSaves: parallel.length, simultaneousTabTransitions, staleConfirmationDeletedOverwrite, staleConfirmationPreservedNewKey,
       restoredSameLengthCorruption: true, unpluggedNavigationRetainedDialogue: true, offlineHttpRequests: requestCounts.remote,
       soloAndTwoTabBrowserPeakKiB: peakKiB, memory: samples, controlsMs: percentiles(controls), artworkMs: percentiles(transitions) };

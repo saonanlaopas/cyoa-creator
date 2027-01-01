@@ -5,10 +5,11 @@ import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { createRequire } from "node:module";
-import { createReadStream, createWriteStream } from "node:fs";
+import { createReadStream, createWriteStream, statfsSync } from "node:fs";
 import { link, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { pipeline } from "node:stream/promises";
 import { Readable } from "node:stream";
 import { ArtworkStoragePilot, artworkBinaryStore } from "../../../packages/persistence/dist/index.js";
@@ -60,10 +61,11 @@ async function main(mode, input) {
   }
   const servers = [];
   const measure = async (name, work) => {
-    const priorDisk = allocated(root);
-    let peakDisk = priorDisk, peakCreatorRssKiB = 0, peakLabTreeRssKiB = 0, peakRecoveryWorkerRssKiB = 0;
+    const priorDisk = allocated(root), priorVolumeFree = freeBytes(root);
+    let peakDisk = priorDisk, peakCreatorRssKiB = 0, peakLabTreeRssKiB = 0, peakRecoveryWorkerRssKiB = 0, peakVolumeGrowthBytes = 0;
     const sample = () => {
       peakDisk = Math.max(peakDisk, allocated(root));
+      peakVolumeGrowthBytes = Math.max(peakVolumeGrowthBytes, priorVolumeFree - freeBytes(root));
       peakCreatorRssKiB = Math.max(peakCreatorRssKiB, ...servers.map(({ child }) => treeRss(child.pid)));
       peakLabTreeRssKiB = Math.max(peakLabTreeRssKiB, treeRss(process.pid));
       peakRecoveryWorkerRssKiB = Math.max(peakRecoveryWorkerRssKiB, workerRss(servers.map(({ child }) => child.pid)));
@@ -73,11 +75,11 @@ async function main(mode, input) {
       const result = await work();
       sample();
       const entry = { phase: name, seconds: +(performance.now() - since).toFixed(2) / 1000, priorDisk, peakDisk,
-        endDisk: allocated(root), peakCreatorRssKiB, peakLabTreeRssKiB, peakRecoveryWorkerRssKiB, ...result };
+        endDisk: allocated(root), peakVolumeGrowthBytes, peakCreatorRssKiB, peakLabTreeRssKiB, peakRecoveryWorkerRssKiB, ...result };
       console.log(JSON.stringify(entry));
     } catch (error) {
       sample();
-      console.log(JSON.stringify({ phase: name, result: "failed", seconds: (performance.now() - since) / 1000, priorDisk, peakDisk,
+      console.log(JSON.stringify({ phase: name, result: "failed", seconds: (performance.now() - since) / 1000, priorDisk, peakDisk, peakVolumeGrowthBytes,
         peakCreatorRssKiB, peakLabTreeRssKiB, peakRecoveryWorkerRssKiB, message: String(error.message).slice(0, 900) }));
       throw error;
     } finally { clearInterval(timer); }
@@ -290,6 +292,11 @@ async function start(pilot, stage, projectId) {
     if (child.exitCode !== null || child.signalCode !== null) return;
     const done = once(child, "exit"); child.kill("SIGTERM"); await done;
   } };
+}
+
+function freeBytes(path) {
+  const volume = statfsSync(path);
+  return volume.bavail * volume.bsize;
 }
 
 function allocated(path) {

@@ -1,0 +1,653 @@
+{
+  "source": "776844a2847601e3c03f53dff8c55c5c715236f6",
+  "host": {
+    "platform": "Linux x86-64",
+    "node": "24.19.0",
+    "coresQuota": 2,
+    "memoryLimitGiB": 8,
+    "disposableFileSystemGiB": 4.9,
+    "rssSampleSeconds": 2
+  },
+  "fixture": {
+    "workload": "Integrated disposable Creator UI, authenticated MCP and real package/recovery routes",
+    "sourceAssets": 1100,
+    "appendedPassages": 520,
+    "operationBatchPassages": 5
+  },
+  "integrated": [
+    {
+      "phase": "creator-foundations-and-historical-input",
+      "seconds": 4.38499,
+      "priorDisk": 1482752,
+      "peakDisk": 7290880,
+      "endDisk": 7290880,
+      "peakCreatorRssKiB": 394752,
+      "unauthorizedStatus": 401,
+      "originalPassages": 8,
+      "historical": {
+        "scenes": 1,
+        "maps": 1,
+        "references": 2,
+        "artworkVersions": 1,
+        "artworkObjects": 1
+      },
+      "legacyOriginal": "unavailable"
+    },
+    {
+      "phase": "mcp-reviewed-graph-expansion",
+      "seconds": 47.7147,
+      "priorDisk": 3567616,
+      "peakDisk": 35311616,
+      "endDisk": 35311616,
+      "peakCreatorRssKiB": 401720,
+      "addedPassages": 520
+    },
+    {
+      "phase": "mcp-context-bound-authored-drafts",
+      "seconds": 310.84067,
+      "priorDisk": 35311616,
+      "peakDisk": 61124608,
+      "endDisk": 61124608,
+      "peakCreatorRssKiB": 485628,
+      "accepted": 520,
+      "wordsThisRun": 81328
+    },
+    {
+      "phase": "mcp-staged-artwork-and-approval-history",
+      "seconds": 879.66049,
+      "priorDisk": 56832000,
+      "peakDisk": 669020160,
+      "endDisk": 669020160,
+      "peakCreatorRssKiB": 549304,
+      "catalogue": {
+        "assets": 1100,
+        "artworkVersions": 4400,
+        "approved": 2200,
+        "passages": 528,
+        "drafts": 1056,
+        "scenes": 1,
+        "builds": 2,
+        "usage": {
+          "roles": [
+            {
+              "role": "display",
+              "bytes": 191079488
+            },
+            {
+              "role": "original",
+              "bytes": 77336903
+            },
+            {
+              "role": "thumbnail",
+              "bytes": 20976515
+            }
+          ],
+          "total": 289392906
+        }
+      },
+      "assetInputFormats": {
+        "png": 367,
+        "jpeg": 367,
+        "webp": 366
+      }
+    },
+    {
+      "phase": "mcp-exact-historical-scene-pins",
+      "seconds": 16.83092,
+      "priorDisk": 664338432,
+      "peakDisk": 670830592,
+      "endDisk": 670830592,
+      "peakCreatorRssKiB": 275480,
+      "peakLabTreeRssKiB": 551508,
+      "peakRecoveryWorkerRssKiB": 0,
+      "pinned": 520,
+      "sceneReferences": 2085
+    },
+    {
+      "phase": "mcp-reviewed-stale-prose-reconciliation",
+      "seconds": 6.85832,
+      "priorDisk": 666787840,
+      "peakDisk": 667693056,
+      "endDisk": 667693056,
+      "peakCreatorRssKiB": 302148,
+      "peakLabTreeRssKiB": 508020,
+      "peakRecoveryWorkerRssKiB": 0,
+      "exactProseReaccepted": 4
+    },
+    {
+      "phase": "creator-large-catalogue-browser",
+      "seconds": 1.37478,
+      "priorDisk": 667693056,
+      "peakDisk": 667693056,
+      "endDisk": 667693056,
+      "peakCreatorRssKiB": 301764,
+      "peakLabTreeRssKiB": 510404,
+      "peakRecoveryWorkerRssKiB": 0,
+      "filteredLastAsset": true,
+      "fourVersionsInHistory": true,
+      "historicalOriginalPreviewStatus": 404
+    },
+    {
+      "phase": "exact-historical-input-replay",
+      "seconds": 0.41614,
+      "priorDisk": 667693056,
+      "peakDisk": 667693056,
+      "endDisk": 667693056,
+      "peakCreatorRssKiB": 307828,
+      "peakLabTreeRssKiB": 528956,
+      "peakRecoveryWorkerRssKiB": 0,
+      "exactArchive": true,
+      "counts": {
+        "scenes": 1,
+        "maps": 1,
+        "references": 2,
+        "artworkVersions": 1,
+        "artworkObjects": 1
+      }
+    },
+    {
+      "phase": "creator-compilation-and-deferred-export",
+      "seconds": 154.85245999999998,
+      "priorDisk": 667693056,
+      "peakDisk": 917782528,
+      "endDisk": 860635136,
+      "peakCreatorRssKiB": 385280,
+      "peakLabTreeRssKiB": 618584,
+      "peakRecoveryWorkerRssKiB": 0,
+      "archiveSha": "3dbcac8f2a26f5b3335391feb85d5fb1fa7d4ee85b8f5c5d7ac4ca0612bb1d05",
+      "bytes": 192940940,
+      "identities": {
+        "config": "a4afb6a07c8670a416b9b3fcf7cbcc6394c7d1bcdb0cba77f78830fa23b1fa92",
+        "gameplay": "2c4820eac6d35d04c74179ce36a2f4ac9e11c3e2ffcfac8eaf4c606da4449a63",
+        "presentation": "eea038866714436c56c81241558870ca9954c28365cecf6b82df4a2c55ff175d",
+        "release": "b4449e7ff98d7d00d3cf50fbff5db81dfda0620dfd174da3a71a1c5055d75f5d"
+      },
+      "counts": {
+        "scenes": 521,
+        "maps": 1,
+        "references": 2085,
+        "artworkVersions": 1100,
+        "artworkObjects": 1100
+      },
+      "concurrentCreatorHealth": {
+        "samples": 382,
+        "unavailable": 0,
+        "p95Ms": 133,
+        "maxMs": 198
+      },
+      "historicalApprovalsInClosure": 1100,
+      "originalOnlyDigestsInClosure": 0
+    },
+    {
+      "phase": "visual-only-repack",
+      "seconds": 150.50078,
+      "priorDisk": 860635136,
+      "peakDisk": 1135931392,
+      "endDisk": 1054199808,
+      "peakCreatorRssKiB": 432832,
+      "peakLabTreeRssKiB": 643200,
+      "peakRecoveryWorkerRssKiB": 0,
+      "archiveSha": "24394226875521afafe4a01da56d354b26d62cd9de30bb6d79c8a2ada8f54a6e",
+      "bytes": 192941174,
+      "identities": {
+        "config": "a4afb6a07c8670a416b9b3fcf7cbcc6394c7d1bcdb0cba77f78830fa23b1fa92",
+        "gameplay": "2c4820eac6d35d04c74179ce36a2f4ac9e11c3e2ffcfac8eaf4c606da4449a63",
+        "presentation": "9aa70e184e6891c4b75c908097ee83ed5008299da66d94b67ff193b789f5f4e6",
+        "release": "aaeaf6906c227f2bb2b85100dcf1fbc0fee878efa955b185e1155e65aba1f93d"
+      },
+      "counts": {
+        "scenes": 521,
+        "maps": 1,
+        "references": 2085,
+        "artworkVersions": 1101,
+        "artworkObjects": 1100
+      },
+      "concurrentCreatorHealth": {
+        "samples": 373,
+        "unavailable": 0,
+        "p95Ms": 138,
+        "maxMs": 205
+      },
+      "sameGameplayAndConfig": true
+    },
+    {
+      "phase": "offline-integrated-Creator-playback",
+      "seconds": 75.48942,
+      "priorDisk": 1053392896,
+      "peakDisk": 1250791424,
+      "endDisk": 1053392896,
+      "peakVolumeGrowthBytes": 306233344,
+      "peakCreatorRssKiB": 144536,
+      "peakLabTreeRssKiB": 1179768,
+      "peakRecoveryWorkerRssKiB": 0,
+      "chromium": "151.0.7922.34",
+      "coldControlsMs": 596,
+      "coldArtMs": 872,
+      "coldReads": {
+        "fileBytes": 2581313,
+        "mediaFiles": 4,
+        "bitmapsOpened": 4,
+        "bitmapsClosed": 4,
+        "cache": {
+          "metadata": 460685,
+          "encoded": 908401
+        }
+      },
+      "ownership": {
+        "fileBytes": 226656967,
+        "mediaFiles": 1008,
+        "bitmapsOpened": 1130,
+        "bitmapsClosed": 1130,
+        "cache": {
+          "metadata": 622328,
+          "encoded": 2104376
+        }
+      },
+      "maps": 48,
+      "controlledWait": "Day 2 00:00",
+      "manualSaveNamespaceCompatibleAcrossVisualRepack": true,
+      "parallelManualSaves": 2,
+      "simultaneousTabTransitions": 12,
+      "staleConfirmationDeletedOverwrite": true,
+      "staleConfirmationPreservedNewKey": true,
+      "restoredSameLengthCorruption": true,
+      "unpluggedNavigationRetainedDialogue": true,
+      "offlineHttpRequests": 0,
+      "soloAndTwoTabBrowserPeakKiB": 719004,
+      "memory": [
+        {
+          "phase": "cold",
+          "rssKiB": 344664,
+          "jsHeapBytes": 9715572
+        },
+        {
+          "phase": "transition-25",
+          "rssKiB": 702000,
+          "jsHeapBytes": 7667876
+        },
+        {
+          "phase": "transition-50",
+          "rssKiB": 655344,
+          "jsHeapBytes": 16413996
+        },
+        {
+          "phase": "transition-100",
+          "rssKiB": 679004,
+          "jsHeapBytes": 10350520
+        },
+        {
+          "phase": "transition-140",
+          "rssKiB": 641756,
+          "jsHeapBytes": 21982900
+        },
+        {
+          "phase": "transition-200",
+          "rssKiB": 623384,
+          "jsHeapBytes": 30912488
+        },
+        {
+          "phase": "transition-240",
+          "rssKiB": 633808,
+          "jsHeapBytes": 31510668
+        },
+        {
+          "phase": "two-tabs-after-play",
+          "rssKiB": 716444,
+          "jsHeapBytes": 16187872
+        },
+        {
+          "phase": "idle-20s",
+          "rssKiB": 347484,
+          "jsHeapBytes": 9697264
+        }
+      ],
+      "controlsMs": {
+        "n": 240,
+        "p50": 66,
+        "p95": 107,
+        "maximum": 193
+      },
+      "artworkMs": {
+        "n": 240,
+        "p50": 160,
+        "p95": 272,
+        "maximum": 336
+      }
+    },
+    {
+      "phase": "creator-verified-backup",
+      "seconds": 179.0325,
+      "priorDisk": 1054871552,
+      "peakDisk": 2212855808,
+      "endDisk": 1773891584,
+      "peakVolumeGrowthBytes": 1178435584,
+      "peakCreatorRssKiB": 651360,
+      "peakLabTreeRssKiB": 1194756,
+      "peakRecoveryWorkerRssKiB": 467712,
+      "bytes": 359466063,
+      "verifiedReceiptMs": 173525,
+      "deliveredMs": 176798,
+      "verifiedCurrent": "current",
+      "scope": "full-fidelity",
+      "downloadDigestMatched": true
+    },
+    {
+      "phase": "strict-restore-damaged-input",
+      "seconds": 4.87004,
+      "priorDisk": 1773891584,
+      "peakDisk": 2072100864,
+      "endDisk": 1773920256,
+      "peakVolumeGrowthBytes": 298209280,
+      "peakCreatorRssKiB": 230456,
+      "peakLabTreeRssKiB": 822484,
+      "peakRecoveryWorkerRssKiB": 118668,
+      "rejected": 409,
+      "code": "recovery_v3_preview_stale",
+      "partialProjectVisible": false
+    },
+    {
+      "phase": "creator-preview-and-strict-restore",
+      "seconds": 493.90270000000004,
+      "priorDisk": 1773920256,
+      "peakDisk": 3173994496,
+      "endDisk": 2810789888,
+      "peakVolumeGrowthBytes": 1400074240,
+      "peakCreatorRssKiB": 613108,
+      "peakLabTreeRssKiB": 1558776,
+      "peakRecoveryWorkerRssKiB": 498252,
+      "previewMs": 164454,
+      "restoreMs": 183175,
+      "republishMs": 145237,
+      "domainCountsAndUsage": {
+        "assets": 1100,
+        "artworkVersions": 4400,
+        "approved": 2200,
+        "passages": 528,
+        "drafts": 1064,
+        "planVersions": 1175,
+        "structureVersions": 106,
+        "scenes": 523,
+        "builds": 2,
+        "usage": {
+          "roles": [
+            {
+              "role": "display",
+              "bytes": 191079488
+            },
+            {
+              "role": "original",
+              "bytes": 77336903
+            },
+            {
+              "role": "thumbnail",
+              "bytes": 20976515
+            }
+          ],
+          "total": 289392906
+        }
+      },
+      "exactDeferredAndHistoricalReplay": true,
+      "exactOriginals": {
+        "byteExactSamples": 5,
+        "legacyUnavailable": true
+      }
+    },
+    {
+      "phase": "independent-creator-duplication",
+      "seconds": 257.25137,
+      "priorDisk": 2810789888,
+      "peakDisk": 3326726144,
+      "endDisk": 3127689216,
+      "peakVolumeGrowthBytes": 515936256,
+      "peakCreatorRssKiB": 586060,
+      "peakLabTreeRssKiB": 1479776,
+      "peakRecoveryWorkerRssKiB": 459916,
+      "duplicateMs": 111963,
+      "sameDomainCountsAndUsage": true,
+      "independentId": true,
+      "replaySameDuplicate": true,
+      "copiedPublishedPins": 2085,
+      "disjointPublishedApprovalPins": true,
+      "differentSaveNamespace": true,
+      "originalSamplesInCopy": 3,
+      "destinationEditPreservedSource": true,
+      "exportHealth": {
+        "samples": 358,
+        "unavailable": 0,
+        "p95Ms": 119,
+        "maxMs": 411
+      }
+    },
+    {
+      "phase": "legacy-native-readiness-at-scale",
+      "seconds": 78.97208,
+      "priorDisk": 2382499840,
+      "peakDisk": 2382499840,
+      "endDisk": 2382499840,
+      "peakVolumeGrowthBytes": 0,
+      "peakCreatorRssKiB": 3153364,
+      "peakLabTreeRssKiB": 3356648,
+      "peakRecoveryWorkerRssKiB": 0,
+      "ready": false,
+      "blockers": [
+        {
+          "code": "publication.native-runtime-invalid",
+          "message": "[\n  {\n    \"code\": \"too_big\",\n    \"maximum\": 200,\n    \"type\": \"array\",\n    \"inclusive\": true,\n    \"exact\": false,\n    \"message\": \"Array must contain at most 200 element(s)\",\n    \"path\": [\n      \"assets\"\n    ]\n  }\n]"
+        }
+      ]
+    }
+  ],
+  "boundaryControl": {
+    "schema": 23,
+    "creatorHealth": 200,
+    "pilotKitOnOrdinaryCreator": 404,
+    "artworkLimits": {
+      "assets": 200,
+      "versions": 2000,
+      "bytes": 80000000
+    }
+  },
+  "diagnosticFailures": [
+    {
+      "phase": "mcp-reviewed-graph-expansion",
+      "result": "failed",
+      "seconds": 0.32913299400000007,
+      "priorDisk": 3510272,
+      "peakDisk": 3596288,
+      "peakCreatorRssKiB": 258528,
+      "message": "submit_edit: [{\"type\":\"text\",\"text\":\"edit_output_scope_overflow_split_batch\"}]"
+    }
+  ],
+  "diagnosticTrial": {
+    "assets": 24,
+    "appendedPassages": 55,
+    "playback": {
+      "phase": "offline-integrated-Creator-playback",
+      "seconds": 44.67059,
+      "priorDisk": 33742848,
+      "peakDisk": 38289408,
+      "endDisk": 33742848,
+      "peakCreatorRssKiB": 144032,
+      "peakLabTreeRssKiB": 1034480,
+      "peakRecoveryWorkerRssKiB": 0,
+      "coldControlsMs": 351,
+      "coldArtMs": 495,
+      "coldReads": {
+        "fileBytes": 1099204,
+        "mediaFiles": 4,
+        "bitmapsOpened": 4,
+        "bitmapsClosed": 4,
+        "cache": {
+          "metadata": 43513,
+          "encoded": 908401
+        }
+      },
+      "ownership": {
+        "fileBytes": 41203547,
+        "mediaFiles": 234,
+        "bitmapsOpened": 265,
+        "bitmapsClosed": 265,
+        "cache": {
+          "metadata": 43513,
+          "encoded": 2091315
+        }
+      },
+      "maps": 10,
+      "controlledWait": "Day 2 00:00",
+      "manualSaveNamespaceCompatibleAcrossVisualRepack": true,
+      "parallelManualSaves": 2,
+      "simultaneousTabTransitions": 12,
+      "staleConfirmationDeletedOverwrite": true,
+      "staleConfirmationPreservedNewKey": true,
+      "restoredSameLengthCorruption": true,
+      "unpluggedNavigationRetainedDialogue": true,
+      "offlineHttpRequests": 0,
+      "soloAndTwoTabBrowserPeakKiB": 626572,
+      "memory": [
+        {
+          "phase": "cold",
+          "rssKiB": 310968,
+          "jsHeapBytes": 5374408
+        },
+        {
+          "phase": "transition-25",
+          "rssKiB": 596164,
+          "jsHeapBytes": 7384168
+        },
+        {
+          "phase": "transition-50",
+          "rssKiB": 580700,
+          "jsHeapBytes": 11593816
+        },
+        {
+          "phase": "two-tabs-after-play",
+          "rssKiB": 619428,
+          "jsHeapBytes": 11501232
+        },
+        {
+          "phase": "idle-20s",
+          "rssKiB": 330572,
+          "jsHeapBytes": 6496024
+        }
+      ],
+      "controlsMs": {
+        "n": 52,
+        "p50": 90,
+        "p95": 194,
+        "maximum": 357
+      },
+      "artworkMs": {
+        "n": 52,
+        "p50": 231,
+        "p95": 397,
+        "maximum": 1287
+      }
+    },
+    "recovery": [
+      {
+        "phase": "creator-verified-backup",
+        "seconds": 10.8606,
+        "priorDisk": 35221504,
+        "peakDisk": 77979648,
+        "endDisk": 58904576,
+        "peakCreatorRssKiB": 440448,
+        "peakLabTreeRssKiB": 1047688,
+        "peakRecoveryWorkerRssKiB": 288800,
+        "bytes": 11798226,
+        "verifiedReceiptMs": 9855,
+        "deliveredMs": 10057,
+        "verifiedCurrent": "current",
+        "scope": "full-fidelity",
+        "downloadDigestMatched": true
+      },
+      {
+        "phase": "strict-restore-damaged-input",
+        "seconds": 0.82647,
+        "priorDisk": 58904576,
+        "peakDisk": 58933248,
+        "endDisk": 58933248,
+        "peakCreatorRssKiB": 167240,
+        "peakLabTreeRssKiB": 558244,
+        "peakRecoveryWorkerRssKiB": 0,
+        "rejected": 409,
+        "code": "recovery_v3_preview_stale",
+        "partialProjectVisible": false
+      },
+      {
+        "phase": "creator-preview-and-strict-restore",
+        "seconds": 30.95039,
+        "priorDisk": 58933248,
+        "peakDisk": 96092160,
+        "endDisk": 90329088,
+        "peakCreatorRssKiB": 415576,
+        "peakLabTreeRssKiB": 1097692,
+        "peakRecoveryWorkerRssKiB": 264772,
+        "previewMs": 10859,
+        "restoreMs": 13430,
+        "republishMs": 5912,
+        "domainCountsAndUsage": {
+          "assets": 24,
+          "artworkVersions": 96,
+          "approved": 48,
+          "passages": 63,
+          "drafts": 134,
+          "planVersions": 152,
+          "structureVersions": 13,
+          "scenes": 58,
+          "builds": 2,
+          "usage": {
+            "roles": [
+              {
+                "role": "display",
+                "bytes": 4160245
+              },
+              {
+                "role": "original",
+                "bytes": 1579866
+              },
+              {
+                "role": "thumbnail",
+                "bytes": 455931
+              }
+            ],
+            "total": 6196042
+          }
+        },
+        "exactDeferredAndHistoricalReplay": true,
+        "exactOriginals": {
+          "byteExactSamples": 5,
+          "legacyUnavailable": true
+        }
+      },
+      {
+        "phase": "independent-creator-duplication",
+        "seconds": 15.97066,
+        "priorDisk": 90329088,
+        "peakDisk": 103034880,
+        "endDisk": 98717696,
+        "peakCreatorRssKiB": 456832,
+        "peakLabTreeRssKiB": 939832,
+        "peakRecoveryWorkerRssKiB": 294288,
+        "duplicateMs": 8103,
+        "sameDomainCountsAndUsage": true,
+        "independentId": true,
+        "replaySameDuplicate": true,
+        "copiedPublishedPins": 225,
+        "disjointPublishedApprovalPins": true,
+        "differentSaveNamespace": true,
+        "originalSamplesInCopy": 3,
+        "destinationEditPreservedSource": true,
+        "exportHealth": {
+          "samples": 17,
+          "unavailable": 0,
+          "p95Ms": 216,
+          "maxMs": 216
+        }
+      }
+    ]
+  },
+  "references": {
+    "priorRendererIsSyntheticAtScale": "../pf-024b1/renderer-measurements.json",
+    "openRecoveryGates": "../pf-024a2-2/qualification-runbook.md"
+  }
+}
